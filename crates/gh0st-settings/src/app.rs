@@ -174,6 +174,7 @@ enum NetJob {
         keyring: bool,
     },
     ConnQuery,
+    ShareWifi(String),
     /// A profile change; reconnect after it when the profile is in use.
     ConnModify {
         name: String,
@@ -514,6 +515,10 @@ impl Settings {
         }
         if let PageId::Conn(name) = &id {
             self.query_conn(cx, name);
+        }
+        if let PageId::WifiQr(name) = &id {
+            self.state.wifi_qr = None;
+            self.run(cx, NetJob::ShareWifi(name.clone()), &["nmcli", "-s", "-t", "-f", "802-11-wireless.ssid,802-11-wireless.hidden,802-11-wireless-security.key-mgmt,802-11-wireless-security.psk", "connection", "show", "id", name]);
         }
         if matches!(id, PageId::Hotspot | PageId::HotspotQr) {
             self.query_hotspot(cx);
@@ -2224,8 +2229,9 @@ impl Settings {
         self.refresh(cx);
     }
 
-    fn job_done(&mut self, kind: NetJob, out: String, code: Option<i32>, cx: &mut Cx) {
+    fn job_done(&mut self, kind: NetJob, mut out: String, code: Option<i32>, cx: &mut Cx) {
         let ok = code == Some(0);
+        let share_wifi_job = matches!(&kind, NetJob::ShareWifi(_));
         let (mut requery, mut rescan) = (false, false);
         match &kind {
             NetJob::Wallpaper => {
@@ -2439,6 +2445,18 @@ impl Settings {
                 }
             }
             NetJob::ConnQuery if ok => st.conn = Some(net::parse_conn(&out)),
+            NetJob::ShareWifi(name)
+                if self
+                    .stack
+                    .last()
+                    .is_some_and(|(p, _)| matches!(p, PageId::WifiQr(open) if open == &name)) =>
+            {
+                st.wifi_qr = Some(if ok {
+                    net::share_wifi(&out)
+                } else {
+                    Err("Could not read network settings".into())
+                });
+            }
             NetJob::Profiles if ok => {
                 st.conns = net::parse_conns(&out);
                 st.profiles = net::parse_profiles(&out);
@@ -2498,6 +2516,9 @@ impl Settings {
                 }
             }
             _ => {}
+        }
+        if share_wifi_job {
+            wipe(&mut out);
         }
         // Skip pressed while this ran: the step is closing, so don't start
         // jobs it would only kill.
@@ -2711,6 +2732,9 @@ impl Page for Settings {
             return false;
         }
         if self.stack.len() > 1 {
+            if matches!(self.top().0, PageId::WifiQr(_)) {
+                self.state.wifi_qr = None;
+            }
             if self.stack.pop().is_some_and(|(p, _)| p == PageId::Country) {
                 self.leave_search();
             }

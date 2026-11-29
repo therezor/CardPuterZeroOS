@@ -171,6 +171,57 @@ pub fn parse_conn(out: &str) -> super::pages::Conn {
     c
 }
 
+/// Build a Wi-Fi QR from the saved profile, without guessing unsupported security.
+pub fn share_wifi(out: &str) -> Result<(String, String), String> {
+    let mut ssid = None;
+    let mut psk = None;
+    let mut key = None;
+    let mut hidden = false;
+    for line in out.lines() {
+        let f = fields(line);
+        if let (Some(k), Some(v)) = (f.first(), f.get(1)) {
+            match k.as_str() {
+                "802-11-wireless.ssid" if v != "--" => ssid = Some(v.clone()),
+                "802-11-wireless.hidden" => hidden = v == "yes",
+                "802-11-wireless-security.key-mgmt" => key = Some(v.clone()),
+                "802-11-wireless-security.psk" if v != "--" && !v.is_empty() => {
+                    psk = Some(v.clone())
+                }
+                _ => {}
+            }
+        }
+    }
+    let name = ssid
+        .filter(|s| !s.is_empty())
+        .ok_or("Network name unavailable")?;
+    let kind = match key.as_deref() {
+        None | Some("--") => "nopass",
+        Some("wpa-psk") => "WPA",
+        Some("sae") => "SAE",
+        _ => return Err("This security type cannot be shared".into()),
+    };
+    if kind != "nopass" && psk.is_none() {
+        return Err("Saved password unavailable".into());
+    }
+    let escape = |s: &str| {
+        let mut result = String::new();
+        for ch in s.chars() {
+            if matches!(ch, '\\' | ';' | ',' | ':' | '"') {
+                result.push('\\');
+            }
+            result.push(ch);
+        }
+        result
+    };
+    let password = psk.as_deref().map(escape).unwrap_or_default();
+    let text = format!(
+        "WIFI:T:{kind};S:{};P:{password};H:{};;",
+        escape(&name),
+        if hidden { "true" } else { "false" }
+    );
+    Ok((name, text))
+}
+
 /// MAC policies, as nmcli spells them; empty is NetworkManager's default.
 /// A network's address choices, in the order Left and Right step them.
 /// `custom` is a fixed address the user types, kept as the address itself.
@@ -426,6 +477,37 @@ mod tests {
         let out = "GENERAL.DEVICE:eth0\nGENERAL.TYPE:ethernet\nIP6.ADDRESS[1]:fd56\\:18a6\\:\\:ecf/128\nIP6.ADDRESS[2]:fe80\\:\\:da1a/64\n";
         let d = parse_devices(out);
         assert_eq!(d[0].ipv6, ["fd56:18a6::ecf/128"]);
+    }
+
+    #[test]
+    fn share_wifi_uses_the_ssid_and_escapes_special_characters() {
+        let out = "802-11-wireless.ssid:My\\: Wi-Fi\n802-11-wireless.hidden:yes\n802-11-wireless-security.key-mgmt:wpa-psk\n802-11-wireless-security.psk:pass;word\n";
+        let (name, qr) = share_wifi(out).unwrap();
+        assert_eq!(name, "My: Wi-Fi");
+        assert_eq!(qr, r"WIFI:T:WPA;S:My\: Wi-Fi;P:pass\;word;H:true;;");
+    }
+
+    #[test]
+    fn share_wifi_rejects_missing_secrets_and_enterprise() {
+        let base = "802-11-wireless.ssid:Home\n";
+        assert!(
+            share_wifi(&format!(
+                "{base}802-11-wireless-security.key-mgmt:wpa-psk\n"
+            ))
+            .is_err()
+        );
+        assert!(
+            share_wifi(&format!(
+                "{base}802-11-wireless-security.key-mgmt:wpa-eap\n"
+            ))
+            .is_err()
+        );
+        assert!(
+            share_wifi(&format!("{base}802-11-wireless-security.key-mgmt:--\n"))
+                .unwrap()
+                .1
+                .contains("T:nopass")
+        );
     }
 
     #[test]

@@ -170,6 +170,10 @@ fn sample_state() -> State {
             active: true,
             current: "192.168.1.42/24".into(),
         }),
+        wifi_qr: Some(Ok((
+            "HomeNet".into(),
+            "WIFI:T:WPA;S:HomeNet;P:example123;H:false;;".into(),
+        ))),
         networks: vec![
             net("HomeNet", 3, true, true, true),
             net("Office-5G", 4, true, false, false),
@@ -507,6 +511,8 @@ fn scenes(palette: theme::Palette, all: bool) -> Vec<(&'static str, Canvas)> {
                     scene(&t, &st, PageId::Network, 1, None)
                 }),
                 ("connection", s(PageId::Conn("HomeNet".into()), 1)),
+                ("saved-wifi", s(PageId::SavedWifi, 0)),
+                ("wifi-share-option", s(PageId::Conn("HomeNet".into()), 7)),
                 ("wifi-end", s(PageId::Wifi, 6)),
                 ("hotspot", s(PageId::Hotspot, 0)),
                 (
@@ -548,6 +554,10 @@ fn scenes(palette: theme::Palette, all: bool) -> Vec<(&'static str, Canvas)> {
                             secret: true,
                         }),
                     ),
+                ),
+                (
+                    "wifi-qr",
+                    scene(&t, &st, PageId::WifiQr("HomeNet".into()), 0, None),
                 ),
                 (
                     "hotspot-qr",

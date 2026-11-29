@@ -338,6 +338,8 @@ pub struct State {
     pub conns: Vec<(String, String)>,
     /// The profile open on a connection page.
     pub conn: Option<Conn>,
+    /// QR payload or an explanation while sharing a saved network.
+    pub wifi_qr: Option<Result<(String, String), String>>,
     pub ifaces: Vec<Iface>,
     pub hotspot: Hotspot,
     pub bt_on: bool,
@@ -730,10 +732,12 @@ pub fn build(id: &PageId, s: &State) -> Page {
             vec![("U", "scan"), ("Del", "forget")],
         ),
         PageId::Network => ("Network", Body::List(network(s)), vec![]),
+        PageId::SavedWifi => ("Saved Wi-Fi", Body::List(saved_wifi(s)), vec![]),
         PageId::NetInfo => ("Network details", Body::Info(net_info(s)), vec![]),
         PageId::Hotspot => ("Hotspot", Body::List(hotspot(s)), vec![("U", "reload")]),
         PageId::HotspotQr => ("Join the hotspot", hotspot_qr(s), vec![]),
         PageId::Conn(name) => ("Connection", Body::List(conn(s, name)), vec![]),
+        PageId::WifiQr(_) => ("Share Wi-Fi", wifi_qr(s), vec![]),
         PageId::Bluetooth => (
             "Bluetooth",
             Body::List(bluetooth(s)),
@@ -1021,6 +1025,20 @@ fn hotspot_qr(s: &State) -> Body {
     }
 }
 
+fn wifi_qr(s: &State) -> Body {
+    match &s.wifi_qr {
+        Some(Ok((name, text))) => Body::Qr {
+            text: text.clone(),
+            lines: vec![
+                ("Network".into(), name.clone()),
+                ("Contains password".into(), "".into()),
+            ],
+        },
+        Some(Err(message)) => Body::Info(vec![Line::Wide(message.clone())]),
+        None => Body::Info(vec![Line::Wide("Reading network...".into())]),
+    }
+}
+
 /// The servers as the page shows them, or "Automatic".
 pub fn dns_label(dns: &str) -> String {
     if dns.is_empty() {
@@ -1099,10 +1117,33 @@ fn network(s: &State) -> Vec<Item> {
         Value::Chevron,
         Act::Open(PageId::NetInfo),
     );
+    let saved = Item::new(
+        "wifi",
+        "Saved Wi-Fi",
+        Value::Chevron,
+        Act::Open(PageId::SavedWifi),
+    );
     [dns, servers]
         .into_iter()
         .chain(devices)
-        .chain([details])
+        .chain([details, saved])
+        .collect()
+}
+
+fn saved_wifi(s: &State) -> Vec<Item> {
+    if s.profiles.is_empty() {
+        return vec![Item::new("", "No saved networks", Value::None, Act::None)];
+    }
+    s.profiles
+        .iter()
+        .map(|name| {
+            Item::new(
+                "wifi",
+                name,
+                Value::Chevron,
+                Act::Open(PageId::Conn(name.clone())),
+            )
+        })
         .collect()
 }
 
@@ -1240,6 +1281,12 @@ fn conn(s: &State, name: &str) -> Vec<Item> {
     // NetworkManager makes the cable's profile itself, and once that one is
     // deleted it never makes it again: the cable would stay off for good.
     if c.wifi {
+        items.push(Item::new(
+            "qr-code",
+            "Share Wi-Fi",
+            Value::None,
+            Act::Open(PageId::WifiQr(name.to_string())),
+        ));
         items.push(Item {
             danger: true,
             ..Item::new(
