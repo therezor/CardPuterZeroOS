@@ -111,19 +111,19 @@ The sources for each number are in [docs/hardware-facts.md](docs/hardware-facts.
 
 ## ⚡ Flash it
 
-You need a CardputerZero, a genuine microSD card of 8 GB or more, and
-[Raspberry Pi Imager](https://www.raspberrypi.com/software/) 2.0.2 or later.
-Flashing erases the card.
+**Hardware:** You need a CardputerZero and a genuine microSD card of 8 GB or more.
 
-1. ⬇️ From the [v0.5.2 release](https://github.com/therezor/CardPuterZeroOS/releases/tag/v0.5.2),
-   download `gh0st-release-DATE.img.xz`.
-2. 🍓 In Imager, pick **Raspberry Pi Zero 2 W** as the device, then
-   **Use custom** as the OS, and choose the `.img.xz`. Don't unpack it.
-3. 💳 Pick the microSD card as the storage. Check its size, because Imager
-   erases what you pick.
-4. 🚫 When Imager offers OS customisation, answer **No**. Setup on the device
-   does that job.
-5. ✍️ Write, and let Imager verify.
+**Software:** You need either [Raspberry Pi Imager](https://www.raspberrypi.com/software/) 2.0.2 or later, or [Rufus](https://rufus.ie/).
+
+Flashing erases all data on the microSD card.
+
+1. ⬇️ Go to the [Releases page](https://github.com/therezor/CardPuterZeroOS/releases) and download the latest release file named `gh0st-release-DATE.img.xz`.
+2. 🔥 Open your preferred flashing tool:
+   - **Raspberry Pi Imager:** Select **Raspberry Pi Zero 2 W** as the device, choose **Use custom** as the OS, and select the `.img.xz` file. Don't unpack it.
+   - **Rufus:** Select your microSD card, choose the `.img.xz` file, and start the flashing process using the recommended settings.
+3. 💳 Make sure the correct microSD card is selected. Both tools will erase its contents.
+4. 🚫 In Raspberry Pi Imager, when prompted for OS customisation, select **No**. Setup on the device does that job.
+5. ✍️ Write the image and wait for the process to complete.
 6. 🔌 Put the card in the CardputerZero and power it on.
 
 Setup starts within about 15 seconds. It teaches the keys in nine short
