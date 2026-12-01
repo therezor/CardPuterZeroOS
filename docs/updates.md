@@ -63,35 +63,38 @@ Only systemd runs them, as root.
    check by hand doesn't.
 4. A clock earlier than the image's build time records `clock`: apt would
    reject every Release file as "not valid yet".
-5. `apt-get update`, with progress from `APT::Status-Fd`. A source that
+5. An install a power cut stopped is finished first, as in Install's step 2.
+   Until dpkg finishes it, apt refuses every command, a simulation too.
+6. `apt-get update`, with progress from `APT::Status-Fd`. A source that
    fails fails the check, unless every one that failed is a source someone
    else added (an app, the user): the check goes on without it, and the
    app says "Skipped www.kismetwireless.net, which failed". Ours and
    Debian's are the `URIs` of `debian.sources`, `gh0st.sources` and
    `gh0st-edge.sources`.
-6. `apt-get -s upgrade --with-new-pkgs` lists what would change. One
+7. `apt-get -s upgrade --with-new-pkgs` lists what would change. One
    `apt-cache show` adds sizes and summaries.
-7. `apt-get -s autoremove` lists the unused packages (below).
-8. Each package lands in a group: Gh0st OS (origin Gh0st), Security
+8. `apt-get -s autoremove` lists the unused packages (below).
+9. Each package lands in a group: Gh0st OS (origin Gh0st), Security
    (Debian-Security) or System. It also gets a restart: the device for the
    kernel set, `libc6`, `systemd`, `libsystemd0`, `udev` and `dbus`, Gh0st
    for `gh0st`. Other packages, `gh0st-term` included, need none.
-9. Writes the state and posts, replaces or removes the notice.
-10. The daily run then refreshes the Store's app list under the same lock,
+10. Writes the state and posts, replaces or removes the notice.
+11. The daily run then refreshes the Store's app list under the same lock,
    and the Store posts its own notice, "3 app updates" (`docs/store.md`).
 
 **Install.**
 
 1. Takes the lock.
-2. Lists older than an hour are refreshed first, since Debian removes
+2. An interrupted dpkg (`/var/lib/dpkg/updates` not empty) is finished first
+   with `dpkg --configure -a`, keeping changed config files as the user left
+   them. It needs the battery of step 4. It runs before any apt command:
+   until it is done, apt refuses them all, a simulation too.
+3. Lists older than an hour are refreshed first, since Debian removes
    superseded debs. A 404 or a hash mismatch refreshes once and retries.
-3. Battery: at least 30% or charging. With the kernel set in the list the
+4. Battery: at least 30% or charging. With the kernel set in the list the
    screen says why: it rewrites `/boot/firmware`, and a power cut there can
    stop the device booting.
-4. Space: the download, plus what grows on disk, plus 100 MB.
-5. An interrupted dpkg (`/var/lib/dpkg/updates` not empty) is finished first
-   with `dpkg --configure -a`, keeping changed config files as the user left
-   them.
+5. Space: the download, plus what grows on disk, plus 100 MB.
 6. `apt-get -y upgrade --with-new-pkgs` with Status-Fd progress,
    `--force-confdef --force-confold`, no prompts, and a 120 s wait for the dpkg
    lock. When the Store holds that lock, the result is "Another install is

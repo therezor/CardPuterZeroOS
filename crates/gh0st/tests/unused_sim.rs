@@ -11,9 +11,14 @@ use std::process::Command;
 /// Logs each call. `installed` is what dpkg has, `unneeded` what nothing
 /// needs. autoremove lists each unneeded package no
 /// `APT::NeverAutoRemove` pattern keeps; a real remove takes it off both.
-/// `remove_more` makes a remove take a library with it.
+/// `remove_more` makes a remove take a library with it. Like apt,
+/// everything but `update` fails while dpkg has an interrupted install.
 const APT_GET: &str = r#"#!/bin/sh
 echo "apt-get $*" >> "$FAKE/log"
+if [ "$1" != update ] && [ -n "$(ls -A "$GH0ST_DPKG_UPDATES" 2>/dev/null)" ]; then
+    echo "E: dpkg was interrupted, you must manually run 'dpkg --configure -a' to correct the problem."
+    exit 100
+fi
 sim=; verb=; names=; keep=
 for a in "$@"; do
     case $a in
@@ -72,6 +77,12 @@ exit $code
 
 const OK: &str = "#!/bin/sh\nexit 0\n";
 
+/// Logs. `--configure -a` finishes the interrupted install.
+const DPKG: &str = r#"#!/bin/sh
+echo "dpkg $*" >> "$FAKE/log"
+case " $* " in *" --configure -a "*) rm -f "$GH0ST_DPKG_UPDATES"/* ;; esac
+"#;
+
 struct Sim {
     dir: PathBuf,
 }
@@ -90,6 +101,7 @@ impl Sim {
             "migrations",
             "power",
             "store",
+            "updates",
         ] {
             std::fs::create_dir_all(dir.join(d)).unwrap();
         }
@@ -97,7 +109,7 @@ impl Sim {
             ("apt-get", APT_GET),
             ("dpkg-query", DPKG_QUERY),
             ("apt-cache", OK),
-            ("dpkg", OK),
+            ("dpkg", DPKG),
         ] {
             let p = dir.join("bin").join(n);
             std::fs::write(&p, body).unwrap();
@@ -173,6 +185,7 @@ impl Sim {
             .env("GH0ST_POWER_SUPPLY", self.dir.join("power"))
             .env("GH0ST_STORE_STATE", self.dir.join("store"))
             .env("GH0ST_DPKG_STATUS", self.dir.join("status"))
+            .env("GH0ST_DPKG_UPDATES", self.dir.join("updates"))
             .output()
             .unwrap();
         assert!(
@@ -207,6 +220,31 @@ fn now() -> u64 {
 
 fn names(st: &State) -> Vec<&str> {
     st.unused.iter().map(|u| u.name.as_str()).collect()
+}
+
+/// A check stops at once without one, as the engine reads the same file.
+fn default_route() -> bool {
+    let routes = std::fs::read_to_string("/proc/net/route").unwrap_or_default();
+    routes
+        .lines()
+        .skip(1)
+        .any(|l| l.split_whitespace().nth(1) == Some("00000000"))
+}
+
+#[test]
+fn a_check_finishes_an_install_a_power_cut_stopped_first() {
+    if !default_route() {
+        eprintln!("skipped: a check needs a default route");
+        return;
+    }
+    let sim = Sim::new("cut", &["tzdata"], &[], &[]);
+    std::fs::write(sim.dir.join("updates/0001"), b"").unwrap();
+    let st = sim.run("check");
+    assert_eq!(st.outcome, Outcome::Ok, "{}", st.why);
+    let log = sim.log();
+    assert!(log.starts_with("dpkg "), "{log}");
+    assert!(log.contains("--configure -a"), "{log}");
+    assert!(st.packages.iter().any(|p| p.name == "tzdata"), "{log}");
 }
 
 #[test]

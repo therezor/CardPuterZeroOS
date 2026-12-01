@@ -100,13 +100,25 @@ fn run_job(req: Request) -> i32 {
             let mut rep = Reporter::at(store::progress_path(), false);
             refresh(&mut st, &mut rep)
         }
-        Job::Install(pkgs) => install_job(&mut st, &pkgs, req.mirror),
-        Job::Upgrade => upgrade(&mut st, req.mirror),
-        Job::Remove(p) => remove(&p),
+        Job::Install(pkgs) => {
+            finish_interrupted().and_then(|()| install_job(&mut st, &pkgs, req.mirror))
+        }
+        Job::Upgrade => finish_interrupted().and_then(|()| upgrade(&mut st, req.mirror)),
+        Job::Remove(p) => finish_interrupted().and_then(|()| remove(&p)),
     };
     let code = finish(&mut st, r);
     drop(lock);
     code
+}
+
+/// An install a power cut stopped is finished before apt runs: apt refuses
+/// every command until it is, a simulation too.
+fn finish_interrupted() -> Result<(), Failure> {
+    if !update::dpkg_interrupted() {
+        return Ok(());
+    }
+    let mut rep = Reporter::at(store::progress_path(), true);
+    update::finish_interrupted(&mut rep).map_err(from_update)
 }
 
 fn finish(st: &mut State, r: Result<(), Failure>) -> i32 {
@@ -622,9 +634,6 @@ fn install_deb(
         checked = simulate(&local, &extras).and_then(|s| gates(&s, a).map(|deps| (s, deps)));
     }
     let (sim, deps) = checked?;
-    if update::dpkg_interrupted() {
-        let _ = update::configure_pending(rep);
-    }
     // What apt downloads now is the dependencies: their size, not the app's.
     rep.p.phase = Phase::Install;
     rep.p.percent = Some(0);

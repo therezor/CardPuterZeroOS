@@ -234,7 +234,7 @@ fn check(auto: bool) -> i32 {
         save(&st);
         return 0;
     }
-    match refresh(&mut st, &mut rep) {
+    match finish_interrupted(&mut rep).and_then(|()| refresh(&mut st, &mut rep)) {
         Ok(()) => {
             st.outcome = Outcome::Ok;
             st.why.clear();
@@ -576,6 +576,7 @@ fn install() -> i32 {
 }
 
 fn install_steps(st: &mut State, rep: &mut Reporter) -> Result<(), (Outcome, String)> {
+    finish_interrupted(rep)?;
     if now().saturating_sub(st.checked) > LISTS_FRESH_SECS || st.packages.is_empty() {
         ready_to_check(false)?;
         refresh(st, rep)?;
@@ -586,10 +587,6 @@ fn install_steps(st: &mut State, rep: &mut Reporter) -> Result<(), (Outcome, Str
     }
     power_ok(st.kernel())?;
     space_ok(st)?;
-    if dpkg_interrupted() {
-        rep.phase(Phase::Install, "an earlier install");
-        configure_pending(rep).map_err(|e| (Outcome::Error, e))?;
-    }
     // What this install puts in: the list, and what migrations add below.
     let mut wanted: HashSet<String> = st.packages.iter().map(|p| p.name.clone()).collect();
     // The list holds migration packages and their libraries too: only
@@ -913,9 +910,20 @@ fn apt_within(
     (code, out)
 }
 
+/// An install a power cut stopped. Until dpkg finishes it, apt refuses
+/// every command, a simulation too, so this runs before any of them.
+pub(crate) fn finish_interrupted(rep: &mut Reporter) -> Result<(), (Outcome, String)> {
+    if !dpkg_interrupted() {
+        return Ok(());
+    }
+    power_ok(false)?;
+    rep.phase(Phase::Install, "an earlier install");
+    configure_pending(rep).map_err(|e| (Outcome::Error, e))
+}
+
 /// Finishes an install dpkg left half done. Unattended: a changed config
 /// file keeps the user's version rather than ask a question no one sees.
-pub(crate) fn configure_pending(rep: &mut Reporter) -> Result<(), String> {
+fn configure_pending(rep: &mut Reporter) -> Result<(), String> {
     let (code, out) = apt(
         "dpkg",
         &[
@@ -1049,7 +1057,10 @@ pub(crate) fn clock_behind() -> bool {
 }
 
 pub(crate) fn dpkg_interrupted() -> bool {
-    std::fs::read_dir("/var/lib/dpkg/updates").is_ok_and(|mut d| d.next().is_some())
+    // `$GH0ST_DPKG_UPDATES`: a test's own folder.
+    let dir = std::env::var_os("GH0ST_DPKG_UPDATES")
+        .map_or_else(|| "/var/lib/dpkg/updates".into(), std::path::PathBuf::from);
+    std::fs::read_dir(dir).is_ok_and(|mut d| d.next().is_some())
 }
 
 /// An install needs 30% or the charger. The kernel set gets its own

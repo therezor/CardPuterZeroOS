@@ -222,7 +222,9 @@ blank line, and the PNGs back to back.
 
 `gh0st store job` runs as root in `gh0st-store.service`, as the update
 engine does. It takes the update engine's lock without waiting: when that
-is held, the run ends as `locked`. The app never runs it itself.
+is held, the run ends as `locked`. The app never runs it itself. Before an
+install, update or remove, it finishes an install a power cut stopped, as
+the update engine does (`docs/updates.md`).
 
 | Helper verb | Password | Does |
 |---|---|---|
@@ -266,7 +268,7 @@ The engine reads `job` once and deletes it. The password has the helper's
 - `state` gains `ended`, so two runs that end alike still differ.
 
 Tests: `crates/gh0st/tests/store_sim.rs` runs the engine with a fake curl,
-sqv, dpkg-deb, apt-get and apt-mark. Real installs were checked as root in the build container:
+sqv, dpkg-deb, dpkg, apt-get and apt-mark. Real installs were checked as root in the build container:
 acidzero with its dependencies on empty lists in 23 s, zero-weather from the
 China mirror, an unlisted app and a system package refused, a removal.
 

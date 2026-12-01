@@ -35,9 +35,14 @@ exit 0
 /// Logs. A real remove empties the status file, as if dpkg removed the
 /// one app it lists. A simulated install lists each package as new, fails
 /// on one with a `$FAKE/broken-<name>`, and removes a package for one with
-/// a `$FAKE/removes-<name>`.
+/// a `$FAKE/removes-<name>`. Like apt, everything but `update` fails while
+/// dpkg has an interrupted install.
 const APT_GET: &str = r#"#!/bin/sh
 echo "apt-get $*" >> "$FAKE/log"
+if [ "$1" != update ] && [ -n "$(ls -A "$GH0ST_DPKG_UPDATES" 2>/dev/null)" ]; then
+    echo "E: dpkg was interrupted, you must manually run 'dpkg --configure -a' to correct the problem."
+    exit 100
+fi
 if [ "$1 $3" = "-s install" ]; then
     shift 4
     for a in "$@"; do [ -e "$FAKE/broken-$a" ] && { echo "E: Unable to locate package $a"; exit 100; }; done
@@ -58,6 +63,12 @@ exit 0
 const DPKG_DEB: &str = "#!/bin/sh\nprintf 'Package: acidzero\\nVersion: 0.2.0\\n'\n";
 
 const APT_MARK: &str = "#!/bin/sh\necho \"apt-mark $*\" >> \"$FAKE/log\"\n";
+
+/// Logs. `--configure -a` finishes the interrupted install.
+const DPKG: &str = r#"#!/bin/sh
+echo "dpkg $*" >> "$FAKE/log"
+case " $* " in *" --configure -a "*) rm -f "$GH0ST_DPKG_UPDATES"/* ;; esac
+"#;
 
 struct Sim {
     dir: PathBuf,
@@ -84,7 +95,9 @@ impl Sim {
     fn new(name: &str) -> Sim {
         let dir = std::env::temp_dir().join(format!("gh0st-store-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
-        for d in ["bin", "site", "state", "run", "cache", "urun", "notify"] {
+        for d in [
+            "bin", "site", "state", "run", "cache", "urun", "notify", "updates",
+        ] {
             std::fs::create_dir_all(dir.join(d)).unwrap();
         }
         for (n, body) in [
@@ -93,6 +106,7 @@ impl Sim {
             ("apt-get", APT_GET),
             ("dpkg-deb", DPKG_DEB),
             ("apt-mark", APT_MARK),
+            ("dpkg", DPKG),
         ] {
             let p = dir.join("bin").join(n);
             std::fs::write(&p, body).unwrap();
@@ -170,6 +184,7 @@ impl Sim {
             .env("GH0ST_NOTIFY_SYSTEM", self.dir.join("notify"))
             .env("GH0ST_DPKG_STATUS", self.dir.join("status"))
             .env("GH0ST_STORE_PINS", self.dir.join("pins"))
+            .env("GH0ST_DPKG_UPDATES", self.dir.join("updates"))
             .output()
             .unwrap();
         assert!(
@@ -415,6 +430,22 @@ fn a_held_lock_reads_as_locked() {
     let st = sim.job("install acidzero\nmirror auto\n");
     assert_eq!(st.outcome, Outcome::Locked);
     assert_eq!(st.packages, ["acidzero"]);
+}
+
+#[test]
+fn an_install_a_power_cut_stopped_is_finished_before_apt_runs() {
+    let sim = Sim::new("cut");
+    sim.publish_deb("");
+    sim.job("refresh\nmirror auto\n");
+    std::fs::write(sim.dir.join("updates/0001"), b"").unwrap();
+    let _ = std::fs::remove_file(sim.dir.join("log"));
+    let st = sim.job("install acidzero\nmirror github\n");
+    assert_eq!(st.outcome, Outcome::Ok, "{}", st.detail);
+    let log = sim.log();
+    let configure = log.find("dpkg ").expect(&log);
+    let apt = log.find("apt-get -s").expect(&log);
+    assert!(configure < apt, "{log}");
+    assert!(log.contains("--configure -a"), "{log}");
 }
 
 #[test]
