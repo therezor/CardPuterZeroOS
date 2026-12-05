@@ -54,6 +54,12 @@ From M5's documentation and device tree (Sources, below), not measured.
 - Ctrl is one-shot in the driver too: tapped, it stays down until the next
   key comes up, so Ctrl then C reads as Ctrl+C. Shift tapped twice stays
   down until tapped again; no Caps Lock code comes. Alt is a plain key.
+- Stock releases that tap only once every other key is up, and only after
+  the 300 ms timer has entered the one-shot state. A letter typed inside
+  the window, or a second letter pressed before the first is released,
+  leaves Shift, Fn or Sym down. `tca8418-oneshot-release.patch` releases
+  the tap on the next key press and cancels that timer. A held modifier
+  and a double-tap lock are unchanged.
 - Fn then Alt reads as Alt with Fn held, and the next key comes plain: the
   Keyboard app's latch. Fn+Tab and Fn+Enter read as Tab and Enter with Fn
   held, and so do Fn+G and Fn+Y. Fn+J is SysRq. Sym then A reads as code 79

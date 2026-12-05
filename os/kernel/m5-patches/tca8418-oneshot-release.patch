@@ -1,0 +1,44 @@
+--- a/tca8418-1.0/tca8418_fsm.c
++++ b/tca8418-1.0/tca8418_fsm.c
+@@ -111,6 +111,12 @@ static void tca8418_dispatch(tca8418_t * const me, Event e)
+     case ST_WAIT_ACTIVE_LEAVE:
+         if (e == EV_TIMEOUT_300) {
+             transition(me, ST_ONESHOT);
++        } else if (e == EV_OTHER_KEY_RELE) {
++            /* Spent during the double-tap window, before the timer. */
++            disable_layer(me);
++            emit_key_release_status(me);
++            led_OFF(me);
++            transition(me, ST_IDLE);
+         } else if (e == EV_KEY_PRES) {
+             transition(me, ST_LOCKED);
+         }
+--- a/tca8418-1.0/tca8418_keypad_m5stack.c
++++ b/tca8418-1.0/tca8418_keypad_m5stack.c
+@@ -462,9 +462,13 @@ static void tca8418_dispatch_other_key_release(
+ 	int i;
+ 
+ 	for (i = 0; i < 3; i++) {
+-		if (keypad_data->_key[i]->fsm.state != ST_ONESHOT)
++		tca8418_t *device = &keypad_data->_key[i]->fsm;
++
++		if (device->state != ST_ONESHOT &&
++		    device->state != ST_WAIT_ACTIVE_LEAVE)
+ 			continue;
+-		tca8418_dispatch(&keypad_data->_key[i]->fsm,
+-					 EV_OTHER_KEY_RELE);
++		/* Drop a timer that would otherwise promote a spent tap. */
++		tca8418_fsm_cancel_timer(keypad_data, device);
++		tca8418_dispatch(device, EV_OTHER_KEY_RELE);
+ 	}
+ }
+@@ -502,6 +506,8 @@ static void tca8418_process_ordinary_key(struct tca8418_keypad *keypad_data,
+ 
+ 	tca8418_report_key(keypad_data, code, keycode, pressed);
+ 
+-	if (!pressed && tca8418_all_ordinary_keys_released(keypad_data))
++	/* On press, so the next key in a fast rollover is unmodified.
++	 * On the last release, so a tap no press consumed still ends. */
++	if (pressed || tca8418_all_ordinary_keys_released(keypad_data))
+ 		tca8418_dispatch_other_key_release(keypad_data);
+ }
