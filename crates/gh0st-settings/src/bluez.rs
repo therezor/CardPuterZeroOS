@@ -90,6 +90,8 @@ pub enum Event {
     AskEnded,
     /// The adapter's power could not change.
     PowerFailed(String),
+    /// BlueZ would not start the scan. The page says what to do.
+    ScanFailed(String),
     /// No BlueZ, or it stopped.
     Failed(String),
 }
@@ -99,6 +101,7 @@ enum Call {
     Quiet,
     Objects,
     Power,
+    Scan(bool),
     Pair(String),
     /// A connect, and whether a pairing started it.
     Connect(String, bool),
@@ -301,11 +304,31 @@ impl Bluez {
                     out.push(Event::PowerFailed(e));
                 }
             }
+            Call::Scan(on) => {
+                if let Some(e) = err {
+                    // A discovery the kernel still thinks is running says
+                    // Busy; the page then says to power Bluetooth off and on.
+                    self.scanning = false;
+                    if on {
+                        out.push(Event::ScanFailed(e));
+                    }
+                }
+            }
             Call::Pair(path) => {
                 // Paired before, by BlueZ's count: connect all the same.
                 let paired = err.as_ref().is_none_or(|e| e.contains("AlreadyExists"));
                 self.pairable(false);
-                if paired {
+                // A BLE input device often pairs on connect. Try that
+                // before calling a refused Pair the end: a gamepad is the
+                // common case, and BlueZ says Pair is unsupported for it.
+                let input = self
+                    .device(&path)
+                    .is_some_and(|d| d.icon.starts_with("input-"));
+                let retry = input
+                    && err
+                        .as_ref()
+                        .is_some_and(|e| !e.contains("Rejected") && !e.contains("Canceled"));
+                if paired || retry {
                     self.trust(&path);
                     let c = Message::call(BLUEZ, &path, DEVICE, "Connect");
                     self.call(c, Call::Connect(path, true));
@@ -489,16 +512,18 @@ impl Bluez {
         };
         update(&mut self.devices[i], changed);
         self.devices[i].gone = false;
-        // Found again: the pairing that waited for it goes on.
-        if self.waiting && self.busy.as_ref().is_some_and(|b| b.0 == path) {
-            self.waiting = false;
-            self.begin_pair(path);
-        }
         // BlueZ sends RSSI only for what discovery sees now.
         if self.scanning && prop(changed, "RSSI").is_some() && !self.devices[i].found {
             self.seen += 1;
             self.devices[i].found = true;
             self.devices[i].seen = self.seen;
+        }
+        // Found again: the pairing that waited for it goes on. This comes
+        // after `found`, because `begin_pair` stops the scan: the same
+        // signal must leave the device on the list it pairs from.
+        if self.waiting && self.busy.as_ref().is_some_and(|b| b.0 == path) {
+            self.waiting = false;
+            self.begin_pair(path);
         }
     }
 
@@ -679,7 +704,7 @@ impl Bluez {
         } else {
             "StopDiscovery"
         };
-        self.call(Message::call(BLUEZ, &a, ADAPTER, member), Call::Quiet);
+        self.call(Message::call(BLUEZ, &a, ADAPTER, member), Call::Scan(on));
         self.flush();
     }
 
@@ -762,13 +787,15 @@ impl Bluez {
 }
 
 /// What the Bluetooth page lists: paired devices by name, connected first,
-/// then what the last scan found that has a name, in the order it found
-/// them. A device BlueZ only remembers from long ago, or one that
-/// reconnects after a forget, stays off the list.
+/// then what the last scan found, in the order it found them. A found
+/// device with no name is listed when BlueZ says it is an input device: a
+/// gamepad often has only its address until it is connected. A device
+/// BlueZ only remembers from long ago, or one that reconnects after a
+/// forget, stays off the list.
 pub fn listed(devices: &[Dev]) -> Vec<&Dev> {
     let mut v: Vec<&Dev> = devices
         .iter()
-        .filter(|d| d.paired || (d.found && !d.name.is_empty()))
+        .filter(|d| d.paired || (d.found && (!d.name.is_empty() || d.icon.starts_with("input-"))))
         .collect();
     v.sort_by_key(|d| {
         let name = if d.paired {
@@ -854,6 +881,18 @@ mod tests {
             ["Keys", "Buds", "Speaker", "Amp"],
             "found ones keep their order"
         );
+    }
+
+    #[test]
+    fn a_found_input_device_without_a_name_is_listed() {
+        let mut pad = dev("", false, false, true);
+        pad.icon = "input-gaming".into();
+        let mut speaker = dev("", false, false, true);
+        speaker.icon = "audio-card".into();
+        let all = [pad, speaker];
+        let listed = listed(&all);
+        assert_eq!(listed.len(), 1);
+        assert_eq!(listed[0].icon, "input-gaming");
     }
 
     /// A call from BlueZ to the agent, and the reply it gets.

@@ -78,6 +78,33 @@ fn a_refusal_says_so() {
 }
 
 #[test]
+fn a_nameless_gamepad_pairs_by_connecting() {
+    common::stub_tools();
+    let mut pad = Dev::new("AA:BB:CC:DD:EE:02", "");
+    pad.icon = "input-gaming".into();
+    pad.hidden = true;
+    // BlueZ says Pair is unsupported for it: Connect does the bond.
+    pad.refuse = Some("org.bluez.Error.NotSupported");
+    let path = pad.path.clone();
+    let (conn, bluez) = fakebluez::start(true, vec![pad]);
+    let mut d = Driver::new(Settings::new().with_bluez(conn));
+    d.jobs(2000).pump(200);
+    d.keys("x\nx\nx\nenter").pump(200);
+    d.keys("u").pump(200);
+    d.wait(20_100).pump(200);
+    // Row 1 is the gamepad, after the switch: the list keeps it even
+    // though its name is empty.
+    d.keys("x\nenter").pump(400);
+    assert!(bluez.called(&format!("Pair {path}")));
+    assert!(bluez.called(&format!("Connect {path}")));
+    assert!(
+        d.toast().is_some_and(|t| t.starts_with("Paired with")),
+        "{:?}",
+        d.toast()
+    );
+}
+
+#[test]
 fn a_second_scan_still_lists_what_bluez_saw_lately() {
     common::stub_tools();
     let mut jbl = Dev::new("D8:37:3B:35:E0:81", "JBL Xtreme 3");

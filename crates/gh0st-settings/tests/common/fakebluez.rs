@@ -18,6 +18,7 @@ pub struct Dev {
     pub path: String,
     pub address: String,
     pub name: String,
+    pub icon: String,
     pub paired: bool,
     pub connected: bool,
     /// Unknown until a scan finds it.
@@ -32,6 +33,7 @@ impl Dev {
             path: format!("{ADAPTER}/dev_{}", address.replace(':', "_")),
             address: address.into(),
             name: name.into(),
+            icon: "audio-card".into(),
             paired: false,
             connected: false,
             hidden: false,
@@ -120,7 +122,7 @@ fn dev_props(d: &Dev, rssi: bool) -> Value {
         ("Address", Value::str(&d.address)),
         ("Name", Value::str(&d.name)),
         ("Alias", Value::str(&d.name)),
-        ("Icon", Value::str("audio-card")),
+        ("Icon", Value::str(&d.icon)),
         ("Paired", Value::Bool(d.paired)),
         ("Connected", Value::Bool(d.connected)),
     ];
