@@ -422,7 +422,9 @@ impl Bar {
         let iy = (r.h - TV.icon) / 2;
         match s.net {
             Net::Wifi(level) => {
-                widgets::signal_bars(c, x + 2, iy + 2, 12, level, t.c.fg, t.c.border);
+                let fx = x + (TV.icon - widgets::WIFI_W) / 2;
+                let fy = iy + (TV.icon - widgets::WIFI_H) / 2;
+                widgets::wifi_fan(c, t, fx, fy, level);
             }
             Net::Ethernet => {
                 icon::draw(c, "ethernet-port", ICON, x, iy, t.c.fg);

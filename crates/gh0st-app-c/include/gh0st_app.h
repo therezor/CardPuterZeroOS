@@ -335,7 +335,7 @@ enum {
     GH0ST_ROW_LEVEL = 5,  /* level: a bar and a percent */
     GH0ST_ROW_PICK = 6,   /* a check when GH0ST_ROW_ON */
     GH0ST_ROW_TAG = 7,    /* value as a word in tone */
-    GH0ST_ROW_SIGNAL = 8, /* level 0 to 4 bars, a lock when GH0ST_ROW_ON */
+    GH0ST_ROW_SIGNAL = 8, /* level 0 to 4, a lock when GH0ST_ROW_ON */
 };
 
 enum {

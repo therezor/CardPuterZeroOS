@@ -1444,6 +1444,9 @@ pub fn shade(c: Color) -> Color {
     mix(c, GLOSS_SHADE, 50)
 }
 
+/// The unlit part of a status icon: `muted` over the bar by this much of 255.
+pub const UNLIT: u8 = 110;
+
 /// How far the foot under a raised thing is darkened.
 pub const FOOT: u8 = 80;
 

@@ -85,8 +85,8 @@ Automated, in `cargo test --workspace`:
 - Names and passwords at their limits, the password generator, the client
   count, the QR escaping.
 - The helper's verbs, good and bad, and that they need no password.
-- The top bar: an access point is the hotspot, never Wi-Fi bars, even over a
-  cable.
+- The top bar: an access point is the hotspot, never the Wi-Fi fan, even over
+  a cable.
 - The pages: rows for each state, Wi-Fi pointing to the hotspot while it
   runs, the profile kept out of the saved networks.
 - `tests/hotspot_sim.rs`: the real Settings binary against fake pkexec, nmcli

@@ -349,7 +349,8 @@ impl<'a> Row<'a> {
         Row::new(label, Trail::Tag(word, tone))
     }
 
-    /// A Wi-Fi network: signal bars 0 to 4, and a lock when it is secured.
+    /// A Wi-Fi network: the fan at strength 0 to 4, and a lock when it is
+    /// secured.
     pub fn signal(label: &'a str, level: u8, secure: bool) -> Row<'a> {
         Row::new(label, Trail::Signal(level, secure))
     }

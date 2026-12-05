@@ -228,8 +228,10 @@ fn draw_status(
     }
     match s.net {
         Net::Wifi(level) => {
-            x -= 11;
-            signal_bars(c, x, inner.y + 3, 9, level, t.c.fg, t.c.border);
+            // The fan takes the room the bars had and reaches 1 px into
+            // each gap, so nothing else on the bar moves or drops out.
+            x -= WIFI_W - 2;
+            wifi_fan(c, t, x - 1, inner.y + 4, level);
             x -= 8;
         }
         Net::Ethernet => {
@@ -527,12 +529,35 @@ pub fn cursor_image(x: i32, y: i32, screen: Rect) -> Option<(Rect, Vec<Color>, V
     Some((r, px, mask))
 }
 
-/// Four rising bars, `level` of them lit, bottom at `y + h`.
-pub fn signal_bars(c: &mut Canvas, x: i32, y: i32, h: i32, level: u8, on: Color, off: Color) {
-    for i in 0..4 {
-        let bh = 3 + i * (h - 3) / 3;
-        let col = if (i as u8) < level { on } else { off };
-        c.fill(Rect::new(x + i * 3, y + h - bh, 2, bh), col);
+/// The Wi-Fi fan's size.
+pub const WIFI_W: i32 = 13;
+pub const WIFI_H: i32 = 9;
+/// A digit is the signal level that lights the pixel: level n lights the
+/// digits under n. A filled fan: thin arcs were hard to see on the panel.
+const WIFI_FAN: [&[u8; WIFI_W as usize]; WIFI_H as usize] = [
+    b"....33333....",
+    b"..333333333..",
+    b".33333333333.",
+    b".33222222233.",
+    b"..222222222..",
+    b"...2111112...",
+    b"....11111....",
+    b".....000.....",
+    b"......0......",
+];
+
+/// Wi-Fi strength in four steps, `level` of them lit, top left at `x`, `y`.
+/// A fan, since four rising bars usually mean mobile data. The unlit part is
+/// a tint of `muted`, which shows better than `border`.
+pub fn wifi_fan(c: &mut Canvas, t: &Theme, x: i32, y: i32, level: u8) {
+    let off = mix(t.c.bg, t.c.muted, crate::theme::UNLIT);
+    for (j, row) in WIFI_FAN.iter().enumerate() {
+        for (i, &p) in row.iter().enumerate() {
+            if p.is_ascii_digit() {
+                let col = if p - b'0' < level { t.c.fg } else { off };
+                c.fill(Rect::new(x + i as i32, y + j as i32, 1, 1), col);
+            }
+        }
     }
 }
 
@@ -1296,7 +1321,7 @@ pub enum Trailing<'a> {
     Choice(&'a str),
     /// A 0-100 level, changed with left and right: a short bar and a percent.
     Level(u8),
-    /// Wi-Fi: signal bars and a lock for a secured network.
+    /// Wi-Fi: the fan and a lock for a secured network.
     Signal {
         level: u8,
         secure: bool,
@@ -1568,9 +1593,8 @@ fn row_body(c: &mut Canvas, t: &Theme, r: Rect, row: &Row, selected: bool, dim: 
             right = tag(c, t, right, r, word, tone) - 8;
         }
         Trailing::Signal { level, secure } => {
-            let bars = Rect::new(right - 11, r.y + (r.h - 9) / 2, 11, 9);
-            signal_bars(c, bars.x, bars.y, bars.h, level, t.c.fg, t.c.border);
-            right -= 11 + 7;
+            wifi_fan(c, t, right - WIFI_W, r.y + (r.h - WIFI_H) / 2, level);
+            right -= WIFI_W + 7;
             if secure {
                 let s = IconSize::Small as i32;
                 icon::draw(
@@ -2356,7 +2380,7 @@ fn trailing_w(t: &Theme, tr: &Trailing) -> i32 {
         Trailing::Toggle(_) => 30,
         Trailing::Choice(v) => t.f.small.measure(v) + 28,
         Trailing::Level(_) => 110,
-        Trailing::Signal { secure, .. } => 18 + if *secure { 18 } else { 0 },
+        Trailing::Signal { secure, .. } => WIFI_W + 7 + if *secure { 18 } else { 0 },
         Trailing::Check => 22,
         Trailing::Tag(w, _) => t.f.small_bold.measure(w) + 16,
     }
@@ -2723,6 +2747,29 @@ mod tests {
         let (r, ..) = cursor_image(318, 165, screen).unwrap();
         assert_eq!((r.right(), r.bottom()), (320, 170), "cut at the edges");
         assert!(cursor_image(400, 20, screen).is_none());
+    }
+
+    #[test]
+    fn each_wifi_level_lights_more_of_the_fan_and_stays_in_its_box() {
+        for p in PALETTES {
+            let t = Theme::new(*p);
+            let mut lit = Vec::new();
+            for level in 0..=4 {
+                let mut c = Canvas::new(WIFI_W + 4, WIFI_H + 4);
+                c.fill(c.bounds(), t.c.bg);
+                wifi_fan(&mut c, &t, 2, 2, level);
+                let all = c.bounds();
+                for y in 0..all.h {
+                    for x in 0..all.w {
+                        let inside = (2..2 + WIFI_W).contains(&x) && (2..2 + WIFI_H).contains(&y);
+                        assert!(inside || c.get(x, y) == t.c.bg, "{} at {x},{y}", p.name);
+                    }
+                }
+                lit.push(c.pixels().iter().filter(|&&px| px == t.c.fg).count());
+            }
+            assert_eq!(lit[0], 0, "{}", p.name);
+            assert!(lit.windows(2).all(|w| w[0] < w[1]), "{}: {lit:?}", p.name);
+        }
     }
 
     #[test]

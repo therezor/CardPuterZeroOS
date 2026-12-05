@@ -656,7 +656,7 @@ scrolls to keep the selection in view.
 | `Row::level(label, percent)` | A bar and a percent, stepped with Left and Right |
 | `Row::pick(label, picked)` | A check on the one picked, in a list of choices |
 | `Row::tag(label, word, tone)` | A count or a word in a tone: "3", "New" |
-| `Row::signal(label, level, secure)` | Signal bars and a lock, for a network |
+| `Row::signal(label, level, secure)` | The Wi-Fi fan and a lock, for a network |
 | `Row::text(label)` | Nothing |
 
 `.icon(name)` adds an icon on the left, on a tile of its tint; `.plain()`

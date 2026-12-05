@@ -728,7 +728,7 @@ class Row:
 
     @classmethod
     def signal(cls, label: str, bars: int, secure: bool, **kw: Any) -> "Row":
-        """Signal bars, 0 to 4, and a lock."""
+        """A Wi-Fi fan, 0 to 4, and a lock."""
         return cls(8, label, on=secure, level=bars, **kw)
 
     def _c(self, keep: list) -> _Row:

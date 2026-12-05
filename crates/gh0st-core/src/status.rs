@@ -328,7 +328,7 @@ mod tests {
         let ap = |n: &str| n == "wlan0";
         assert_eq!(network_with(&root, &w, ap), Net::Hotspot, "over the cable");
         iface("eth0", "down", false);
-        assert_eq!(network_with(&root, &w, ap), Net::Hotspot, "not Wi-Fi bars");
+        assert_eq!(network_with(&root, &w, ap), Net::Hotspot, "not plain Wi-Fi");
         std::fs::remove_dir_all(&root).unwrap();
     }
 }
