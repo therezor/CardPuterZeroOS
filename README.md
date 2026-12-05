@@ -27,6 +27,8 @@ Pine, Solarized, Tokyo Night, or [your own](docs/design.md#custom-colour-schemes
 🔀 **Jump between apps.** Fn+K pauses the app in front and shows every open
 app with the memory it uses. Go back to one where you left it, or close it.
 
+↔️ **Arrange home.** Choose Reorder icons in the menu. Drag an icon or use the arrow keys, then press Enter or Done.
+
 🔍 **Find any app in a keystroke.** Press S and type. Pin favourites with P.
 Group apps in folders. Show home as a grid, a list or a row.
 

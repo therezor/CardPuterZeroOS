@@ -275,10 +275,10 @@ fn the_wheel_runs_down_home_s_menu_in_the_row_and_stops_at_its_end() {
         s.app(&format!("a{i}"), &format!("A{i}"), "", "", &["exit".into()]);
     }
     let w = theme().m.width;
-    // Down past the end stays on Power, the last row, so one up is Lock:
-    // Enter locks. A wheel taken as Right would have stepped the Layout row.
+    // Down past the end stays on Reorder; two up is Lock. Enter locks.
+    // A wheel taken as Right would have stepped the Layout row.
     let keys = format!(
-        "wait 600\nrclick {x} 85\nwait 200\nwheel {x} 85 9\nwait 200\nwheel {x} 85 -1\nwait 200\nenter\nwait 300\n",
+        "wait 600\nrclick {x} 85\nwait 200\nwheel {x} 85 9\nwait 200\nwheel {x} 85 -2\nwait 200\nenter\nwait 300\n",
         x = w / 2
     );
     let (_, shell) = s.run(&keys);

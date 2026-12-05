@@ -364,6 +364,7 @@ pub struct Home {
     entries: Vec<Entry>,
     /// The pins file's lines: an app's file, or `folder:<name>`.
     pins: Vec<String>,
+    order: Vec<String>,
     /// The folder open, by name. None: home itself.
     open: Option<String>,
     /// Indices into `entries`, in the order shown.
@@ -387,6 +388,7 @@ impl Home {
             query: String::new(),
             entries: with_folders(entries, art_sizes(t)),
             pins: pins.to_vec(),
+            order: Vec::new(),
             open: None,
             shown: Vec::new(),
             selected: 0,
@@ -398,6 +400,34 @@ impl Home {
         };
         h.refilter();
         h
+    }
+
+    pub fn set_order(&mut self, order: Vec<String>) {
+        self.order = order;
+        self.refilter();
+    }
+
+    pub fn move_item(&mut self, from: usize, to: usize) -> Option<Vec<String>> {
+        if self.mode != Mode::Nav
+            || from >= self.shown.len()
+            || to >= self.shown.len()
+            || from == to
+        {
+            return None;
+        }
+        let mut visible: Vec<String> = self
+            .shown
+            .iter()
+            .map(|&i| pin_key(&self.entries[i]))
+            .collect();
+        let moved = visible.remove(from);
+        visible.insert(to, moved);
+        self.order.retain(|key| !visible.contains(key));
+        self.order.extend(visible);
+        let order = self.order.clone();
+        self.refilter();
+        self.select(to);
+        Some(order)
     }
 
     /// The folder open, if one is.
@@ -834,7 +864,7 @@ impl Home {
     }
 
     /// One level's items: home's folders and apps in none, or a folder's
-    /// apps. Pins lead, in pin order; the rest keep the order they came in.
+    /// apps. The saved order wins; without one, pins lead.
     fn level(&self, folder: &str) -> Vec<usize> {
         let mut items: Vec<usize> = (0..self.entries.len())
             .filter(|&i| {
@@ -842,7 +872,18 @@ impl Home {
                 (e.is_folder && folder.is_empty()) || (!e.is_folder && e.folder == folder)
             })
             .collect();
-        items.sort_by_cached_key(|&i| self.pin(&self.entries[i]).unwrap_or(usize::MAX));
+        let ordered = items
+            .iter()
+            .any(|&i| self.order.contains(&pin_key(&self.entries[i])));
+        items.sort_by_cached_key(|&i| {
+            let entry = &self.entries[i];
+            let order = self.order.iter().position(|p| *p == pin_key(entry));
+            if !ordered {
+                self.pin(entry).unwrap_or(usize::MAX)
+            } else {
+                order.unwrap_or(usize::MAX)
+            }
+        });
         items
     }
 
@@ -1281,6 +1322,23 @@ mod tests {
             })
             .collect();
         Home::new(entries, &[], layout, &Theme::default())
+    }
+
+    #[test]
+    fn moving_a_tile_survives_reloading_the_order() {
+        let mut h = home(&TEN, Layout::Grid);
+        let before: Vec<String> = h.shown.iter().map(|&i| h.entries[i].id.clone()).collect();
+        let order = h.move_item(0, 3).unwrap();
+        assert_eq!(h.selected().unwrap().id, before[0]);
+        let mut restored = home(&TEN, Layout::Grid);
+        restored.set_order(order);
+        let after: Vec<String> = restored
+            .shown
+            .iter()
+            .map(|&i| restored.entries[i].id.clone())
+            .collect();
+        assert_eq!(after[3], before[0]);
+        assert_eq!(after[0], before[1]);
     }
 
     /// TEN with Camera, Music and Recorder in "Media".

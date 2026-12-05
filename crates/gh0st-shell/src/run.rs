@@ -465,6 +465,7 @@ struct Shell {
     esc_armed: bool,
     /// Home's menu, open on 8.
     home_menu: Option<HomeMenu>,
+    arranging: bool,
     /// Every notice shown, newest first: posted and not dismissed.
     notices: Vec<Notice>,
     /// Ids and times already seen, so only a new post toasts.
@@ -668,7 +669,13 @@ impl Shell {
 
         let mut s = Shell {
             canvas: Canvas::new(t.m.width, t.m.height),
-            home: Home::new(Vec::new(), &[], layout, &t),
+            home: {
+                let mut home = Home::new(Vec::new(), &[], layout, &t);
+                let path = apps::pins_path().with_file_name("home-order");
+                let order = std::fs::read_to_string(path).unwrap_or_default();
+                home.set_order(order.lines().map(str::to_owned).collect());
+                home
+            },
             switcher: Switcher::new(&t),
             tasks: Tasks::default(),
             back: Back::Home,
@@ -753,6 +760,7 @@ impl Shell {
             enter_armed: false,
             esc_armed: false,
             home_menu: None,
+            arranging: false,
             notices: Vec::new(),
             notices_known: Vec::new(),
             dismissed: Dismissed::load(&notify::dismissed_path()),
@@ -4810,7 +4818,9 @@ impl Shell {
                 if let Some(Press::App(_)) = self.press {
                     self.drag_to = Some((e.x, e.y));
                 }
-                self.swipe_to(e.x, e.y, now);
+                if !self.arranging {
+                    self.swipe_to(e.x, e.y, now);
+                }
             }
             PointerKind::Press => {
                 self.send_drag();
@@ -4825,6 +4835,19 @@ impl Shell {
             PointerKind::Release => {
                 self.send_drag();
                 // The drag's last spot shows, then nothing is clicked.
+                if self.arranging
+                    && self.screen == Screen::Home
+                    && matches!(self.press, Some(Press::Item(_)))
+                {
+                    if let (Some(Press::Item(from)), Some(to)) =
+                        (self.press, self.home.item_at(e.x, e.y))
+                    {
+                        self.reorder_item(from, to);
+                    }
+                    self.swipe = None;
+                    self.press = None;
+                    return;
+                }
                 self.sync_swipe(now, true);
                 self.swipe = None;
                 if let Some(p) = self.press.take() {
@@ -5418,6 +5441,23 @@ impl Shell {
     }
 
     fn nav_key(&mut self, k: Key) {
+        if self.arranging {
+            if k.state == State::Press
+                && (k.is(code::ESC) || k.is(code::ENTER) || k.ch == Some('m') || k.ch == Some('6'))
+            {
+                self.arranging = false;
+                self.toast("Finished arranging");
+            } else if matches!(k.state, State::Press | State::Repeat)
+                && let Some(n) = k.nav(true)
+            {
+                let from = self.home.index();
+                self.move_sel(n);
+                let to = self.home.index();
+                self.reorder_item(from, to);
+            }
+            return;
+        }
+
         // Held, Esc opens the power dialog. Esc out of search never starts
         // it: that press was search's. In a folder it is Back, at once.
         if k.is(code::ESC) {
@@ -5468,6 +5508,10 @@ impl Shell {
                 self.open_switcher(Back::Home, at);
             }
             Some('8') => self.open_menu(0),
+            Some('m') => {
+                self.arranging = true;
+                self.toast("Move icons, Enter to finish");
+            }
             Some('p') => self.toggle_pin(),
             Some('o') if self.home.selected().is_some_and(|e| !e.is_folder) => {
                 self.open_menu(MenuAct::Folder.row());
@@ -5479,6 +5523,20 @@ impl Shell {
                 self.open_selected();
             }
             _ => {}
+        }
+    }
+
+    fn reorder_item(&mut self, from: usize, to: usize) {
+        if let Some(order) = self.home.move_item(from, to) {
+            let path = apps::pins_path().with_file_name("home-order");
+            let result = path
+                .parent()
+                .map_or(Ok(()), std::fs::create_dir_all)
+                .and_then(|_| config::write_atomic(&path, (order.join("\n") + "\n").as_bytes()));
+            if let Err(e) = result {
+                self.toast(format!("Couldn't save order: {e}"));
+            }
+            self.dirty = true;
         }
     }
 
@@ -5495,6 +5553,7 @@ impl Shell {
             .iter()
             .map(|&act| {
                 let (label, value, keys) = match act {
+                    MenuAct::Arrange => ("Reorder icons".into(), String::new(), "m"),
                     MenuAct::Pin => (pin.clone(), String::new(), "p"),
                     MenuAct::Folder => (
                         "Folder".into(),
@@ -5587,6 +5646,7 @@ impl Shell {
             None if k.is(code::ENTER) => Some(here),
             None if k.is(code::TAB) => Some(MenuAct::Lock),
             None => match k.ch {
+                Some('m') => Some(MenuAct::Arrange),
                 Some('p') => Some(MenuAct::Pin),
                 Some('o') => Some(MenuAct::Folder),
                 Some('l') => Some(MenuAct::Layout),
@@ -5605,6 +5665,10 @@ impl Shell {
             self.home_menu = None;
         }
         match act {
+            MenuAct::Arrange => {
+                self.arranging = true;
+                self.toast("Move icons, Enter to finish");
+            }
             MenuAct::Pin => {
                 if let Some(t) = target {
                     self.toggle_pin_of(&t.pin, &t.name);
@@ -5776,14 +5840,24 @@ impl Shell {
 
     /// Pins the app or folder with pin key `key`, or unpins it.
     fn toggle_pin_of(&mut self, key: &str, name: &str) {
+        let mut pinned = false;
         match apps::toggle_pin(key) {
             Ok((pins, on)) => {
                 self.pins = pins;
+                pinned = on;
                 self.toast(format!("{} {name}", if on { "Pinned" } else { "Unpinned" }));
             }
             Err(e) => self.toast(format!("Couldn't save the pins: {e}")),
         }
         self.rescan();
+        if pinned
+            && self
+                .home
+                .selected()
+                .is_some_and(|e| home::pin_key(e) == key)
+        {
+            self.reorder_item(self.home.index(), 0);
+        }
     }
 
     /// Back from an open folder to its tile. False on home itself.
@@ -6529,6 +6603,9 @@ impl Shell {
         let mut status = status_of(&clock, self.battery, self.net, &dock, front);
         status.bluetooth = self.bluetooth;
         status.notices = self.notices.len().min(u8::MAX as usize) as u8;
+        if self.arranging && self.screen == Screen::Home {
+            status.title = "Reorder icons";
+        }
         match self.screen {
             Screen::Locked => self.draw_lock(&clock),
             Screen::Prompt => match self.prompts.current().cloned() {
@@ -6589,6 +6666,19 @@ impl Shell {
                 }
             }
             _ => self.home.draw(&mut self.canvas, &t, &status, now),
+        }
+        if self.screen == Screen::Home
+            && self.power.is_none()
+            && self.arranging
+            && self.home_menu.is_none()
+        {
+            let none = widgets::Chip::default();
+            let done = widgets::Chip {
+                icon: "check",
+                word: "Done",
+                look: widgets::Look::Normal,
+            };
+            widgets::action_bar(&mut self.canvas, &t, &[none, none, done, none, none]);
         }
         if self.screen == Screen::Home && self.power.is_none() {
             self.draw_menu();
@@ -7288,6 +7378,7 @@ mod tests {
 /// What a row of home's menu does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum MenuAct {
+    Arrange,
     Pin,
     Folder,
     Layout,
@@ -7300,7 +7391,7 @@ enum MenuAct {
 
 impl MenuAct {
     /// The rows, top to bottom.
-    const ALL: [MenuAct; 7] = [
+    const ALL: [MenuAct; 8] = [
         MenuAct::Pin,
         MenuAct::Folder,
         MenuAct::Layout,
@@ -7308,6 +7399,7 @@ impl MenuAct {
         MenuAct::Notices,
         MenuAct::Lock,
         MenuAct::Power,
+        MenuAct::Arrange,
     ];
 
     fn row(self) -> usize {
