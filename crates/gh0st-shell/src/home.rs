@@ -415,6 +415,12 @@ impl Home {
         {
             return None;
         }
+        // Pins keep their own ordering and always precede unpinned items.
+        if self.pin(&self.entries[self.shown[from]]).is_some()
+            || self.pin(&self.entries[self.shown[to]]).is_some()
+        {
+            return None;
+        }
         let mut visible: Vec<String> = self
             .shown
             .iter()
@@ -864,7 +870,7 @@ impl Home {
     }
 
     /// One level's items: home's folders and apps in none, or a folder's
-    /// apps. The saved order wins; without one, pins lead.
+    /// apps. Pins lead in pin order; the saved order sorts the rest.
     fn level(&self, folder: &str) -> Vec<usize> {
         let mut items: Vec<usize> = (0..self.entries.len())
             .filter(|&i| {
@@ -872,16 +878,12 @@ impl Home {
                 (e.is_folder && folder.is_empty()) || (!e.is_folder && e.folder == folder)
             })
             .collect();
-        let ordered = items
-            .iter()
-            .any(|&i| self.order.contains(&pin_key(&self.entries[i])));
         items.sort_by_cached_key(|&i| {
             let entry = &self.entries[i];
             let order = self.order.iter().position(|p| *p == pin_key(entry));
-            if !ordered {
-                self.pin(entry).unwrap_or(usize::MAX)
-            } else {
-                order.unwrap_or(usize::MAX)
+            match self.pin(entry) {
+                Some(pin) => (0, pin),
+                None => (1, order.unwrap_or(usize::MAX)),
             }
         });
         items
@@ -1339,6 +1341,46 @@ mod tests {
             .collect();
         assert_eq!(after[3], before[0]);
         assert_eq!(after[0], before[1]);
+    }
+
+    #[test]
+    fn pins_keep_priority_with_a_saved_order_and_new_apps() {
+        let mut h = home(&["Alpha", "Beta", "Gamma"], Layout::Grid);
+        h.set_order(vec!["gamma".into(), "beta".into(), "alpha".into()]);
+        let entries = home(&["Alpha", "Beta", "Gamma"], Layout::Grid).entries;
+        h.replace_entries(entries, &["alpha".into(), "beta".into()]);
+        assert_eq!(names(&h), ["Alpha", "Beta", "Gamma"]);
+        assert!(h.move_item(0, 2).is_none());
+        let entries = home(&["Alpha", "Beta", "Gamma", "Delta"], Layout::Grid).entries;
+        h.replace_entries(entries, &["beta".into()]);
+        assert_eq!(names(&h), ["Beta", "Gamma", "Alpha", "Delta"]);
+    }
+
+    #[test]
+    fn ordering_a_folder_is_independent_and_restores() {
+        let mut h = foldered(Layout::Grid);
+        let folder = h
+            .shown
+            .iter()
+            .position(|&i| h.entries[i].is_folder)
+            .unwrap();
+        h.select(folder);
+        assert!(h.enter_folder(0));
+        let before: Vec<_> = names(&h).into_iter().map(str::to_owned).collect();
+        let order = h.move_item(0, 2).unwrap();
+        let mut restored = foldered(Layout::Grid);
+        restored.set_order(order);
+        let folder = restored
+            .shown
+            .iter()
+            .position(|&i| restored.entries[i].is_folder)
+            .unwrap();
+        restored.select(folder);
+        assert!(restored.enter_folder(0));
+        assert_eq!(
+            names(&restored),
+            [before[1].as_str(), before[2].as_str(), before[0].as_str()]
+        );
     }
 
     /// TEN with Camera, Music and Recorder in "Media".

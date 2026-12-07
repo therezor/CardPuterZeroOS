@@ -461,6 +461,7 @@ struct Shell {
     /// Home's menu, open on 8.
     home_menu: Option<HomeMenu>,
     arranging: bool,
+    pending_home_order: Option<Vec<String>>,
     /// Every notice shown, newest first: posted and not dismissed.
     notices: Vec<Notice>,
     /// Ids and times already seen, so only a new post toasts.
@@ -743,6 +744,7 @@ impl Shell {
             esc_armed: false,
             home_menu: None,
             arranging: false,
+            pending_home_order: None,
             notices: Vec::new(),
             notices_known: Vec::new(),
             dismissed: Dismissed::load(&notify::dismissed_path()),
@@ -1087,6 +1089,9 @@ impl Shell {
     /// service, is not. Run without a terminal, systemctl doesn't stop for
     /// inhibitors, which the battery's power off needs.
     fn power_now(&mut self, restart: bool) {
+        if self.arranging {
+            self.finish_arranging();
+        }
         let verb = if restart { "reboot" } else { "off" };
         if self.debug || self.sim {
             eprintln!("gh0st shell: power {verb}");
@@ -2524,6 +2529,9 @@ impl Shell {
             }
         }
         let app = self.app_front();
+        if self.arranging && (self.screen != Screen::Home || app) {
+            self.finish_arranging();
+        }
         if self.toast.as_ref().is_some_and(|t| now >= t.1) {
             self.toast = None;
             self.level = None;
@@ -3230,6 +3238,9 @@ impl Shell {
     }
 
     fn enter_locked(&mut self, now: u64) {
+        if self.arranging {
+            self.finish_arranging();
+        }
         if self.debug {
             eprintln!("gh0st shell: locked");
         }
@@ -4919,7 +4930,7 @@ impl Shell {
             Screen::Prompt => self.prompt_press(x, y, now),
             Screen::Home => match self.home.item_at(x, y) {
                 Some(i) => {
-                    if self.home.index() != i {
+                    if !self.arranging && self.home.index() != i {
                         self.home.select(i);
                         self.sound(Sound::Move);
                         self.dirty = true;
@@ -5246,8 +5257,10 @@ impl Shell {
             if k.state == State::Press
                 && (k.is(code::ESC) || k.is(code::ENTER) || k.ch == Some('m') || k.ch == Some('6'))
             {
-                self.arranging = false;
-                self.toast("Finished arranging");
+                self.finish_arranging();
+                if self.pending_home_order.is_none() {
+                    self.toast("Finished arranging");
+                }
             } else if matches!(k.state, State::Press | State::Repeat)
                 && let Some(n) = k.nav(true)
             {
@@ -5329,15 +5342,24 @@ impl Shell {
 
     fn reorder_item(&mut self, from: usize, to: usize) {
         if let Some(order) = self.home.move_item(from, to) {
-            let path = apps::pins_path().with_file_name("home-order");
-            let result = path
-                .parent()
-                .map_or(Ok(()), std::fs::create_dir_all)
-                .and_then(|_| config::write_atomic(&path, (order.join("\n") + "\n").as_bytes()));
-            if let Err(e) = result {
-                self.toast(format!("Couldn't save order: {e}"));
-            }
+            self.pending_home_order = Some(order);
             self.dirty = true;
+        }
+    }
+
+    fn finish_arranging(&mut self) {
+        self.arranging = false;
+        let Some(order) = self.pending_home_order.take() else {
+            return;
+        };
+        let path = apps::pins_path().with_file_name("home-order");
+        let result = path
+            .parent()
+            .map_or(Ok(()), std::fs::create_dir_all)
+            .and_then(|_| config::write_atomic(&path, (order.join("\n") + "\n").as_bytes()));
+        if let Err(e) = result {
+            self.pending_home_order = Some(order);
+            self.toast(format!("Couldn't save order: {e}"));
         }
     }
 
@@ -5641,24 +5663,14 @@ impl Shell {
 
     /// Pins the app or folder with pin key `key`, or unpins it.
     fn toggle_pin_of(&mut self, key: &str, name: &str) {
-        let mut pinned = false;
         match apps::toggle_pin(key) {
             Ok((pins, on)) => {
                 self.pins = pins;
-                pinned = on;
                 self.toast(format!("{} {name}", if on { "Pinned" } else { "Unpinned" }));
             }
             Err(e) => self.toast(format!("Couldn't save the pins: {e}")),
         }
         self.rescan();
-        if pinned
-            && self
-                .home
-                .selected()
-                .is_some_and(|e| home::pin_key(e) == key)
-        {
-            self.reorder_item(self.home.index(), 0);
-        }
     }
 
     /// Back from an open folder to its tile. False on home itself.
@@ -5707,6 +5719,9 @@ impl Shell {
     /// Starts `app` in front. The shell lets go of the panel and keyboard
     /// until the app is paused or gone.
     fn launch(&mut self, app: &App, files: &[PathBuf]) {
+        if self.arranging {
+            self.finish_arranging();
+        }
         // Built on an SDK newer than this shell: it would expect a link
         // this shell can't speak.
         let Some(speaks) = link::for_sdk(app.entry.sdk) else {
@@ -6055,6 +6070,9 @@ impl Shell {
     /// Brings a paused app back: its last frame on the panel, the keyboard
     /// released with nothing stale queued, then SIGCONT.
     fn resume(&mut self, id: &str, now: u64) {
+        if self.arranging {
+            self.finish_arranging();
+        }
         let Some(t) = self.tasks.get_mut(id) else {
             return;
         };
@@ -7198,8 +7216,8 @@ impl MenuAct {
         MenuAct::Find,
         MenuAct::Notices,
         MenuAct::Lock,
-        MenuAct::Power,
         MenuAct::Arrange,
+        MenuAct::Power,
     ];
 
     fn row(self) -> usize {

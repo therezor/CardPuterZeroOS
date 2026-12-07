@@ -269,13 +269,33 @@ fn a_click_on_a_side_card_of_the_row_opens_it_though_the_row_centres_it() {
 }
 
 #[test]
+fn dragging_a_row_side_card_to_the_centre_reorders_it() {
+    let s = Sim::with("rowarrange", "\"home_layout\": \"row\", ");
+    for i in 0..4 {
+        s.app(&format!("a{i}"), &format!("A{i}"), "", "", &["exit".into()]);
+    }
+    let w = theme().m.width;
+    s.run(&format!(
+        "wait 600\nm\nwait 100\npress {} 85\nmove {} 85\nrelease {} 85\nwait 100\n6\nwait 100\n",
+        w - 50,
+        w / 2,
+        w / 2
+    ));
+    let order = std::fs::read_to_string(s.dir.join("home/.local/state/gh0st/home-order")).unwrap();
+    assert!(
+        order.find("a1.desktop").unwrap() < order.find("a0.desktop").unwrap(),
+        "{order}"
+    );
+}
+
+#[test]
 fn the_wheel_runs_down_home_s_menu_in_the_row_and_stops_at_its_end() {
     let s = Sim::with("rowmenu", "\"home_layout\": \"row\", ");
     for i in 0..4 {
         s.app(&format!("a{i}"), &format!("A{i}"), "", "", &["exit".into()]);
     }
     let w = theme().m.width;
-    // Down past the end stays on Reorder; two up is Lock. Enter locks.
+    // Down past the end stays on Power; two up is Lock. Enter locks.
     // A wheel taken as Right would have stepped the Layout row.
     let keys = format!(
         "wait 600\nrclick {x} 85\nwait 200\nwheel {x} 85 9\nwait 200\nwheel {x} 85 -2\nwait 200\nenter\nwait 300\n",
