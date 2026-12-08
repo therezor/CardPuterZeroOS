@@ -357,14 +357,52 @@ enum Motion {
 
 type Anim = motion::Anim<Motion>;
 
+/// Ordering of unpinned apps and folders on home.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Sort {
+    #[default]
+    Default,
+    Name,
+    Recent,
+}
+
+impl Sort {
+    pub fn from_config(s: &str) -> Self {
+        match s {
+            "name" => Self::Name,
+            "recent" => Self::Recent,
+            _ => Self::Default,
+        }
+    }
+    pub fn config_name(self) -> &'static str {
+        match self {
+            Self::Default => "default",
+            Self::Name => "name",
+            Self::Recent => "recent",
+        }
+    }
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Default => "Default",
+            Self::Name => "Name",
+            Self::Recent => "Updated",
+        }
+    }
+    pub fn step(self, d: i32) -> Self {
+        let all = [Self::Default, Self::Name, Self::Recent];
+        let i = all.iter().position(|&s| s == self).unwrap_or(0) as i32;
+        all[(i + d).rem_euclid(all.len() as i32) as usize]
+    }
+}
+
 pub struct Home {
     layout: Layout,
+    sort: Sort,
     mode: Mode,
     query: String,
     entries: Vec<Entry>,
     /// The pins file's lines: an app's file, or `folder:<name>`.
     pins: Vec<String>,
-    order: Vec<String>,
     /// The folder open, by name. None: home itself.
     open: Option<String>,
     /// Indices into `entries`, in the order shown.
@@ -384,11 +422,11 @@ impl Home {
     pub fn new(entries: Vec<Entry>, pins: &[String], layout: Layout, t: &Theme) -> Home {
         let mut h = Home {
             layout,
+            sort: Sort::Default,
             mode: Mode::Nav,
             query: String::new(),
             entries: with_folders(entries, art_sizes(t)),
             pins: pins.to_vec(),
-            order: Vec::new(),
             open: None,
             shown: Vec::new(),
             selected: 0,
@@ -402,38 +440,16 @@ impl Home {
         h
     }
 
-    pub fn set_order(&mut self, order: Vec<String>) {
-        self.order = order;
-        self.refilter();
-    }
-
-    pub fn move_item(&mut self, from: usize, to: usize) -> Option<Vec<String>> {
-        if self.mode != Mode::Nav
-            || from >= self.shown.len()
-            || to >= self.shown.len()
-            || from == to
-        {
-            return None;
+    pub fn set_sort(&mut self, sort: Sort) {
+        if self.sort == sort {
+            return;
         }
-        // Pins keep their own ordering and always precede unpinned items.
-        if self.pin(&self.entries[self.shown[from]]).is_some()
-            || self.pin(&self.entries[self.shown[to]]).is_some()
-        {
-            return None;
-        }
-        let mut visible: Vec<String> = self
-            .shown
-            .iter()
-            .map(|&i| pin_key(&self.entries[i]))
-            .collect();
-        let moved = visible.remove(from);
-        visible.insert(to, moved);
-        self.order.retain(|key| !visible.contains(key));
-        self.order.extend(visible);
-        let order = self.order.clone();
+        let selected = self.shown.get(self.selected).copied();
+        self.sort = sort;
         self.refilter();
-        self.select(to);
-        Some(order)
+        if let Some(pos) = selected.and_then(|entry| self.shown.iter().position(|&i| i == entry)) {
+            self.select(pos);
+        }
     }
 
     /// The folder open, if one is.
@@ -870,7 +886,7 @@ impl Home {
     }
 
     /// One level's items: home's folders and apps in none, or a folder's
-    /// apps. Pins lead in pin order; the saved order sorts the rest.
+    /// apps. Pins lead, in pin order; the rest keep the order they came in.
     fn level(&self, folder: &str) -> Vec<usize> {
         let mut items: Vec<usize> = (0..self.entries.len())
             .filter(|&i| {
@@ -878,14 +894,10 @@ impl Home {
                 (e.is_folder && folder.is_empty()) || (!e.is_folder && e.folder == folder)
             })
             .collect();
-        items.sort_by_cached_key(|&i| {
-            let entry = &self.entries[i];
-            let order = self.order.iter().position(|p| *p == pin_key(entry));
-            match self.pin(entry) {
-                Some(pin) => (0, pin),
-                None => (1, order.unwrap_or(usize::MAX)),
-            }
-        });
+        if self.sort == Sort::Name {
+            items.sort_by_cached_key(|&i| self.entries[i].name.to_lowercase());
+        }
+        items.sort_by_cached_key(|&i| self.pin(&self.entries[i]).unwrap_or(usize::MAX));
         items
     }
 
@@ -1327,60 +1339,27 @@ mod tests {
     }
 
     #[test]
-    fn moving_a_tile_survives_reloading_the_order() {
-        let mut h = home(&TEN, Layout::Grid);
-        let before: Vec<String> = h.shown.iter().map(|&i| h.entries[i].id.clone()).collect();
-        let order = h.move_item(0, 3).unwrap();
-        assert_eq!(h.selected().unwrap().id, before[0]);
-        let mut restored = home(&TEN, Layout::Grid);
-        restored.set_order(order);
-        let after: Vec<String> = restored
-            .shown
-            .iter()
-            .map(|&i| restored.entries[i].id.clone())
-            .collect();
-        assert_eq!(after[3], before[0]);
-        assert_eq!(after[0], before[1]);
-    }
-
-    #[test]
-    fn pins_keep_priority_with_a_saved_order_and_new_apps() {
-        let mut h = home(&["Alpha", "Beta", "Gamma"], Layout::Grid);
-        h.set_order(vec!["gamma".into(), "beta".into(), "alpha".into()]);
-        let entries = home(&["Alpha", "Beta", "Gamma"], Layout::Grid).entries;
-        h.replace_entries(entries, &["alpha".into(), "beta".into()]);
-        assert_eq!(names(&h), ["Alpha", "Beta", "Gamma"]);
-        assert!(h.move_item(0, 2).is_none());
-        let entries = home(&["Alpha", "Beta", "Gamma", "Delta"], Layout::Grid).entries;
-        h.replace_entries(entries, &["beta".into()]);
-        assert_eq!(names(&h), ["Beta", "Gamma", "Alpha", "Delta"]);
-    }
-
-    #[test]
-    fn ordering_a_folder_is_independent_and_restores() {
+    fn sort_by_name_keeps_pins_first_and_covers_folders() {
         let mut h = foldered(Layout::Grid);
-        let folder = h
-            .shown
-            .iter()
-            .position(|&i| h.entries[i].is_folder)
-            .unwrap();
-        h.select(folder);
-        assert!(h.enter_folder(0));
-        let before: Vec<_> = names(&h).into_iter().map(str::to_owned).collect();
-        let order = h.move_item(0, 2).unwrap();
-        let mut restored = foldered(Layout::Grid);
-        restored.set_order(order);
-        let folder = restored
-            .shown
-            .iter()
-            .position(|&i| restored.entries[i].is_folder)
-            .unwrap();
-        restored.select(folder);
-        assert!(restored.enter_folder(0));
-        assert_eq!(
-            names(&restored),
-            [before[1].as_str(), before[2].as_str(), before[0].as_str()]
-        );
+        h.pins = vec!["store".into(), "terminal".into()];
+        h.set_sort(Sort::Name);
+        let ordered = names(&h);
+        assert_eq!(&ordered[..2], &["Store", "Terminal"]);
+        let mut rest = ordered[2..].to_vec();
+        rest.sort_by_key(|s| s.to_lowercase());
+        assert_eq!(&ordered[2..], rest.as_slice());
+        h.set_sort(Sort::Default);
+        assert_eq!(&names(&h)[..2], &["Store", "Terminal"]);
+    }
+
+    #[test]
+    fn sort_choices_round_trip() {
+        let mut sort = Sort::Default;
+        for _ in 0..3 {
+            assert_eq!(Sort::from_config(sort.config_name()), sort);
+            sort = sort.step(1);
+        }
+        assert_eq!(sort, Sort::Default);
     }
 
     /// TEN with Camera, Music and Recorder in "Media".

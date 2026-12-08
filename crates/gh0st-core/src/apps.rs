@@ -178,6 +178,11 @@ pub struct App {
 }
 
 impl App {
+    /// Desktop file modification time, if available. Updates can change it.
+    pub fn modified(&self) -> Option<u64> {
+        (self.mtime != u64::MAX).then_some(self.mtime)
+    }
+
     /// True when `name` means this app: its desktop file stem (`update`)
     /// or the program its `Exec` runs (`gh0st-update`). Notices and the
     /// shell link name apps either way.

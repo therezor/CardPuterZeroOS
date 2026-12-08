@@ -136,6 +136,7 @@ pub mod key {
     /// System sounds: the shell's ticks and chimes, and the ones apps ask for.
     pub const SOUNDS: &str = "gh0st.sounds";
     pub const HOME_LAYOUT: &str = "gh0st.home_layout";
+    pub const HOME_SORT: &str = "gh0st.home_sort";
     pub const LOCK_PASSWORD: &str = "gh0st.lock.password";
     /// Seconds dark before the lock; -1 locks only by hand.
     pub const LOCK_AFTER: &str = "gh0st.lock.after";

@@ -460,8 +460,6 @@ struct Shell {
     esc_armed: bool,
     /// Home's menu, open on 8.
     home_menu: Option<HomeMenu>,
-    arranging: bool,
-    pending_home_order: Option<Vec<String>>,
     /// Every notice shown, newest first: posted and not dismissed.
     notices: Vec<Notice>,
     /// Ids and times already seen, so only a new post toasts.
@@ -655,9 +653,9 @@ impl Shell {
             canvas: Canvas::new(t.m.width, t.m.height),
             home: {
                 let mut home = Home::new(Vec::new(), &[], layout, &t);
-                let path = apps::pins_path().with_file_name("home-order");
-                let order = std::fs::read_to_string(path).unwrap_or_default();
-                home.set_order(order.lines().map(str::to_owned).collect());
+                home.set_sort(home::Sort::from_config(
+                    config.get_str(config::key::HOME_SORT).unwrap_or(""),
+                ));
                 home
             },
             switcher: Switcher::new(&t),
@@ -743,8 +741,6 @@ impl Shell {
             enter_armed: false,
             esc_armed: false,
             home_menu: None,
-            arranging: false,
-            pending_home_order: None,
             notices: Vec::new(),
             notices_known: Vec::new(),
             dismissed: Dismissed::load(&notify::dismissed_path()),
@@ -1089,9 +1085,6 @@ impl Shell {
     /// service, is not. Run without a terminal, systemctl doesn't stop for
     /// inhibitors, which the battery's power off needs.
     fn power_now(&mut self, restart: bool) {
-        if self.arranging {
-            self.finish_arranging();
-        }
         let verb = if restart { "reboot" } else { "off" };
         if self.debug || self.sim {
             eprintln!("gh0st shell: power {verb}");
@@ -1954,6 +1947,9 @@ impl Shell {
         self.config = Config::load(&config::default_path());
         self.t.c = theme::named(self.config.palette_name());
         self.home.set_layout(Layout::of(&self.config));
+        self.home.set_sort(home::Sort::from_config(
+            self.config.get_str(config::key::HOME_SORT).unwrap_or(""),
+        ));
         self.terminal = terminal_of(&self.config);
         self.dark_ms = self.config.dark_ms();
         self.lock_password = self.config.lock_password();
@@ -2011,6 +2007,11 @@ impl Shell {
         let terminal_ok = desktop_first_token_runs(&self.terminal);
         self.apps = apps::scan(&self.dirs, &self.config);
         self.apps.retain(|a| !a.entry.terminal || terminal_ok);
+        if home::Sort::from_config(self.config.get_str(config::key::HOME_SORT).unwrap_or(""))
+            == home::Sort::Recent
+        {
+            self.apps.sort_by_key(|a| std::cmp::Reverse(a.modified()));
+        }
         self.openers = apps::openers(&self.dirs, &self.config);
         self.openers.retain(|a| !a.entry.terminal || terminal_ok);
         let apps = std::mem::take(&mut self.apps);
@@ -2529,9 +2530,6 @@ impl Shell {
             }
         }
         let app = self.app_front();
-        if self.arranging && (self.screen != Screen::Home || app) {
-            self.finish_arranging();
-        }
         if self.toast.as_ref().is_some_and(|t| now >= t.1) {
             self.toast = None;
             self.level = None;
@@ -3238,9 +3236,6 @@ impl Shell {
     }
 
     fn enter_locked(&mut self, now: u64) {
-        if self.arranging {
-            self.finish_arranging();
-        }
         if self.debug {
             eprintln!("gh0st shell: locked");
         }
@@ -4630,9 +4625,7 @@ impl Shell {
                 if let Some(Press::App(_)) = self.press {
                     self.drag_to = Some((e.x, e.y));
                 }
-                if !self.arranging {
-                    self.swipe_to(e.x, e.y, now);
-                }
+                self.swipe_to(e.x, e.y, now);
             }
             PointerKind::Press => {
                 self.send_drag();
@@ -4647,19 +4640,6 @@ impl Shell {
             PointerKind::Release => {
                 self.send_drag();
                 // The drag's last spot shows, then nothing is clicked.
-                if self.arranging
-                    && self.screen == Screen::Home
-                    && matches!(self.press, Some(Press::Item(_)))
-                {
-                    if let (Some(Press::Item(from)), Some(to)) =
-                        (self.press, self.home.item_at(e.x, e.y))
-                    {
-                        self.reorder_item(from, to);
-                    }
-                    self.swipe = None;
-                    self.press = None;
-                    return;
-                }
                 self.sync_swipe(now, true);
                 self.swipe = None;
                 if let Some(p) = self.press.take() {
@@ -4930,7 +4910,7 @@ impl Shell {
             Screen::Prompt => self.prompt_press(x, y, now),
             Screen::Home => match self.home.item_at(x, y) {
                 Some(i) => {
-                    if !self.arranging && self.home.index() != i {
+                    if self.home.index() != i {
                         self.home.select(i);
                         self.sound(Sound::Move);
                         self.dirty = true;
@@ -5253,25 +5233,6 @@ impl Shell {
     }
 
     fn nav_key(&mut self, k: Key) {
-        if self.arranging {
-            if k.state == State::Press
-                && (k.is(code::ESC) || k.is(code::ENTER) || k.ch == Some('m') || k.ch == Some('6'))
-            {
-                self.finish_arranging();
-                if self.pending_home_order.is_none() {
-                    self.toast("Finished arranging");
-                }
-            } else if matches!(k.state, State::Press | State::Repeat)
-                && let Some(n) = k.nav(true)
-            {
-                let from = self.home.index();
-                self.move_sel(n);
-                let to = self.home.index();
-                self.reorder_item(from, to);
-            }
-            return;
-        }
-
         // Held, Esc opens the power dialog. Esc out of search never starts
         // it: that press was search's. In a folder it is Back, at once.
         if k.is(code::ESC) {
@@ -5322,10 +5283,6 @@ impl Shell {
                 self.open_switcher(Back::Home, at);
             }
             Some('8') => self.open_menu(0),
-            Some('m') => {
-                self.arranging = true;
-                self.toast("Move icons, Enter to finish");
-            }
             Some('p') => self.toggle_pin(),
             Some('o') if self.home.selected().is_some_and(|e| !e.is_folder) => {
                 self.open_menu(MenuAct::Folder.row());
@@ -5337,29 +5294,6 @@ impl Shell {
                 self.open_selected();
             }
             _ => {}
-        }
-    }
-
-    fn reorder_item(&mut self, from: usize, to: usize) {
-        if let Some(order) = self.home.move_item(from, to) {
-            self.pending_home_order = Some(order);
-            self.dirty = true;
-        }
-    }
-
-    fn finish_arranging(&mut self) {
-        self.arranging = false;
-        let Some(order) = self.pending_home_order.take() else {
-            return;
-        };
-        let path = apps::pins_path().with_file_name("home-order");
-        let result = path
-            .parent()
-            .map_or(Ok(()), std::fs::create_dir_all)
-            .and_then(|_| config::write_atomic(&path, (order.join("\n") + "\n").as_bytes()));
-        if let Err(e) = result {
-            self.pending_home_order = Some(order);
-            self.toast(format!("Couldn't save order: {e}"));
         }
     }
 
@@ -5376,7 +5310,6 @@ impl Shell {
             .iter()
             .map(|&act| {
                 let (label, value, keys) = match act {
-                    MenuAct::Arrange => ("Reorder icons".into(), String::new(), "m"),
                     MenuAct::Pin => (pin.clone(), String::new(), "p"),
                     MenuAct::Folder => (
                         "Folder".into(),
@@ -5387,6 +5320,15 @@ impl Shell {
                         "o",
                     ),
                     MenuAct::Layout => ("Layout".into(), self.home.layout().label().into(), "l"),
+                    MenuAct::Sort => (
+                        "Sort".into(),
+                        home::Sort::from_config(
+                            self.config.get_str(config::key::HOME_SORT).unwrap_or(""),
+                        )
+                        .label()
+                        .into(),
+                        "",
+                    ),
                     MenuAct::Find => ("Find".into(), String::new(), "s"),
                     MenuAct::Notices => (
                         "Notifications".into(),
@@ -5452,6 +5394,11 @@ impl Shell {
                 None
             }
             Some(keys::Nav::Right) if here == MenuAct::Layout => Some(MenuAct::Layout),
+            Some(keys::Nav::Left) if here == MenuAct::Sort => {
+                self.step_sort(-1);
+                None
+            }
+            Some(keys::Nav::Right) if here == MenuAct::Sort => Some(MenuAct::Sort),
             Some(keys::Nav::Left) if here == MenuAct::Folder => {
                 self.step_folder(-1);
                 None
@@ -5469,7 +5416,6 @@ impl Shell {
             None if k.is(code::ENTER) => Some(here),
             None if k.is(code::TAB) => Some(MenuAct::Lock),
             None => match k.ch {
-                Some('m') => Some(MenuAct::Arrange),
                 Some('p') => Some(MenuAct::Pin),
                 Some('o') => Some(MenuAct::Folder),
                 Some('l') => Some(MenuAct::Layout),
@@ -5484,14 +5430,10 @@ impl Shell {
         // A setting changes in place, the folder's name on a card over the
         // menu; an action closes the menu first.
         let target = self.home_menu.as_ref().and_then(|m| m.target.clone());
-        if act != MenuAct::Layout && act != MenuAct::Folder {
+        if act != MenuAct::Layout && act != MenuAct::Folder && act != MenuAct::Sort {
             self.home_menu = None;
         }
         match act {
-            MenuAct::Arrange => {
-                self.arranging = true;
-                self.toast("Move icons, Enter to finish");
-            }
             MenuAct::Pin => {
                 if let Some(t) = target {
                     self.toggle_pin_of(&t.pin, &t.name);
@@ -5505,6 +5447,7 @@ impl Shell {
                 self.open_folder_card();
             }
             MenuAct::Layout => self.step_layout(1),
+            MenuAct::Sort => self.step_sort(1),
             MenuAct::Find => self.home.start_search(),
             MenuAct::Notices => self.open_notices(Screen::Home),
             MenuAct::Lock => self.lock_now(rt::now_ms()),
@@ -5603,6 +5546,17 @@ impl Shell {
         self.save_config(|c| c.set_str(config::key::HOME_LAYOUT, l.config_name()));
         self.home.set_layout(l);
         self.dirty = true;
+    }
+
+    fn step_sort(&mut self, d: i32) {
+        let sort =
+            home::Sort::from_config(self.config.get_str(config::key::HOME_SORT).unwrap_or(""))
+                .step(d);
+        self.save_config(|c| c.set_str(config::key::HOME_SORT, sort.config_name()));
+        self.home.set_sort(home::Sort::from_config(
+            self.config.get_str(config::key::HOME_SORT).unwrap_or(""),
+        ));
+        self.rescan();
     }
 
     fn search_key(&mut self, k: Key) {
@@ -5719,9 +5673,6 @@ impl Shell {
     /// Starts `app` in front. The shell lets go of the panel and keyboard
     /// until the app is paused or gone.
     fn launch(&mut self, app: &App, files: &[PathBuf]) {
-        if self.arranging {
-            self.finish_arranging();
-        }
         // Built on an SDK newer than this shell: it would expect a link
         // this shell can't speak.
         let Some(speaks) = link::for_sdk(app.entry.sdk) else {
@@ -6070,9 +6021,6 @@ impl Shell {
     /// Brings a paused app back: its last frame on the panel, the keyboard
     /// released with nothing stale queued, then SIGCONT.
     fn resume(&mut self, id: &str, now: u64) {
-        if self.arranging {
-            self.finish_arranging();
-        }
         let Some(t) = self.tasks.get_mut(id) else {
             return;
         };
@@ -6421,9 +6369,6 @@ impl Shell {
         let mut status = status_of(&clock, self.battery, self.net, &dock, front);
         status.bluetooth = self.bluetooth;
         status.notices = self.notices.len().min(u8::MAX as usize) as u8;
-        if self.arranging && self.screen == Screen::Home {
-            status.title = "Reorder icons";
-        }
         match self.screen {
             Screen::Locked => self.draw_lock(&clock),
             Screen::Prompt => match self.prompts.current().cloned() {
@@ -6484,19 +6429,6 @@ impl Shell {
                 }
             }
             _ => self.home.draw(&mut self.canvas, &t, &status, now),
-        }
-        if self.screen == Screen::Home
-            && self.power.is_none()
-            && self.arranging
-            && self.home_menu.is_none()
-        {
-            let none = widgets::Chip::default();
-            let done = widgets::Chip {
-                icon: "check",
-                word: "Done",
-                look: widgets::Look::Normal,
-            };
-            widgets::action_bar(&mut self.canvas, &t, &[none, none, done, none, none]);
         }
         if self.screen == Screen::Home && self.power.is_none() {
             self.draw_menu();
@@ -7196,7 +7128,7 @@ mod tests {
 /// What a row of home's menu does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum MenuAct {
-    Arrange,
+    Sort,
     Pin,
     Folder,
     Layout,
@@ -7213,10 +7145,10 @@ impl MenuAct {
         MenuAct::Pin,
         MenuAct::Folder,
         MenuAct::Layout,
+        MenuAct::Sort,
         MenuAct::Find,
         MenuAct::Notices,
         MenuAct::Lock,
-        MenuAct::Arrange,
         MenuAct::Power,
     ];
 
@@ -7269,7 +7201,8 @@ fn menu_view(rows: &[MenuLine]) -> Vec<home::MenuRow<'_>> {
     rows.iter()
         .map(|r| home::MenuRow {
             label: &r.label,
-            choice: matches!(r.act, MenuAct::Layout | MenuAct::Folder).then_some(r.value.as_str()),
+            choice: matches!(r.act, MenuAct::Layout | MenuAct::Folder | MenuAct::Sort)
+                .then_some(r.value.as_str()),
             count: (r.act == MenuAct::Notices && !r.value.is_empty()).then_some(r.value.as_str()),
             keys: r.keys,
             dim: r.dim,
