@@ -279,6 +279,23 @@ fn choosing_home_sort_saves_the_preference() {
 }
 
 #[test]
+fn recently_installed_puts_newly_seen_apps_first() {
+    let s = Sim::with("recentinstall", "\"home_sort\": \"installed\", ");
+    for i in 0..3 {
+        s.app(&format!("a{i}"), &format!("A{i}"), "", "", &["exit".into()]);
+    }
+    let state = s.dir.join("home/.local/state/gh0st");
+    std::fs::create_dir_all(&state).unwrap();
+    std::fs::write(
+        state.join("home-seen"),
+        "0\ta0.desktop\n0\ta2.desktop\n1\ta1.desktop\n",
+    )
+    .unwrap();
+    let (log, _) = s.run("wait 600\nenter\nwait 800\n");
+    assert!(log.contains("a1 argv"), "{log}");
+}
+
+#[test]
 fn the_wheel_runs_down_home_s_menu_in_the_row_and_stops_at_its_end() {
     let s = Sim::with("rowmenu", "\"home_layout\": \"row\", ");
     for i in 0..4 {

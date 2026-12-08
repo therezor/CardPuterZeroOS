@@ -364,6 +364,7 @@ pub enum Sort {
     Default,
     Name,
     Recent,
+    Installed,
 }
 
 impl Sort {
@@ -371,6 +372,7 @@ impl Sort {
         match s {
             "name" => Self::Name,
             "recent" => Self::Recent,
+            "installed" => Self::Installed,
             _ => Self::Default,
         }
     }
@@ -379,6 +381,7 @@ impl Sort {
             Self::Default => "default",
             Self::Name => "name",
             Self::Recent => "recent",
+            Self::Installed => "installed",
         }
     }
     pub fn label(self) -> &'static str {
@@ -386,10 +389,11 @@ impl Sort {
             Self::Default => "Default",
             Self::Name => "Name",
             Self::Recent => "Updated",
+            Self::Installed => "Installed",
         }
     }
     pub fn step(self, d: i32) -> Self {
-        let all = [Self::Default, Self::Name, Self::Recent];
+        let all = [Self::Default, Self::Name, Self::Recent, Self::Installed];
         let i = all.iter().position(|&s| s == self).unwrap_or(0) as i32;
         all[(i + d).rem_euclid(all.len() as i32) as usize]
     }
@@ -1355,7 +1359,7 @@ mod tests {
     #[test]
     fn sort_choices_round_trip() {
         let mut sort = Sort::Default;
-        for _ in 0..3 {
+        for _ in 0..4 {
             assert_eq!(Sort::from_config(sort.config_name()), sort);
             sort = sort.step(1);
         }
