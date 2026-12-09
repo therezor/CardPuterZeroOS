@@ -1,0 +1,37 @@
+# NOVA ships with ZeroSpace OS. Pick it in Settings > Appearance > Palette.
+# NOVA: teal and cream on warm dark brown, after the NOVA sci-fi UI kit.
+# Carried over from Grid Home 2.0. Teal marks selection, titles and ON.
+# Amber is the in-between state, rust is a warning or OFF.
+bg = #17130f
+surface = #231d16
+border = #3d3428
+fg = #e9dcc0
+muted = #9a8f7a
+accent = #6cc6c3
+accent_fg = #17130f
+info = #8ab8d6
+ok = #6cc6c3
+warning = #e3a857
+critical = #e0705a
+tint1 = #6cc6c3
+tint2 = #e3a857
+tint3 = #e0705a
+tint4 = #b99fd6
+tint5 = #8ab8d6
+tint6 = #c9b27a
+ansi0 = #2a231b
+ansi1 = #e0705a
+ansi2 = #7fc29b
+ansi3 = #e3a857
+ansi4 = #6a9fcf
+ansi5 = #b99fd6
+ansi6 = #6cc6c3
+ansi7 = #d8ccb0
+ansi8 = #6d6454
+ansi9 = #ec8a76
+ansi10 = #9fd9b3
+ansi11 = #f0c585
+ansi12 = #8fbbe3
+ansi13 = #d0b9e8
+ansi14 = #8fdcd9
+ansi15 = #f4ead2
