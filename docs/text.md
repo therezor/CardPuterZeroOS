@@ -140,7 +140,7 @@ change it, and it is kept.
 | Fn and F, X, Z, C | move; with Shift, select |
 | Ctrl and an arrow | a word left or right, the top or end of the file |
 | Fn and L, M | page up, down |
-| Ctrl A, Ctrl E or Fn N | line start (the indent, then column 0), line end |
+| Ctrl A or Fn K, Ctrl E or Fn N | line start (the indent, then column 0), line end |
 | Ctrl S | save |
 | Ctrl Z, Ctrl Y | undo, redo |
 | Ctrl C, X, V | copy, cut, paste |

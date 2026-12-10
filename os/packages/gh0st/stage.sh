@@ -49,6 +49,9 @@ install -D -m 644 "$pk/systemd/fb_load.service.d/gh0st.conf" \
     "$dest/usr/lib/systemd/system/fb_load.service.d/gh0st.conf"
 install -D -m 644 "$pk/systemd/user@1000.service.d/gh0st.conf" \
     "$dest/usr/lib/systemd/system/user@1000.service.d/gh0st.conf"
+# Running Network tools, for the top bar's mark (docs/kali.md).
+install -D -m 644 "$pk/systemd/nettools/gh0st-nettools.tmpfiles" \
+    "$dest/usr/lib/tmpfiles.d/gh0st-nettools.conf"
 # The keyring's vault folder (docs/keyring.md).
 install -D -m 644 "$pk/systemd/keyring/gh0st-keyring.tmpfiles" \
     "$dest/usr/lib/tmpfiles.d/gh0st-keyring.conf"

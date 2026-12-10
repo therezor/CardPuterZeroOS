@@ -399,7 +399,7 @@ impl Page for App {
                     "Keys on TV"
                 },
             )
-            .keys("Fn+Tab");
+            .keys("Fn+Enter");
             c.add(if self.view == View::Windows {
                 tv.chip(7, "keyboard", "TV")
             } else {
@@ -688,7 +688,7 @@ impl Page for App {
                 let keys: &[(&str, &str)] = if mouse {
                     &[("Enter", "click"), ("Space", "right")]
                 } else {
-                    &[("Fn+Space", "mouse"), ("Fn+Tab", "panel")]
+                    &[("Fn+Space", "mouse"), ("Fn+Enter", "panel")]
                 };
                 let note = self
                     .tv

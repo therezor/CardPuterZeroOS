@@ -65,7 +65,7 @@ Setup, once:
 | Esc | Back |
 | 4 to 8 | The actions named above them. 8 opens the menu |
 | Fn+H | Help: every key on this screen |
-| Fn+K | Switch between open apps |
+| Fn+Tab | Switch between open apps |
 | Hold Esc | Close the app in front |
 | Hold Tab | Lock, over an app too |
 | Hold Esc on home | Restart |
@@ -125,3 +125,5 @@ Open an issue on GitHub and include:
 - An app that needs root fails, in its sandbox or out. If it closes at
   once, the screen points at Settings > Apps, where Isolation off gives
   it your whole home, but still not root.
+- A sandboxed GTK app can't move a file from your folders to the Trash.
+  Files can, and an app with Isolation off can too.

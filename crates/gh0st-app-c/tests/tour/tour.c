@@ -1,4 +1,4 @@
-/* The tour: a list, chips, commands, a dialog, a job and a timer. The
+/* The tour: a list, chips, commands, a dialog, jobs and a timer. The
  * same page in Rust (../languages.rs), C++ and Python; the test runs each
  * with one script and wants the same last frame from all four. */
 #include "gh0st_app.h"
@@ -15,6 +15,8 @@ typedef struct {
     int count;
     char name[256];
     char line[256];
+    char tool[256];
+    uint64_t tool_job;
 } tour;
 
 static gh0st_str s(const char *z) { return (gh0st_str){z, strlen(z)}; }
@@ -50,9 +52,11 @@ static void commands(void *u, gh0st_commands *c) {
 }
 
 static void start(void *u, gh0st_cx *cx) {
-    (void)u;
+    tour *t = u;
     gh0st_str argv[] = {GH0ST_LIT("echo"), GH0ST_LIT("from a job")};
     gh0st_cx_spawn(cx, argv, 2);
+    gh0st_str scan[] = {GH0ST_LIT("nmap"), GH0ST_LIT("-sn"), GH0ST_LIT("10.0.0.0/24")};
+    t->tool_job = gh0st_cx_net_tool(cx, scan, 3);
     gh0st_cx_after(cx, 100);
 }
 
@@ -101,8 +105,7 @@ static void timer(void *u, gh0st_cx *cx, uint64_t id) {
 static void job(void *u, gh0st_cx *cx, uint64_t id, const gh0st_job_event *e) {
     tour *t = u;
     (void)cx;
-    (void)id;
-    if (e->kind == GH0ST_JOB_LINE) copy(t->line, e->line);
+    if (e->kind == GH0ST_JOB_LINE) copy(id == t->tool_job ? t->tool : t->line, e->line);
 }
 
 static gh0st_row row(uint32_t kind, const char *label) {
@@ -122,7 +125,8 @@ static void draw(void *u, gh0st_ui *ui) {
     rows[1].value = s(t->name);
     rows[2] = row(GH0ST_ROW_INFO, "Count");
     rows[2].value = s(count);
-    rows[3] = row(GH0ST_ROW_TEXT, t->line);
+    rows[3] = row(GH0ST_ROW_INFO, t->line);
+    rows[3].value = s(t->tool);
     rows[4] = row(GH0ST_ROW_TEXT, t->ticked ? "Ticked" : "Waiting");
     gh0st_ui_list(ui, t->list, rows, 5);
 }

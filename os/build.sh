@@ -12,6 +12,7 @@
 #   os/build.sh publish edge      add the built debs to the apt site in os/out/pages/apt
 #   os/build.sh resign            sign the apt site again, nothing added
 #   os/build.sh store             the Store's catalog from M5's registry
+#   os/build.sh kali              the Kali rootfs for gh0st kali, into os/out/kali
 #   os/build.sh shell             a shell in the container
 # Work happens on the Docker volume gh0st-work, never on the bind-mounted
 # repo: macOS filesystems lose ownership and sparseness.
@@ -64,16 +65,23 @@ firmware=$(git -C "$root" log -1 --format=%ct \
     -G'(raspi-firmware|firmware-brcm80211|bluez-firmware)' -- os/lock.json)
 m5=$(git -C "$root" log -1 --format=%ct -S"$(jq -r \
     '.git[] | select(.name == "m5stack-linux-dtoverlays") | .commit' "$lock")" -- os/lock.json)
-GH0ST_PANEL_STAMP=$(max "$panel" "$firmware" "$m5")
+# M5's start.elf comes from their image build.
+pigen=$(git -C "$root" log -1 --format=%ct -S"$(jq -r \
+    '.git[] | select(.name == "cardputerzero-pi-gen") | .commit' "$lock")" -- os/lock.json)
+GH0ST_PANEL_STAMP=$(max "$panel" "$firmware" "$m5" "$pigen")
 # gh0st-wifi: its own files and the firmware packages it takes files from.
 wifi=$(changed '%ct' os/packages/gh0st-wifi)
 wifi_fw=$(git -C "$root" log -1 --format=%ct \
     -G'firmware-(atheros|mediatek|realtek)' -- os/lock.json)
 GH0ST_WIFI_STAMP=$(max "$wifi" "$wifi_fw")
-export SOURCE_DATE_EPOCH GH0ST_GIT_REV GH0ST_STAMP GH0ST_BASE_STAMP GH0ST_PANEL_STAMP GH0ST_WIFI_STAMP
+# gh0st-kali: its files and the rootfs manifest it carries.
+GH0ST_KALI_STAMP=$(changed '%ct' os/packages/gh0st-kali os/kali/rootfs)
+export SOURCE_DATE_EPOCH GH0ST_GIT_REV GH0ST_STAMP GH0ST_BASE_STAMP GH0ST_PANEL_STAMP GH0ST_WIFI_STAMP \
+    GH0ST_KALI_STAMP
 
 envs=
 for v in SOURCE_DATE_EPOCH GH0ST_GIT_REV GH0ST_STAMP GH0ST_BASE_STAMP GH0ST_PANEL_STAMP GH0ST_WIFI_STAMP \
+    GH0ST_KALI_STAMP \
     GH0ST_LOG TRACE REPO_PREV REPO_KEY REPO_KEEP REPO_DAYS REPO_MAX_MB \
     STORE_PREV STORE_KEYRING STORE_ONLY SMOKE_CARD SMOKE_SECS; do
     envs="$envs -e $v"

@@ -168,7 +168,8 @@ class Prefs(g.Page):
 
 A page with a `Field` returns True from `typing` while it has focus,
 passes it keys, and draws it with `ui.field`. `field.key(key)` returns
-`Edit.SUBMIT` on Enter.
+`Edit.SUBMIT` on Enter, and `Edit.OTHER` for a key that only moved the
+caret: stop there, or a list under a search moves too.
 
 ```python
 def rename(self, cx: g.Cx, step: g.Step) -> None:
@@ -208,6 +209,20 @@ Closing a page ends its timers and sends SIGTERM to its jobs. The
 library reaps every child, so `subprocess` would never see its own end:
 use `cx.spawn`. No threads and no `time.sleep`: the loop sleeps until a
 key, a job, a timer or a watched fd (`cx.watch`).
+
+### Network tools
+
+An app with `X-Gh0st-Permissions=nettools`, once the user grants it,
+runs Kali's network tools as jobs with the two network caps
+(`sdk.md`, Network tools):
+
+```python
+cx.net_tool(["nmap", "-sn", "192.168.1.0/24"], fn=self.got)
+cx.net_tool(["airodump-ng", "-w", "cap", "wlan1"], iface="wlan1", monitor=True)
+```
+
+The library asks for the password. A refusal is a line, then exit 210 to
+215. `cx.net_tool_folder` is where the tool starts and writes.
 
 ## Settings and files
 

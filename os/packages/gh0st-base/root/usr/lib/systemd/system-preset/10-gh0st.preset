@@ -1,5 +1,6 @@
-# The only system services Gh0st OS starts at boot. Everything else a
-# package enables is reset by `systemctl preset-all` at image build.
+# The only system services the image starts at boot. The image build adds
+# `disable *` after these for its `systemctl preset-all`, then removes it, so
+# a package installed later is enabled as on Debian.
 enable NetworkManager.service
 enable systemd-timesyncd.service
 enable bluetooth.service
@@ -8,4 +9,3 @@ enable gh0st-grow-root.service
 enable gh0st-setup.service
 # The daily update check (Settings > System > Updates turns it off).
 enable gh0st-update-daily.timer
-disable *

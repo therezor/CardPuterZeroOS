@@ -33,6 +33,9 @@ are in `docs/hardware-facts.md`.
   renders its screens to PNG.
 - `crates/gh0st-core`: syscalls, event loop, input, config, apps, children,
   and the sandbox each app runs in (`src/sandbox.rs`, `docs/isolation.md`).
+  `src/input_dir.rs` follows `/dev/input` for the mice (`src/pointer.rs`)
+  and a headset's keys (`src/media_keys.rs`); `src/player.rs` is the
+  `player` line between the shell and `gh0st session`.
   `examples/sandboxed.rs` runs a command in an app's sandbox.
 - `crates/gh0st-dbus`: our D-Bus codec and connection. SASL EXTERNAL, the
   wire format with every spec limit checked, fd passing, one poll loop and
@@ -44,7 +47,8 @@ are in `docs/hardware-facts.md`.
   real Secret Service (`tests/common/fake.rs`).
 - `crates/gh0st-session`: `gh0st session`, Notifications, ScreenSaver, the
   XDG portal and the clipboard on the session bus. It also connects paired
-  Bluetooth audio devices when the adapter powers on.
+  Bluetooth audio devices when the adapter powers on, and follows the MPRIS
+  players for the lock screen and the media keys (`src/player.rs`).
 - `crates/gh0st-app`: the app SDK, SDK v1. Pages, OS bars, soft keys,
   lists, jobs, a sim backend and a test driver. It keeps its own version,
   apart from the OS (`CHANGELOG.md`), and promises every public item;
@@ -117,7 +121,11 @@ are in `docs/hardware-facts.md`.
 - `crates/gh0st`: one multi-call binary. The name it runs under picks the
   program. `gh0st update` is the update engine and `gh0st store` the
   Store's, both run as root by systemd. `gh0st audio` parks a paused
-  app's streams on a null sink, run by the shell.
+  app's streams on a null sink, run by the shell. `gh0st kali`
+  (`src/kali`) installs Kali's rootfs and opens it as root from the
+  Terminal (`docs/kali.md`). `gh0st-helper net-tool`, behind
+  `gh0st-nettools.socket`, runs a granted app's Network tool in Kali with
+  the two network caps (`src/kali/tool.rs`, `gh0st_core::nettools`).
 - `skills/gh0st-app`: the guide for third-party app developers, also a
   drop-in AI skill. Rules, the contract in short, packaging, starters in
   Python, C++ and Rust on the SDK and one in Python that draws itself
@@ -165,6 +173,8 @@ are in `docs/hardware-facts.md`.
   its messages, and the limits.
 - `docs/desktop.md`: the HDMI desktop, what runs, the look, keys, the apps
   and their size.
+- `docs/kali.md`: Kali beside the OS, install, what a session sees, what
+  fits in 512 MB, and the rootfs's trust chain (`os/kali`).
 - `docs/panel-driver.md`: how a frame reaches the panel, how the driver times
   sends against the scan, the present ioctl that paces animations, and the
   overlays it lays over an app.

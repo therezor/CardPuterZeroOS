@@ -47,7 +47,8 @@ Store app: reads those files and watches them with inotify
   Screenshots come one at a time, when the user opens them, and are kept
   in a 4 MB cache.
 - **No network at open.** The Store shows the list it has. It refreshes
-  when the user asks, and with the daily update check when that is on.
+  when the user asks, before each install, and with the daily update
+  check when that is on.
   Every engine run then posts one notice, "3 app updates" with the first
   two names, that opens the Store, or removes it when none are left. The
   same news keeps its time, so a dismissed notice stays dismissed.
@@ -67,7 +68,9 @@ does.
   `loki`, is listed as a plain app. Before an install or Update all, the
   Store asks `apt-cache madison` about the names. If a system source has
   one, it asks "Replace Loki?" first: the install replaces the system
-  package, and a system update may put it back over the app. A Debian
+  package. A system update never puts it back over the app: the update
+  engine keeps an app in the launcher's folder where it is
+  (`updates.md`, Check). A Debian
   package installed under an app's name shows in the Store as that app,
   Installed.
 - **An app may use tools it doesn't ask for.** Apps are written on stock
@@ -204,8 +207,11 @@ The engine reads `job` once and deletes it. The password has the helper's
   only when they changed. `GH0ST_STORE_REGISTRY` and
   `GH0ST_STORE_CN_REGISTRY` point a test or host run at another URL or a
   file.
-- **Install.** A catalog a day old is refreshed first, and an expired one
-  is never used. Each app is its own apt transaction: the deb downloads to
+- **Install.** The catalog is refreshed first, as M5 deletes an app's
+  deb once it publishes the next version. A failed refresh leaves the old
+  catalog in use, but never an expired one. An app whose version moved
+  from the one the user saw ends as `changed`, and the Store shows the new
+  one. Each app is its own apt transaction: the deb downloads to
   `/var/cache/gh0st/store/<sha256>.part` (root only, resumed after a
   failure), must match the catalog's SHA-256 and, by `dpkg-deb -f`, its
   package and version. Then `apt-get -s install --no-remove ./<sha256>.deb`

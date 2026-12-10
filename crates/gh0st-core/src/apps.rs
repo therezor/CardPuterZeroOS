@@ -425,6 +425,9 @@ pub fn isolation(c: &crate::config::Config, app: &App, out: bool) -> Isolation {
             // Off until the user says, whatever the app declares: ours take
             // keys from the shell and never need it.
             keyboard: !app.ours && c.get_bool(&app_key(&app.file, "keyboard")).unwrap_or(false),
+            // Asked for in its desktop file, and granted in root's list.
+            nettools: app.entry.permissions.contains(&"nettools")
+                && crate::nettools::granted(app.id()),
         },
     }
 }

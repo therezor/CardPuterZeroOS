@@ -54,7 +54,7 @@ It starts on Enter, at `gh0st.desktop.mode`, and shows the TV's windows.
 |---|---|---|
 | Windows | the open windows, the focused one marked | Enter focuses one and sends the keys there; 5 Apps, 6 Close, 7 TV; T floats or tiles, F fills the TV |
 | Apps | the apps that come with the desktop, then the device's own | Enter opens one and sends the keys there |
-| Keys on TV | the focused window's title | every key goes to the TV, the digits too; Fn+Esc sends Esc; Esc or Fn+Tab comes back; Fn+Space is the mouse |
+| Keys on TV | the focused window's title | every key goes to the TV, the digits too; Fn+Esc sends Esc; Esc or Fn+Enter comes back; Fn+Space is the mouse |
 | Mouse on TV | the same | the arrows and bare F, Z, X, C move; Enter clicks, Space right-clicks, Backspace middle-clicks, PgUp and PgDn scroll; Esc goes back to typing |
 
 - The keys go through `zwp_virtual_keyboard_manager_v1`, the pointer
@@ -64,10 +64,11 @@ It starts on Enter, at `gh0st.desktop.mode`, and shows the TV's windows.
 - The virtual keyboard is US. The device's driver applies Fn and Sym, so
   its codes come final; a symbol-layer key whose character differs from the
   US key on that code goes as the US key for that character.
-- Fn, Sym, home, help, the volume, mute, brightness, SysRq and screenshot
-  keys stay with the OS. Apps repeat held keys themselves, at sway's rate.
+- Fn, Sym, Fn+Tab, help, the volume, mute, brightness, SysRq and
+  screenshot keys stay with the OS. Fn+K goes to the focused window as
+  Home. Apps repeat held keys themselves, at sway's rate.
 - The app lets go of every key when it leaves the front or something
-  covers its page. Fn+K leaves the session running behind
+  covers its page. Fn+Tab leaves the session running behind
   (`X-Gh0st-Background=true`).
 - Esc goes back and Fn+Esc is the Esc key, as in every app. Esc held
   3 s closes the app, and Close app in its menu does too: either ends

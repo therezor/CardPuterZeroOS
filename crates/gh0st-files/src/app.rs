@@ -183,19 +183,30 @@ impl Side {
         self.loc != Loc::Places && self.state == State::Ready && !self.search.active()
     }
 
-    /// Rows above the entries: ".." or none.
+    /// As a chooser that saves, "Save here" heads a folder, over "..".
+    fn here_row(&self) -> bool {
+        self.up_row() && self.spec.as_ref().is_some_and(|s| s.mode == Mode::Save)
+    }
+
+    /// Rows above the entries: "Save here", "..", both or none.
     fn offset(&self) -> usize {
-        usize::from(self.up_row())
+        usize::from(self.here_row()) + usize::from(self.up_row())
     }
 
     /// The cursor is on "..".
     fn on_up(&self) -> bool {
-        self.up_row() && self.list.selected() == 0
+        self.up_row() && self.list.selected() == usize::from(self.here_row())
     }
 
-    /// The cursor to the first entry, past "..", as a folder opens.
+    /// The cursor is on "Save here".
+    fn on_here(&self) -> bool {
+        self.here_row() && self.list.selected() == 0
+    }
+
+    /// The cursor to the first entry, past "..", as a folder opens. A save
+    /// starts on "Save here".
     fn top(&mut self) {
-        let first = if self.entries.is_empty() {
+        let first = if self.entries.is_empty() || self.here_row() {
             0
         } else {
             self.offset()
@@ -418,6 +429,10 @@ pub struct Files {
     /// its folder, the names.
     target: Option<(usize, Loc, Vec<String>)>,
     pick: Option<Picker>,
+    /// The folder the chooser opened in: Esc there gives up.
+    pick_top: Option<PathBuf>,
+    /// The Replace question came from the name: No goes back to it.
+    replace_named: bool,
     /// The file a save would replace, once asked.
     replacing: Option<PathBuf>,
     /// Root mode: the second worker, as root, for every local file.
@@ -481,6 +496,8 @@ impl Files {
             status_tone: Tone::Info,
             target: None,
             pick: o.pick,
+            pick_top: None,
+            replace_named: false,
             replacing: None,
             root: None,
             root_watch: None,
@@ -537,7 +554,10 @@ impl Files {
                 }
                 self.finish(Some(names.iter().map(|n| dir.join(n)).collect()), cx);
             }
-            Mode::Save => self.ask_replace(dir.join(&e.name), cx),
+            Mode::Save => {
+                self.replace_named = false;
+                self.ask_replace(dir.join(&e.name), cx);
+            }
             Mode::Folder => {}
         }
     }
@@ -556,9 +576,24 @@ impl Files {
         );
     }
 
-    fn ask_save(&mut self, name: &str, cx: &mut Cx) {
-        let d = Dialog::text("Save as", "name").value(name).yes("save");
+    /// The name to save as, in the folder shown. Esc goes back to it.
+    fn ask_save(&mut self, name: &str, error: Option<&str>, cx: &mut Cx) {
+        let mut d = Dialog::text("Save as", "name")
+            .value(name)
+            .line(&format!("in {}", self.shown()))
+            .yes("save")
+            .no("back");
+        if let Some(why) = error {
+            d = d.error(why);
+        }
         cx.ask(ASK_SAVE, d);
+    }
+
+    /// Keeps a name typed to save as, for when it is asked again.
+    fn keep_name(&mut self, name: String) {
+        if let Some(p) = &mut self.pick {
+            p.spec.name = name;
+        }
     }
 
     /// The chooser's chip `n`.
@@ -567,25 +602,34 @@ impl Files {
             return;
         };
         let filters = spec.filters.len() > 1;
-        let (type_key, main_key) = match spec.mode {
-            Mode::Open => (6, 0),
-            Mode::Save if filters => (5, 7),
-            Mode::Save | Mode::Folder => (0, 6),
-        };
-        if n == 4 && spec.multiple && spec.mode == Mode::Open {
+        if n == 5 {
+            self.finish(None, cx);
+        } else if n == 4 && spec.multiple && spec.mode == Mode::Open {
             self.mark();
-        } else if n == type_key && filters && self.in_folder() {
+        } else if n == 6 && filters && spec.mode != Mode::Folder && self.in_folder() {
             self.show_filters();
-        } else if n == main_key && self.in_folder() {
+        } else if n == 7 && self.in_folder() {
             let Some(dir) = self.here() else {
                 return;
             };
             match spec.mode {
-                Mode::Save => self.ask_save(&spec.name, cx),
+                Mode::Save => self.ask_save(&spec.name, None, cx),
                 Mode::Folder => self.finish(Some(vec![dir]), cx),
-                Mode::Open => {}
+                Mode::Open => {
+                    if let Some(e) = self.side().current().cloned()
+                        && self.can_open(&e)
+                    {
+                        self.pick_file(&e, cx);
+                    }
+                }
             }
         }
+    }
+
+    /// Open on 7 has something to pick: the marks, or the file under the
+    /// cursor.
+    fn can_open(&self, e: &Entry) -> bool {
+        !self.side().marks.is_empty() || !e.kind.is_dir()
     }
 
     fn show_filters(&mut self) {
@@ -615,24 +659,26 @@ impl Files {
         if s.search.active() {
             return Bars::top().search(&s.search);
         }
+        // A question over the app that asked: Cancel always shows, and
+        // the answer keeps its key even where there is none yet.
+        let b = Bars::top().chip(5, Chip::new("x", "Cancel"));
         if !self.in_folder() {
-            return Bars::top();
+            return b.chip(7, Chip::new("check", spec.verb()).disabled(true));
         }
-        let filters = spec.filters.len() > 1;
-        let ty = Chip::new("file", "Type");
+        let mut b = b;
+        if spec.mode == Mode::Open && spec.multiple {
+            let marked = s.current().is_some_and(|e| s.marks.contains(&e.name));
+            b = b.chip(4, Chip::new("check", "Mark").on(marked));
+        }
+        if spec.filters.len() > 1 && spec.mode != Mode::Folder {
+            b = b.chip(6, Chip::new("file", "Type"));
+        }
         let main = Chip::new("check", spec.verb()).main();
-        match spec.mode {
-            Mode::Open => {
-                let mut b = Bars::top();
-                if spec.multiple {
-                    let marked = s.current().is_some_and(|e| s.marks.contains(&e.name));
-                    b = b.chip(4, Chip::new("check", "Mark").on(marked));
-                }
-                if filters { b.chip(6, ty) } else { b }
-            }
-            Mode::Save if filters => Bars::top().chip(5, ty).chip(7, main),
-            Mode::Save | Mode::Folder => Bars::top().chip(6, main),
-        }
+        let main = match spec.mode {
+            Mode::Open => main.disabled(!s.current().is_some_and(|e| self.can_open(e))),
+            Mode::Save | Mode::Folder => main,
+        };
+        b.chip(7, main)
     }
 
     fn pick_commands(&self, spec: &Spec, browse: bool, c: &mut Commands) {
@@ -774,8 +820,9 @@ impl Files {
         self.sides[i].loc.show(&self.home)
     }
 
-    fn retitle(&mut self) {
-        let shown = match (&self.side().loc, self.on_drive(&self.side().loc)) {
+    /// Where the side is, as the title says it.
+    fn shown(&self) -> String {
+        match (&self.side().loc, self.on_drive(&self.side().loc)) {
             // A drive by its name, not its mount folder.
             (Loc::Local(p), Some(i)) => {
                 let d = &self.drive_rows[i];
@@ -785,7 +832,11 @@ impl Files {
                 }
             }
             (loc, _) => loc.show(&self.home),
-        };
+        }
+    }
+
+    fn retitle(&mut self) {
+        let shown = self.shown();
         // The end of a path says more than its start.
         // A plain-text server says so first: it matters more than progress.
         (self.status, self.status_tone) = match (self.transfers.first(), &self.clip) {
@@ -999,6 +1050,11 @@ impl Files {
             return;
         }
         if self.side().state != State::Ready {
+            return;
+        }
+        if self.side().on_here() {
+            let name = self.spec().map(|s| s.name.clone()).unwrap_or_default();
+            self.ask_save(&name, None, cx);
             return;
         }
         if self.side().on_up() {
@@ -2473,7 +2529,9 @@ impl Files {
                     self.side_mut().list.select(0);
                     return;
                 }
-                _ => {}
+                // A caret key: the folder and the list stay.
+                Some(_) => return,
+                None => {}
             }
         }
         if let Key::Soft(n) = key {
@@ -2692,6 +2750,9 @@ impl Page for Files {
             .filter(|f| f.is_dir())
             .unwrap_or_else(|| self.home.clone());
         self.sides[0].base = Loc::Local(first.clone());
+        if self.pick.is_some() {
+            self.pick_top = Some(first.clone());
+        }
         self.go(Loc::Local(first), cx);
     }
 
@@ -2733,6 +2794,15 @@ impl Page for Files {
     fn bars(&self) -> Bars {
         match &self.view {
             View::Browse if self.pick.is_some() => self.pick_bars(),
+            View::Recent { files, .. } if let Some(spec) = self.spec() => {
+                let main = Chip::new("check", spec.verb());
+                let main = if files.is_empty() {
+                    main.disabled(true)
+                } else {
+                    main.main()
+                };
+                Bars::top().chip(5, Chip::new("x", "Cancel")).chip(7, main)
+            }
             View::OpenWith { .. } => Bars::top().chip(6, Chip::new("pin", "Always")),
             View::Browse => {
                 let s = self.side();
@@ -2833,8 +2903,18 @@ impl Page for Files {
                     cx.open_with(&h.id, &path);
                 }
             }
+            View::Recent { .. } if self.pick.is_some() && key == Key::Soft(5) => {
+                self.finish(None, cx);
+            }
             View::Recent { files, list } => {
-                if let Some(Action::Open(i)) = list.key(key) {
+                let picked = match list.key(key) {
+                    Some(Action::Open(i)) => Some(i),
+                    _ if self.pick.is_some() && key == Key::Soft(7) && !files.is_empty() => {
+                        Some(list.selected())
+                    }
+                    _ => None,
+                };
+                if let Some(i) = picked {
                     let Some(path) = files.get(i).cloned() else {
                         return;
                     };
@@ -2917,7 +2997,9 @@ impl Page for Files {
 
     fn can_back(&self) -> bool {
         let s = self.side();
-        !matches!(self.view, View::Browse)
+        // A chooser's Esc always does something: up, or give up.
+        self.pick.is_some()
+            || !matches!(self.view, View::Browse)
             || s.search.active()
             || !s.marks.is_empty()
             || s.loc != Loc::Places
@@ -2955,6 +3037,19 @@ impl Page for Files {
         if !self.side().marks.is_empty() {
             self.side_mut().marks.clear();
             return false;
+        }
+        // The chooser is a question over another app: at its top, the
+        // folder it opened in, one Esc gives up.
+        if self.pick.is_some() {
+            let top = match &self.side().loc {
+                Loc::Places => true,
+                Loc::Local(p) => self.pick_top.as_ref() == Some(p),
+                _ => false,
+            };
+            if top {
+                self.finish(None, cx);
+                return false;
+            }
         }
         if self.side().loc != Loc::Places {
             self.up(cx);
@@ -3447,7 +3542,33 @@ impl Page for Files {
 }
 
 impl Files {
+    /// The answer to Save as. Esc goes back to the folders.
+    fn save_answer(&mut self, answer: Answer, cx: &mut Cx) {
+        let Answer::Yes(name) = answer else {
+            return;
+        };
+        self.keep_name(name.clone());
+        if let Err(why) = model::name_ok(&name) {
+            return self.ask_save(&name, Some(why), cx);
+        }
+        let Some(dir) = self.here() else {
+            return;
+        };
+        let path = dir.join(&name);
+        if path.is_dir() {
+            self.ask_save(&name, Some("A folder has that name"), cx);
+        } else if std::fs::symlink_metadata(&path).is_ok() {
+            self.replace_named = true;
+            self.ask_replace(path, cx);
+        } else {
+            self.finish(Some(vec![path]), cx);
+        }
+    }
+
     fn answer_one(&mut self, id: u32, answer: Answer, cx: &mut Cx) {
+        if id == ASK_SAVE {
+            return self.save_answer(answer, cx);
+        }
         let yes = match answer {
             Answer::Yes(t) => Some(t),
             _ => None,
@@ -3456,33 +3577,20 @@ impl Files {
             self.target = None;
         }
         match (id, yes) {
-            (ASK_SAVE, Some(name)) => {
-                if let Err(why) = model::name_ok(&name) {
-                    let d = Dialog::text("Save as", "name").value(&name).error(why);
-                    cx.ask(ASK_SAVE, d.yes("save"));
-                    return;
-                }
-                let Some(dir) = self.here() else {
-                    return;
-                };
-                let path = dir.join(&name);
-                if path.is_dir() {
-                    let d = Dialog::text("Save as", "name")
-                        .value(&name)
-                        .error("A folder has that name");
-                    cx.ask(ASK_SAVE, d.yes("save"));
-                } else if std::fs::symlink_metadata(&path).is_ok() {
-                    self.ask_replace(path, cx);
-                } else {
-                    self.finish(Some(vec![path]), cx);
-                }
-            }
             (ASK_REPLACE, Some(_)) => {
                 if let Some(path) = self.replacing.take() {
                     self.finish(Some(vec![path]), cx);
                 }
             }
-            (ASK_REPLACE, None) => self.replacing = None,
+            (ASK_REPLACE, None) => {
+                // Kept the file: back to the name, when it was typed.
+                let path = self.replacing.take();
+                let name = path.as_ref().and_then(|p| p.file_name());
+                if let Some(name) = name.filter(|_| self.replace_named) {
+                    let name = name.to_string_lossy().into_owned();
+                    self.ask_save(&name, None, cx);
+                }
+            }
             (ASK_DELETE, Some(_)) => {
                 // The names the dialog said, not what the cursor is on now.
                 let Some((loc, names)) = self.take_target() else {
@@ -3742,12 +3850,18 @@ impl Files {
                 } else {
                     "Can't open this folder"
                 };
+                // Where the chooser opened, Esc gives up.
+                let esc = if self.pick_top.is_some() && self.here() == self.pick_top {
+                    "cancel"
+                } else {
+                    "back"
+                };
                 ui.notice(
                     "triangle-alert",
                     Some(Tone::Critical),
                     what,
                     why,
-                    &[("Esc", "back")],
+                    &[("Esc", esc)],
                 );
                 return;
             }
@@ -3755,8 +3869,14 @@ impl Files {
         }
         let shown = s.shown();
         let up = Row::text("..").icon("folder-up").plain();
+        let save_name = self.spec().map(|p| p.name.as_str()).unwrap_or("");
+        let here = Row::link("Save here").icon("download").value(save_name);
         if s.entries.is_empty() {
-            ui.list(&s.list, &[up]);
+            if s.here_row() {
+                ui.list(&s.list, &[here, up]);
+            } else {
+                ui.list(&s.list, &[up]);
+            }
             ui.message("folder-open", "Nothing here");
             return;
         }
@@ -3776,6 +3896,9 @@ impl Files {
             })
             .collect();
         let mut rows: Vec<Row> = Vec::with_capacity(shown.len() + 2);
+        if s.here_row() {
+            rows.push(here);
+        }
         if s.up_row() {
             rows.push(up);
         }

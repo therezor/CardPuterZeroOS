@@ -6,7 +6,8 @@ use gh0st_core::search::score;
 
 /// A search over a page's items. While it is active the page is typing: the
 /// action bar shows the query (see [`Bars::search`](crate::Bars::search)),
-/// letters type, Fn+F and Fn+X move, Enter picks and Esc leaves.
+/// letters type, Fn+Z and Fn+C move the caret, Fn+F and Fn+X move the
+/// selection, Enter picks and Esc leaves.
 #[derive(Clone, Debug, Default)]
 pub struct Search {
     field: TextField,
@@ -28,6 +29,11 @@ impl Search {
         self.field.text()
     }
 
+    /// Where the caret is in the query, in bytes.
+    pub(crate) fn caret(&self) -> usize {
+        self.field.caret()
+    }
+
     /// Starts with an empty query.
     pub fn start(&mut self) {
         self.active = true;
@@ -45,30 +51,36 @@ impl Search {
         was
     }
 
-    /// Types and deletes while active. `Submit` is Enter.
+    /// Types, deletes and moves the caret while active. `Submit` is Enter;
+    /// `Moved` leaves the query as it was, so the page keeps its selection.
     pub fn key(&mut self, key: Key) -> Option<Edit> {
         if !self.active {
             return None;
         }
         let e = self.field.key(key)?;
-        if e == Edit::Changed {
-            self.needle = self.field.text().to_lowercase();
-        }
+        self.changed(e);
         Some(e)
     }
 
-    /// A raw key, for a page that takes them (`Page::raw_keys`): Backspace
-    /// deletes, a character types, Enter submits. Other keys are `None`,
-    /// as is any key while not active.
+    /// A raw key, for a page that takes them (`Page::raw_keys`): as
+    /// [`key`](Search::key). Other keys are `None`, as is any key while
+    /// not active.
     pub fn raw(&mut self, k: &gh0st_core::keys::Key) -> Option<Edit> {
         use gh0st_core::keys::{State, code};
-        if k.state == State::Release {
+        if !self.active || k.state == State::Release {
             return None;
         }
-        match k.code {
-            code::BACKSPACE => self.key(Key::Backspace),
-            code::ENTER => self.key(Key::Enter),
-            _ => self.key(Key::Char(k.ch.filter(|c| !c.is_control())?)),
+        if k.code == code::ENTER {
+            return Some(Edit::Submit);
+        }
+        let e = self.field.raw(k)?;
+        self.changed(e);
+        Some(e)
+    }
+
+    fn changed(&mut self, e: Edit) {
+        if e == Edit::Changed {
+            self.needle = self.field.text().to_lowercase();
         }
     }
 
@@ -131,5 +143,18 @@ mod tests {
         assert!(s.cancel());
         assert!(!s.cancel());
         assert_eq!(s.query(), "");
+    }
+
+    #[test]
+    fn a_caret_move_keeps_the_needle() {
+        let mut s = Search::new();
+        s.start();
+        s.key(Key::Char('a'));
+        s.key(Key::Char('b'));
+        assert_eq!(s.key(Key::Left), Some(Edit::Moved));
+        assert_eq!(s.score(&["ab"]), Some(0));
+        s.key(Key::Char('x'));
+        assert_eq!(s.query(), "axb");
+        assert_eq!(s.score(&["ab"]), None, "the needle follows the text");
     }
 }

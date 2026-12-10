@@ -665,6 +665,11 @@ impl Camera {
                     Fault::NoCamera => "No camera on this device",
                     Fault::NoMemory => "Not enough memory for the camera",
                     Fault::Busy => "Another app is using the camera",
+                    Fault::NoRecord => {
+                        self.rec = None;
+                        cx.toast_tone(Tone::Warning, "This camera can't record");
+                        return;
+                    }
                     Fault::Io(e) => {
                         eprintln!("gh0st-camera: {e}");
                         self.rec = None;

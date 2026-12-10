@@ -204,9 +204,9 @@ fn fn_enter_latches_when_chosen() {
 }
 
 #[test]
-fn fn_tab_is_home() {
+fn fn_k_is_home() {
     let mut e = engine(System::Windows);
-    let out = run(&mut e, &[with_fn(down(code::TAB)), up(code::TAB)]);
+    let out = run(&mut e, &[with_fn(down(code::HOME)), up(code::HOME)]);
     assert_eq!(out, [kbd(0, &[key::HOME]), kbd(0, &[])]);
 }
 
@@ -214,7 +214,7 @@ fn fn_tab_is_home() {
 fn the_os_keys_send_nothing() {
     let mut e = engine(System::Windows);
     for c in [
-        code::HOME,
+        code::HELP,
         code::VOLUMEUP,
         code::MUTE,
         code::BRIGHTNESSUP,

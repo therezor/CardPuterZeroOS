@@ -3,6 +3,7 @@
 //! shell writes the name.
 
 use gh0st_core::keys::{Key, State, code};
+use gh0st_core::line::{LineEdit, Outcome};
 use gh0st_ui::Canvas;
 use gh0st_ui::geom::Rect;
 use gh0st_ui::theme::Theme;
@@ -17,7 +18,7 @@ pub struct FolderCard {
     pub file: String,
     /// The app's name, for the title.
     pub app: String,
-    pub text: String,
+    text: LineEdit,
     /// A press seen since the card opened: until then a repeat is the key
     /// that opened it, held.
     armed: bool,
@@ -48,9 +49,17 @@ impl FolderCard {
         FolderCard {
             file: file.into(),
             app: app.into(),
-            text: folder.chars().take(MAX_CHARS).collect(),
+            text: {
+                let mut l = LineEdit::new().max_chars(MAX_CHARS);
+                l.set(folder);
+                l
+            },
             armed: false,
         }
+    }
+
+    pub fn text(&self) -> &str {
+        self.text.text()
     }
 
     pub fn key(&mut self, k: &Key) -> Action {
@@ -62,17 +71,12 @@ impl FolderCard {
         }
         match k.code {
             code::ESC if k.state == State::Press => Action::Cancel,
-            code::ENTER if k.state == State::Press => Action::Save(self.text.trim().to_string()),
-            code::BACKSPACE => {
-                self.text.pop();
-                Action::Redraw
+            code::ENTER if k.state == State::Press => {
+                Action::Save(self.text.text().trim().to_string())
             }
-            _ => match k.ch {
-                Some(ch) if !ch.is_control() && self.text.chars().count() < MAX_CHARS => {
-                    self.text.push(ch);
-                    Action::Redraw
-                }
-                _ => Action::None,
+            _ => match self.text.key(k) {
+                Outcome::Ignored => Action::None,
+                Outcome::Moved | Outcome::Changed => Action::Redraw,
             },
         }
     }
@@ -110,7 +114,8 @@ impl FolderCard {
         let title = format!("Folder for {}", self.app);
         let body = widgets::card(c, t, Self::rect(t), &title, t.c.accent);
         let field = Rect::new(body.x, body.y, body.w, t.m.field_h);
-        widgets::text_field(c, t, field, &self.text, false, true, "Name, empty for none");
+        let (text, at) = (self.text.text(), Some(self.text.caret()));
+        widgets::text_field(c, t, field, text, false, at, "Name, empty for none");
         widgets::hint_bar(c, t, &HINTS, None);
     }
 }
@@ -136,7 +141,7 @@ mod tests {
     fn types_trims_and_saves() {
         let mut f = FolderCard::new("store.desktop", "Store", "Media");
         assert_eq!(f.key(&key(code::BACKSPACE, None)), Action::Redraw);
-        assert_eq!(f.text, "Medi");
+        assert_eq!(f.text(), "Medi");
         f.key(&key(0, Some('a')));
         f.key(&key(code::SPACE, Some(' ')));
         assert_eq!(f.key(&key(code::ENTER, None)), Action::Save("Media".into()));
@@ -152,7 +157,7 @@ mod tests {
         f.key(&key(0, Some('a')));
         held.ch = Some('a');
         f.key(&held);
-        assert_eq!(f.text, "aa");
+        assert_eq!(f.text(), "aa");
     }
 
     #[test]
@@ -173,17 +178,33 @@ mod tests {
         for _ in 0..40 {
             f.key(&key(0, Some('a')));
         }
-        assert_eq!(f.text.chars().count(), MAX_CHARS);
+        assert_eq!(f.text().chars().count(), MAX_CHARS);
     }
 
     #[test]
     fn digits_type_and_a_release_does_nothing() {
         let mut f = FolderCard::new("a.desktop", "A", "");
         f.key(&key(0, Some('8')));
-        assert_eq!(f.text, "8");
+        assert_eq!(f.text(), "8");
         let mut up = key(0, Some('b'));
         up.state = State::Release;
         assert_eq!(f.key(&up), Action::None);
-        assert_eq!(f.text, "8");
+        assert_eq!(f.text(), "8");
+    }
+
+    #[test]
+    fn the_caret_moves_and_fn_letters_do_not_type() {
+        let mut f = FolderCard::new("a.desktop", "A", "ac");
+        let mut left = key(code::Z, Some('z'));
+        left.fn_ = true;
+        assert_eq!(f.key(&left), Action::Redraw);
+        f.key(&key(0, Some('b')));
+        assert_eq!(f.text(), "abc");
+        let full = "x".repeat(MAX_CHARS - 3);
+        for c in full.chars().chain("yz".chars()) {
+            f.key(&key(0, Some(c)));
+        }
+        assert_eq!(f.text().chars().count(), MAX_CHARS, "full, mid-text too");
+        assert!(f.text().ends_with('c'));
     }
 }

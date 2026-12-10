@@ -24,7 +24,7 @@ Put it in `/usr/share/APPLaunch/applications/<name>.desktop`. Only the
 | `MimeType` | File types the app opens, `;` between them. `Exec` then takes `%f`, `%F`, `%u` or `%U` |
 | `NoDisplay` | `true` keeps it off the home screen; it can still open files |
 | `Hidden` | `true` drops the entry |
-| `X-Gh0st-Permissions` | What the app needs: `network`, `camera`, `mic`, `keyboard`, `;` between them. A request, not a grant |
+| `X-Gh0st-Permissions` | What the app needs: `network`, `camera`, `mic`, `keyboard`, `nettools`, `;` between them. A request, not a grant |
 | `X-Gh0st-Background` | `true`: may keep running behind other apps by default. Only for an app on the shell link (`link.md`) |
 | `X-Gh0st-Screen` | `any`: the app lays out on any screen size. On a TV it then gets a screen the size of its window |
 | `X-Gh0st-SDK` | The SDK major the app is built on, digits only: `1` for SDK v1. A Gh0st OS that knows the key but not that major says it needs a newer one and doesn't open the app; one from before the key ignores it. Leave it out for an app on this contract alone |
@@ -105,13 +105,15 @@ No variable gives the screen size. Ask the driver.
 - A mouse, touchscreen or gamepad needs `X-Gh0st-Permissions=keyboard`.
   Gh0st asks the user before the first open. With it the app sees the real
   `/dev/input` and the real keyboard. It still must not grab it.
-- Keys the OS keeps: Esc held 3 s (close), Tab held alone 3 s (lock), Fn+K
-  (home) and the key that wakes a dark screen. It also acts on the volume,
-  mute, brightness and screenshot keys.
+- Keys the OS keeps: Esc held 3 s (close), Tab held alone 3 s (lock),
+  Fn+Tab (switch apps) and the key that wakes a dark screen. It also acts
+  on the volume, mute, brightness and screenshot keys. In the sandbox your
+  keyboard gets the Fn of Fn+Tab but never the Tab. With the real keyboard
+  you see both, then the app is paused.
 
 ## Pausing
 
-- Fn+K, a dark screen or the lock pauses the app in front. Gh0st sends
+- Fn+Tab, a dark screen or the lock pauses the app in front. Gh0st sends
   SIGSTOP to your process group and freezes its cgroup. Before SIGCONT it
   puts your last frame back on the screen.
 - While you are stopped, sound you were playing is moved to a silent sink.

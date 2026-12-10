@@ -4,6 +4,7 @@
 
 use crate::canvas::{Canvas, Mask4};
 use crate::color::Color;
+use crate::geom::Rect;
 
 #[derive(Clone, Copy, Debug)]
 #[non_exhaustive]
@@ -184,6 +185,30 @@ impl BakedFont {
         }
         lines.push(line);
         lines
+    }
+
+    /// `s` in a box `max` px wide from `x`, slid `dx` px left and cut at
+    /// both edges, as a long label shows its end. At `dx` 0 it is
+    /// [`draw_elided`](BakedFont::draw_elided).
+    #[allow(clippy::too_many_arguments)]
+    pub fn draw_slid(
+        &self,
+        c: &mut Canvas,
+        x: i32,
+        y: i32,
+        s: &str,
+        max: i32,
+        dx: i32,
+        color: Color,
+    ) -> i32 {
+        if dx <= 0 {
+            return self.draw_elided(c, x, y, s, max, color);
+        }
+        let clip = c.clip();
+        c.set_clip(Rect::new(x, clip.y, max, clip.h).intersect(&clip));
+        self.draw(c, x - dx, y, s, color);
+        c.set_clip(clip);
+        x + max
     }
 
     /// Draws `s` cut to `max` px wide, ending in an ellipsis when cut.

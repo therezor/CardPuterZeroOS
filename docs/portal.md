@@ -67,6 +67,8 @@ from `gh0st session` with `org.gh0st.Portal.Take` and answers with
 `Done`; the session checks it is the process the shell started. Paths never
 travel the shell link.
 
+Cancel on 5, or Esc where the chooser opened, answers `1`.
+
 ## OpenURI
 
 - `OpenFile(s parent, h fd, a{sv})` opens the file the fd names in its app
@@ -209,7 +211,7 @@ The shell decides, as it does for the keyring's questions:
   app's process group does not count, and neither does a program left to
   the shell when its parent exited.
 - Not while the device is locked or dark: the request waits.
-- The caller is parked as Fn+K parks it, and comes back when the chooser or
+- The caller is parked as Fn+Tab parks it, and comes back when the chooser or
   the opened app closes.
 
 ## Limits

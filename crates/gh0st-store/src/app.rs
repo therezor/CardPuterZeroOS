@@ -1488,7 +1488,9 @@ impl Store {
             match self.search.key(key) {
                 Some(Edit::Changed) => return self.list.select(0),
                 Some(Edit::Submit) => return self.open_selected(cx),
-                _ => {}
+                // A caret key: the list stays.
+                Some(_) => return,
+                None => {}
             }
         }
         let updates_page = self.filter == Filter::Updates && !self.search.active();

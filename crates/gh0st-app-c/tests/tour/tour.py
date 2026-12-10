@@ -1,5 +1,5 @@
 """The tour in Python: functions for the commands, the dialog, the timer
-and the job."""
+and the jobs."""
 
 import gh0st_app as g
 
@@ -12,6 +12,7 @@ class Tour(g.Page):
         self.count = 0
         self.name = "Ann"
         self.line = ""
+        self.tool = ""
 
     def title(self) -> str:
         return "Tour"
@@ -25,11 +26,16 @@ class Tour(g.Page):
 
     def start(self, cx: g.Cx) -> None:
         cx.spawn(["echo", "from a job"], self.got)
+        cx.net_tool(["nmap", "-sn", "10.0.0.0/24"], fn=self.scanned)
         cx.after(100, self.tick)
 
     def got(self, cx: g.Cx, e: g.JobEvent) -> None:
         if e.kind == g.JobEvent.LINE:
             self.line = e.line
+
+    def scanned(self, cx: g.Cx, e: g.JobEvent) -> None:
+        if e.kind == g.JobEvent.LINE:
+            self.tool = e.line
 
     def tick(self, cx: g.Cx) -> None:
         self.ticked = True
@@ -61,7 +67,7 @@ class Tour(g.Page):
             g.Row.toggle("Night", self.night, icon="sun"),
             g.Row.link("Rename", value=self.name),
             g.Row.info("Count", str(self.count)),
-            g.Row.text(self.line),
+            g.Row.info(self.line, self.tool),
             g.Row.text("Ticked" if self.ticked else "Waiting"),
         ])
 

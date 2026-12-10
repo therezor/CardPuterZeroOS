@@ -58,6 +58,7 @@ os/image/variants/     release: extra roots, deny list, the lock,
 os/image/hooks/        the mmdebstrap customize hook
 os/image/checks/       tier 1 checks
 os/packages/           our packages, built by build-deb.sh
+os/kali/               the Kali rootfs build and its manifest (docs/kali.md)
 ```
 
 `packaging/` stays where it is: `scripts/deploy.sh` and the `gh0st` package
@@ -89,8 +90,10 @@ both install from it.
    snapshot.debian.org timestamp and the two local repos. Recommends are
    off, and docs, man pages and translations never unpack. The customize
    hook leaves setup's marker where a user would be, runs `systemctl
-   preset-all` and removes per-device identity. The boot tree comes out as
-   its own tree.
+   preset-all` with a `disable *` of its own and removes per-device
+   identity. Only our presets' units start. The `disable *` stays out of
+   the image, so a package installed later is enabled as on Debian. The
+   boot tree comes out as its own tree.
 4. The FAT partition is made with `mkfs.vfat` and `mcopy`, the ext4 one with
    `mke2fs -d` from the tar, and the disk with `sfdisk` on a sparse file. No
    loop devices.
@@ -152,7 +155,7 @@ A device flashed before them gets them from the migration
 Store apps. Media's helper links ffmpeg's libraries to decode, and Camera's
 for sound and playback. Debian's ffmpeg is a desktop build: its device
 library pulls OpenGL, so Mesa and LLVM, and its filters pull speech
-synthesis and recognition. That is 148 packages and 367 MB of the 929 MB
+synthesis and recognition. That is 148 packages and 367 MB of the 1248 MB
 installed.
 
 **Packages.**
@@ -162,10 +165,11 @@ installed.
 | `gh0st-base` | Config only: apt sources and deny pins, dpkg excludes, unit presets, journald off, zram, sysctl, rfkill default, `/tmp` cap, the first-boot grow, udev rules in place of `raspberrypi-sys-mods`, NetworkManager privacy defaults, PipeWire realtime limits without rtkit, Bluetooth audio without a logind seat, the default volume, ALSA's mixer restore masked, the one-time migrations |
 | `gh0st-kernel` | Exact-version Depends on the kernel, drivers and firmware, so they move together |
 | `gh0st-no-initramfs` | Provides `linux-initramfs-tool`: the kernel has ext4 and the SD driver built in |
-| `gh0st-panel-modules` | The 15 M5 drivers and our panel driver, overlays, udev rules, firmware files, keymap, `fb_load` (the fallback if the splash fails) |
+| `gh0st-panel-modules` | The 15 M5 drivers and our panel driver, overlays, udev rules, firmware files, keymap, `fb_load` (the fallback if the splash fails), M5's `start.elf` and `fixup.dat`, the firmware's splash |
 | `gh0st`, `gh0st-term` | Our binaries, `.desktop` files, polkit files, the `gh0st.service` user unit, `gh0st-setup.service`, the boot splash's drop-in for `fb_load.service` |
 | `gh0st-camera` | Camera and its libcamera helper, `gh0st-camd`, built against the pinned libcamera |
 | `gh0st-media` | Media and its decoding helper, `gh0st-mediad` |
+| `gh0st-kali` | Not in the image. The manifest of the Kali rootfs `gh0st kali install` downloads, and Kali's tile (`docs/kali.md`) |
 | `gh0st-wifi` | The built-in Wi-Fi chip's boot retry (a udev rule binds it again when its firmware load fails), and firmware for USB adapters with monitor mode, from Raspberry Pi's `firmware-atheros`, `firmware-mediatek` and `firmware-realtek` |
 
 **Services.** System: NetworkManager and its on-demand dispatcher,
@@ -201,10 +205,19 @@ kernel pointers are root-only, and core dumps go nowhere. The hostname is
 - M5's overlay gets a country map on the Wi-Fi node from
   `os/kernel/m5-patches`. Without it `brcmfmac` never sends the Wi-Fi
   country to the firmware (`docs/hardware-facts.md`, Wi-Fi country).
-- Stock Raspberry Pi firmware, not M5's custom `start.elf` with its LCD
-  splash. `gh0st boot` turns the panel on with ours once the kernel is up.
-- `config.txt` is the stock one minus the Pi 4/5 sections, `auto_initramfs`
-  and the splash. `gpu_mem=64` stays first, where Settings edits it.
+- M5's `start.elf` and its `fixup.dat`, as M5's image ships them (pinned
+  in `lock.json`). `gh0st-panel-modules` diverts raspi-firmware's pair to
+  `.stock`, so a firmware upgrade copies M5's to the boot partition again.
+- The firmware lights the panel before the kernel, from
+  `splash_screen=gh0st-splash.bin`. That file is a Raspberry Pi
+  SPLASH ASM program (raspberrypi/utils, `splashasm`): the panel's init
+  and the mark where `gh0st boot` draws it, without the bar. The firmware
+  waits out a program's delays before it loads the kernel, so it animates
+  nothing. `crates/gh0st/src/boot/firmware.rs` writes the program and
+  checks it on a simulated panel. `gh0st boot` adds the moving bar.
+- `config.txt` is the stock one minus the Pi 4/5 sections and
+  `auto_initramfs`. `gpu_mem=64` stays first, where Settings edits it. The
+  package adds `splash_screen=` to a device's config.txt if it has none.
 - Under KMS the GPU and the camera draw from the 64 MB CMA pool
   (`vc4-kms-v3d,cma-64`), not from `gpu_mem`. Page cache borrows idle CMA
   until the camera needs it.
@@ -320,9 +333,9 @@ SSH host keys made on first start is a device test.
 
 | | Stock M5 image | Gh0st OS release |
 |---|---|---|
-| Packages | 1699 | 516 |
-| Installed | 5.1 GB `/usr` | 943 MB |
-| Download | 14.8 GiB image | 228 MB `.img.xz` |
+| Packages | 1699 | 690 |
+| Installed | 5.1 GB `/usr` | 1248 MB |
+| Download | 14.8 GiB image | 291 MB `.img.xz` |
 | Enabled system services | 30+ and 9 timers | 7, one timer (the daily update check) |
 
 ## Known issues

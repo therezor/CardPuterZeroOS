@@ -3,6 +3,7 @@
 
 use crate::hit::{HitMap, Target};
 use gh0st_core::keys::{Key as RawKey, State, code};
+use gh0st_core::line::{LineEdit, Outcome};
 use gh0st_ui::widgets::{self, Hint};
 use gh0st_ui::{Canvas, Rect, Theme};
 
@@ -43,7 +44,7 @@ pub struct Dialog {
 
 #[derive(Clone, Debug)]
 pub(crate) struct Field {
-    pub text: String,
+    pub line: LineEdit,
     pub placeholder: String,
     pub masked: bool,
     /// A password: Alt shows or hides it.
@@ -82,7 +83,7 @@ impl Dialog {
     pub fn text(title: &str, placeholder: &str) -> Dialog {
         Dialog {
             field: Some(Field {
-                text: String::new(),
+                line: LineEdit::new().max_bytes(MAX),
                 placeholder: placeholder.into(),
                 masked: false,
                 secret: false,
@@ -95,7 +96,7 @@ impl Dialog {
     pub fn password(title: &str) -> Dialog {
         Dialog {
             field: Some(Field {
-                text: String::new(),
+                line: LineEdit::new().max_bytes(MAX),
                 placeholder: String::new(),
                 masked: true,
                 secret: true,
@@ -122,11 +123,7 @@ impl Dialog {
     /// The text the field starts with.
     pub fn value(mut self, text: &str) -> Dialog {
         if let Some(f) = self.field.as_mut() {
-            let mut end = text.len().min(MAX);
-            while !text.is_char_boundary(end) {
-                end -= 1;
-            }
-            f.text = text[..end].to_string();
+            f.line.set(text);
         }
         self
     }
@@ -239,15 +236,8 @@ impl Dialog {
             code::LEFTALT | code::RIGHTALT if f.secret && k.state == State::Press && !k.ctrl => {
                 f.masked = !f.masked
             }
-            code::BACKSPACE => {
-                f.text.pop();
-                self.error = None;
-            }
             _ => {
-                if let Some(c) = k.ch.filter(|c| !c.is_control() && !k.ctrl && !k.alt)
-                    && f.text.len() + c.len_utf8() <= MAX
-                {
-                    f.text.push(c);
+                if f.line.key(k) == Outcome::Changed {
                     self.error = None;
                 }
             }
@@ -260,12 +250,7 @@ impl Dialog {
         let Some(f) = self.field.as_mut() else {
             return;
         };
-        for c in text.lines().next().unwrap_or("").chars() {
-            if c.is_control() || f.text.len() + c.len_utf8() > MAX {
-                break;
-            }
-            f.text.push(c);
-        }
+        f.line.insert_str(text.lines().next().unwrap_or(""));
         self.error = None;
     }
 
@@ -273,7 +258,7 @@ impl Dialog {
     pub(crate) fn take_text(&mut self) -> String {
         self.field
             .as_mut()
-            .map(|f| std::mem::take(&mut f.text))
+            .map(|f| f.line.take())
             .unwrap_or_default()
     }
 
@@ -328,7 +313,8 @@ impl Dialog {
         let mut y = body.y;
         if let Some(f) = &self.field {
             let fr = Rect::new(body.x, y, body.w, t.m.field_h);
-            widgets::text_field(c, t, fr, &f.text, f.masked, true, &f.placeholder);
+            let (text, at) = (f.line.text(), Some(f.line.caret()));
+            widgets::text_field(c, t, fr, text, f.masked, at, &f.placeholder);
             y = match &self.error {
                 Some(why) => widgets::field_error(c, t, fr, why),
                 None => fr.bottom(),

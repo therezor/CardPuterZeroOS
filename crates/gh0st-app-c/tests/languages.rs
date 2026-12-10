@@ -1,7 +1,8 @@
 //! The C ABI from the languages that use it. The hellos in C, C++ and
 //! Python, and the tour (`tests/tour`), are built against the library
 //! cargo just made and run under `--sim` with a key script; each must
-//! draw what the same page in Rust draws, byte for byte. The header must
+//! draw what the same page in Rust draws, byte for byte. The tour's
+//! Network tool answers from the test driver's fake helper. The header must
 //! name exactly what the library exports.
 //!
 //! A main of its own: run with `GH0ST_RUST_PAGE` set, this binary is the
@@ -40,6 +41,8 @@ struct Tour {
     count: i32,
     name: String,
     line: String,
+    tool_job: Option<Job>,
+    tool: String,
 }
 
 impl Tour {
@@ -69,12 +72,16 @@ impl Page for Tour {
 
     fn start(&mut self, cx: &mut Cx) {
         cx.spawn(&["echo", "from a job"]);
+        self.tool_job = Some(cx.net_tool(&["nmap", "-sn", "10.0.0.0/24"]));
         cx.after(100);
     }
 
-    fn job(&mut self, _: Job, e: JobEvent, _: &mut Cx) {
+    fn job(&mut self, j: Job, e: JobEvent, _: &mut Cx) {
         if let JobEvent::Line(l) = e {
-            self.line = l;
+            match Some(j) == self.tool_job {
+                true => self.tool = l,
+                false => self.line = l,
+            }
         }
     }
 
@@ -114,7 +121,7 @@ impl Page for Tour {
             Row::toggle("Night", self.night).icon("sun"),
             Row::link("Rename").value(&self.name),
             Row::info("Count", &count),
-            Row::text(&self.line),
+            Row::info(&self.line, &self.tool),
             Row::text(if self.ticked { "Ticked" } else { "Waiting" }),
         ];
         ui.list(&self.list, &rows);
@@ -131,6 +138,8 @@ fn main() {
             count: 0,
             name: "Ann".into(),
             line: String::new(),
+            tool_job: None,
+            tool: String::new(),
         }),
         _ => {}
     }
@@ -291,6 +300,7 @@ fn frames(mut cmd: Proc, keys: &str, dir: &Path) -> Vec<Vec<u8>> {
         .arg(&frames)
         .env("HOME", &home)
         .env("GH0ST_CLOCK", "9:41")
+        .env("GH0ST_NETTOOLS", net_tools().path())
         .env_remove("GH0ST_SIZE")
         .env_remove("GH0ST_SHELL_FD")
         .stdin(Stdio::piped())
@@ -314,6 +324,18 @@ fn frames(mut cmd: Proc, keys: &str, dir: &Path) -> Vec<Vec<u8>> {
         .iter()
         .map(|p| std::fs::read(p).expect("frame"))
         .collect()
+}
+
+/// The fake Network tools helper every run of the tour asks.
+fn net_tools() -> &'static gh0st_app::testing::FakeNetTools {
+    static FAKE: std::sync::OnceLock<gh0st_app::testing::FakeNetTools> = std::sync::OnceLock::new();
+    FAKE.get_or_init(|| {
+        gh0st_app::testing::FakeNetTools::new("1234")
+            .grace()
+            .tool("nmap", "Up\n", 0)
+            .start()
+            .expect("the fake helper")
+    })
 }
 
 /// The frames of this binary as the Rust `page`.

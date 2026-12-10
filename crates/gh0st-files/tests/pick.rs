@@ -105,7 +105,7 @@ fn a_drive_shows_beside_the_card_and_picks_from_it() {
     let drives = Drives::fake(Rc::new(RefCell::new(rows)), fds[0], Vec::new());
     let (mut d, answer) = chooser_with(&h, Spec::new(Mode::Open, "Media"), drives);
     // Up to Places: Home, Card, KINGSTON.
-    keys(&mut d, "esc\nx\nx\nenter\nenter");
+    keys(&mut d, "left\nx\nx\nenter\nenter");
     assert_eq!(*answer.borrow(), Some(Some(vec![point.join("song.flac")])));
 }
 
@@ -120,27 +120,57 @@ fn open_many_picks_the_marks() {
     assert_eq!(got, [h.0.join("Music/a.flac"), h.0.join("Music/b.flac")]);
 }
 
-#[test]
-fn save_asks_for_a_name_and_asks_before_replacing() {
-    let h = home("save");
+fn save_in_docs(h: &Home, name: &str) -> (Driver, Answer) {
     let mut spec = Spec::new(Mode::Save, "Text");
-    spec.name = "new.txt".into();
+    spec.name = name.into();
     spec.folder = Some(h.0.join("Docs"));
-    let (mut d, answer) = chooser(&h, spec);
-    keys(&mut d, "6");
-    assert_eq!(d.dialog().map(|x| x.0), Some("Save as"));
+    chooser(h, spec)
+}
+
+#[test]
+fn save_starts_on_save_here_and_enter_asks_the_name() {
+    let h = home("save");
+    let (mut d, answer) = save_in_docs(&h, "new.txt");
+    assert_eq!(d.dialog(), None, "the folders come first");
+    keys(&mut d, "enter");
+    assert_eq!(d.dialog(), Some(("Save as", None)));
     keys(&mut d, "enter");
     assert_eq!(*answer.borrow(), Some(Some(vec![h.0.join("Docs/new.txt")])));
+    assert!(d.quit());
+}
 
+#[test]
+fn the_name_can_change_and_esc_goes_back_to_the_folders() {
+    let h = home("save-esc");
+    let (mut d, answer) = save_in_docs(&h, "new.txt");
+    keys(&mut d, "enter\n2\nenter");
+    assert_eq!(
+        *answer.borrow(),
+        Some(Some(vec![h.0.join("Docs/new.txt2")]))
+    );
+
+    let (mut d, answer) = save_in_docs(&h, "new.txt");
+    keys(&mut d, "enter\nesc");
+    assert_eq!(d.dialog(), None);
+    assert!(answer.borrow().is_none(), "back to the folders");
+    keys(&mut d, "7\nenter");
+    assert_eq!(*answer.borrow(), Some(Some(vec![h.0.join("Docs/new.txt")])));
+}
+
+#[test]
+fn save_here_heads_every_folder() {
+    let h = home("save-here");
     let mut spec = Spec::new(Mode::Save, "Text");
-    spec.folder = Some(h.0.join("Docs"));
+    spec.name = "new.txt".into();
     let (mut d, answer) = chooser(&h, spec);
-    keys(&mut d, "enter");
-    assert_eq!(d.dialog().map(|x| x.0), Some("Replace plan.md?"));
-    keys(&mut d, "esc");
-    assert!(answer.borrow().is_none(), "kept the file");
-    keys(&mut d, "enter\nenter");
-    assert_eq!(*answer.borrow(), Some(Some(vec![h.0.join("Docs/plan.md")])));
+    // Home: Save here, .., Docs, Music. Into Music, then Save here.
+    keys(&mut d, "x\nx\nx\nenter");
+    assert!(d.title().contains("Music"));
+    keys(&mut d, "f\nf\nf\nf\nenter\nenter");
+    assert_eq!(
+        *answer.borrow(),
+        Some(Some(vec![h.0.join("Music/new.txt")]))
+    );
 }
 
 #[test]
@@ -149,17 +179,68 @@ fn folder_mode_shows_folders_and_chooses_the_one_you_are_in() {
     let (mut d, answer) = chooser(&h, Spec::new(Mode::Folder, "Media"));
     keys(&mut d, "x\nenter");
     assert!(answer.borrow().is_none(), "Enter goes in");
-    keys(&mut d, "6");
+    keys(&mut d, "7");
     assert_eq!(*answer.borrow(), Some(Some(vec![h.0.join("Music")])));
 }
 
 #[test]
-fn esc_at_the_first_folder_goes_to_places_not_away() {
-    let h = home("places");
+fn one_esc_where_the_chooser_opened_gives_up() {
+    let h = home("esc-top");
     let (mut d, answer) = chooser(&h, Spec::new(Mode::Open, "Text"));
     keys(&mut d, "esc");
-    assert!(!d.quit());
+    assert_eq!(*answer.borrow(), Some(None));
+    assert!(d.quit());
+}
+
+#[test]
+fn esc_below_the_start_goes_up_and_then_gives_up() {
+    let h = home("esc-up");
+    let mut spec = Spec::new(Mode::Open, "Media");
+    spec.multiple = true;
+    let (mut d, answer) = chooser(&h, spec);
+    // Music, a mark: Esc clears the mark, then goes up, then gives up.
+    keys(&mut d, "x\nenter\nspace\nesc");
+    assert!(d.title().contains("Music"));
+    keys(&mut d, "esc");
+    assert!(!d.title().contains("Music"));
     assert!(answer.borrow().is_none());
+    keys(&mut d, "esc");
+    assert_eq!(*answer.borrow(), Some(None));
+}
+
+#[test]
+fn esc_at_places_gives_up() {
+    let h = home("esc-places");
+    let (mut d, answer) = chooser(&h, Spec::new(Mode::Open, "Text"));
+    keys(&mut d, "left");
+    assert!(answer.borrow().is_none(), "Left goes up from the start");
+    keys(&mut d, "esc");
+    assert_eq!(*answer.borrow(), Some(None));
+}
+
+#[test]
+fn cancel_on_5_gives_up_in_every_mode() {
+    let h = home("cancel");
+    for mode in [Mode::Open, Mode::Save, Mode::Folder] {
+        let (mut d, answer) = chooser(&h, Spec::new(mode, "Text"));
+        keys(&mut d, "5");
+        assert_eq!(*answer.borrow(), Some(None), "{mode:?}");
+        assert!(d.quit());
+    }
+    // At Places too.
+    let (mut d, answer) = chooser(&h, Spec::new(Mode::Open, "Text"));
+    keys(&mut d, "left\n5");
+    assert_eq!(*answer.borrow(), Some(None));
+}
+
+#[test]
+fn open_on_7_picks_the_file_not_a_folder() {
+    let h = home("open-7");
+    let (mut d, answer) = chooser(&h, Spec::new(Mode::Open, "Media"));
+    keys(&mut d, "7");
+    assert!(answer.borrow().is_none(), "Docs is a folder");
+    keys(&mut d, "x\nenter\n7");
+    assert_eq!(*answer.borrow(), Some(Some(vec![h.0.join("Music/a.flac")])));
 }
 
 #[test]
@@ -186,7 +267,7 @@ fn recent_files_of_the_asked_type_are_a_place_to_pick_from() {
         gh0st_core::recent::add(&home, &h.0.join(f), mime, "x", "x %u").unwrap();
     }
     // Up to Places: Home, Card, Recent. notes.txt isn't sound: a.flac heads it.
-    keys(&mut d, "esc\nx\nx\nenter");
+    keys(&mut d, "left\nx\nx\nenter");
     assert_eq!(d.title(), "Recent");
     keys(&mut d, "enter");
     assert_eq!(*answer.borrow(), Some(Some(vec![h.0.join("Music/a.flac")])));
@@ -224,7 +305,7 @@ fn save_refuses_a_folders_name() {
     let mut spec = Spec::new(Mode::Save, "Text");
     spec.name = "Music".into();
     let (mut d, answer) = chooser(&h, spec);
-    keys(&mut d, "6\nenter");
+    keys(&mut d, "enter\nenter");
     assert_eq!(
         d.dialog(),
         Some(("Save as", Some("A folder has that name")))

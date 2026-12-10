@@ -72,6 +72,9 @@ public:
     virtual void frames(const std::function<void(const View &)> &sink,
                         const std::function<bool(const VideoFrame &)> &video) = 0;
     virtual void release(void *) {}
+    // True while the preview stream runs: a still can use its next frame
+    // instead of stopping and starting the camera.
+    virtual bool streaming() const { return false; }
     // The full-size stream of a video mode: false in photo mode.
     virtual bool videoStream(int &, int &, int &) const { return false; }
     // Frames the sensor made that never reached us, since it opened.

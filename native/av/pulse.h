@@ -56,6 +56,8 @@ private:
     void *s_ = nullptr;
     int bytesPerFrame_ = 2;
     int rate_ = 0;
+    // The host stub's clock: when its sound started, and how much since.
+    int64_t startUs_ = 0, frames_ = 0;
 };
 
 } // namespace gh0st

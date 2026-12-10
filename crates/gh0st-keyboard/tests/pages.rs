@@ -136,8 +136,10 @@ fn a_phone_is_let_go_when_the_app_goes_behind() {
         Open::Session(TYPE),
     );
     let mut d = Driver::new(app);
-    d.wait(50).pause();
+    d.listen().wait(50).pause();
     assert_eq!(log.borrow().disconnects, [phone]);
+    // With no computer, Fn+Q, W and E play the device's own music.
+    assert!(d.heard().iter().any(|m| m == "media 0"), "kept");
 }
 
 #[test]
@@ -352,9 +354,11 @@ fn switch(blocked: bool) -> std::io::Result<()> {
 }
 
 /// Bluetooth the app turned on goes back to blocked on exit, as it was: a
-/// power off alone came back on at the next boot.
+/// power off alone came back on at the next boot. Until then a mark says
+/// so, for the session to undo after a power off.
 #[test]
 fn a_radio_the_app_unblocked_is_blocked_again_on_exit() {
+    let mark = std::env::temp_dir().join(format!("gh0st-kb-mark-{}", std::process::id()));
     let mut bt = FakeBt::new();
     bt.powered = false;
     let mut app = App::with(
@@ -365,14 +369,17 @@ fn a_radio_the_app_unblocked_is_blocked_again_on_exit() {
     .opening(None, Open::Pair);
     app.s.radio = switch;
     app.s.radio_blocked = || true;
+    app.s.bt_mark = Some(mark.clone());
     let mut d = Driver::new(app);
     d.wait(50);
     assert_eq!(*SWITCHED.lock().unwrap(), [false], "Pair unblocks it");
+    assert!(mark.exists(), "the mark is set");
     // Esc back to the hosts, then the shell closes the app.
     d.keys("esc").wait(100);
     d.terminate();
     assert!(d.quit());
     assert_eq!(*SWITCHED.lock().unwrap(), [false, true]);
+    assert!(!mark.exists(), "the block clears it");
 }
 
 fn spot(d: &mut Driver, want: gh0st_app::Target) -> (i32, i32) {

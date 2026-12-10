@@ -7,4 +7,15 @@ if [ "$1" = configure ]; then
     # first). Its kernel hook copies without --delete, so upgrades keep them.
     mkdir -p /boot/firmware/overlays
     cp /usr/lib/gh0st/overlays/*.dtbo /boot/firmware/overlays/
+    # M5's firmware and the splash it draws before the kernel.
+    cp /usr/lib/raspi-firmware/start.elf /usr/lib/raspi-firmware/fixup.dat \
+        /usr/lib/gh0st/boot/gh0st-splash.bin /boot/firmware/
+    c=/boot/firmware/config.txt
+    if [ -f "$c" ] && ! grep -q '^splash_screen=' "$c"; then
+        # Before any [filter] section, so it applies on every board.
+        awk '!d && /^\[/ {print "splash_screen=gh0st-splash.bin"; d = 1} {print}
+            END {if (!d) print "splash_screen=gh0st-splash.bin"}' "$c" > "$c.new"
+        mv "$c.new" "$c"
+    fi
+    sync -f /boot/firmware || true
 fi

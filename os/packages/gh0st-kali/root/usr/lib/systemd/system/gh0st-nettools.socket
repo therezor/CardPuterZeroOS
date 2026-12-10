@@ -1,0 +1,18 @@
+# Network tools (docs/kali.md): a granted app asks here for one Kali tool
+# with CAP_NET_RAW and CAP_NET_ADMIN. Every app is the device user, so the
+# mode can't tell them apart: the helper names each caller by its cgroup,
+# and a sandbox without the grant has this path hidden.
+[Unit]
+Description=Gh0st OS Network tools
+
+[Socket]
+ListenStream=/run/gh0st-nettools.sock
+SocketMode=0666
+Accept=yes
+MaxConnections=8
+MaxConnectionsPerSource=4
+# So a purge leaves no socket for sandboxes to hide.
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

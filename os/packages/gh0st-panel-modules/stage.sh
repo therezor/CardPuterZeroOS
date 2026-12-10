@@ -89,3 +89,17 @@ install -m 644 "$m5/st7789v-1.0/99-cardputer-zero-lcd.rules" \
 install -m 644 "$m5/CardputerZero/cardputerzero-leds.conf" "$dest/usr/lib/tmpfiles.d/"
 install -m 644 "$m5/tca8418-1.0/tca8418_keypad_m5stack_keymap.map" "$dest/usr/share/keymaps/"
 install -m 755 -s "$m5/st7789v-1.0/fb_load" "$dest/usr/sbin/"
+
+# M5's start.elf and the fixup.dat built with it, as M5's image ships them:
+# they replace raspi-firmware's (preinst diverts them), so its postinst
+# copies these to /boot/firmware too. The splash program they run is in
+# root/ (crates/gh0st/src/boot/firmware.rs writes it).
+pigen=$CACHE/git/cardputerzero-pi-gen
+fw=$dest/usr/lib/raspi-firmware
+install -d "$fw"
+jq -r '.git[] | select(.name == "cardputerzero-pi-gen") | .files | to_entries[] | [.key, .value] | @tsv' "$LOCK" |
+while IFS=$'\t' read -r f sha; do
+    echo "$sha  $pigen/$f" | sha256sum -c --quiet || { echo "error: $f SHA-256 mismatch" >&2; exit 1; }
+    install -m 644 "$pigen/$f" "$fw/"
+done
+[ -f "$fw/start.elf" ] && [ -f "$fw/fixup.dat" ]

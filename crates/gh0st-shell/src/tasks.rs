@@ -92,6 +92,9 @@ pub struct Task {
     /// It said `mouse 1`: its own session reads the mice (the Desktop's
     /// sway), so the shell reads none.
     pub takes_mouse: bool,
+    /// It said `media 1`: Fn+Q, W and E are its own while it is in front
+    /// (the Keyboard's, for the computer it types into).
+    pub takes_media_keys: bool,
     /// It answered `hello` with `keys`: it reads no keyboard, and the shell
     /// types into it over the link.
     pub takes_keys: bool,
@@ -356,6 +359,7 @@ mod tests {
             in_use: false,
             bar: None,
             takes_mouse: false,
+            takes_media_keys: false,
             takes_keys: false,
             keyboard: None,
         }

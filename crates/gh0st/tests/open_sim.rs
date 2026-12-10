@@ -344,10 +344,10 @@ fn a_notice_chip_reaches_its_running_app_and_enter_opens_its_file() {
         ),
     )
     .unwrap();
-    // Alpha up; Fn+K to the switcher, 5 to the notifications; 7 is Next;
+    // Alpha up; Fn+Tab to the switcher, 5 to the notifications; 7 is Next;
     // Enter opens the file in Beta.
     let (log, shell) = s.run(
-        "wait 600\nenter\nwait 800\nhome\nwait 400\n5\nwait 300\n7\nwait 300\nenter\nwait 1500\n",
+        "wait 600\nenter\nwait 800\nfn+tab\nwait 400\n5\nwait 300\n7\nwait 300\nenter\nwait 1500\n",
     );
     in_order(&log, &["a argv\n", "a got action song next"]);
     in_order(&shell, &["started Alpha", "toast Next", "started Beta"]);
@@ -418,10 +418,10 @@ fn an_app_closed_behind_forgets_its_opener() {
         "MimeType=text/plain;\n",
         &["wait 3000".into(), "exit".into()],
     );
-    // Alpha opens Beta. Fn+K, 8 closes Beta, Esc goes home. Right and
+    // Alpha opens Beta. Fn+Tab, 8 closes Beta, Esc goes home. Right and
     // Enter start Beta again; it exits on its own. Slack for slow starts.
     let (_, shell) = s.run(
-        "wait 600\nenter\nwait 2000\nhome\nwait 400\n8\nwait 800\nesc\nwait 300\n\
+        "wait 600\nenter\nwait 2000\nfn+tab\nwait 400\n8\nwait 800\nesc\nwait 300\n\
          right\nenter\nwait 4500\n",
     );
     in_order(

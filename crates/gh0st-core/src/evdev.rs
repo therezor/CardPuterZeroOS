@@ -28,6 +28,8 @@ const EVIOCGRAB: libc::c_ulong = 0x4004_4590;
 /// `EVIOCGKEY(KEY_BITS)`: `_IOC(_IOC_READ, 'E', 0x18, KEY_BITS)`.
 const KEY_BITS: usize = 96;
 const EVIOCGKEY: libc::c_ulong = 0x8000_0000 | ((KEY_BITS as libc::c_ulong) << 16) | 0x4518;
+/// `EVIOCGBIT(EV_KEY, KEY_BITS)`.
+const EVIOCGBIT_KEY: libc::c_ulong = 0x8000_0000 | ((KEY_BITS as libc::c_ulong) << 16) | 0x4521;
 /// Scan-and-sync pairs that overflow any reader's queue. 64 did on the
 /// device; the queue size is the driver's guess, so leave room.
 const FLUSH_PAIRS: usize = 256;
@@ -142,15 +144,36 @@ impl Device {
         (n >= 0).then(|| keys_in(&bits))
     }
 
+    /// True if the device says it sends any of `codes`.
+    pub fn has_keys(&self, codes: &[u16]) -> bool {
+        let mut bits = [0u8; KEY_BITS];
+        // SAFETY: EVIOCGBIT writes at most KEY_BITS bytes into a local array.
+        let n = unsafe { libc::ioctl(self.fd(), EVIOCGBIT_KEY as _, bits.as_mut_ptr()) };
+        n >= 0
+            && codes.iter().any(|&c| {
+                bits.get(c as usize / 8)
+                    .is_some_and(|b| b & (1u8 << (c % 8)) != 0)
+            })
+    }
+
     /// Key events ready now, as (code, value). Never blocks.
     pub fn read_keys(&self, out: &mut Vec<(u16, i32)>) {
+        let _ = self.read_keys_alive(out);
+    }
+
+    /// As [`Device::read_keys`], and false once the device went or failed.
+    pub fn read_keys_alive(&self, out: &mut Vec<(u16, i32)>) -> bool {
         let mut buf = [InputEvent::default(); 32];
         loop {
             let size = std::mem::size_of_val(&buf);
             // SAFETY: reading whole input_event structs into a local array.
             let n = unsafe { libc::read(self.fd(), buf.as_mut_ptr() as *mut libc::c_void, size) };
-            if n <= 0 {
-                return;
+            if n == 0 {
+                return false;
+            }
+            if n < 0 {
+                let e = io::Error::last_os_error();
+                return matches!(e.raw_os_error(), Some(libc::EAGAIN | libc::EINTR));
             }
             let count = n as usize / std::mem::size_of::<InputEvent>();
             out.extend(
@@ -160,7 +183,7 @@ impl Device {
                     .map(|e| (e.code, e.value)),
             );
             if (n as usize) < size {
-                return;
+                return true;
             }
         }
     }

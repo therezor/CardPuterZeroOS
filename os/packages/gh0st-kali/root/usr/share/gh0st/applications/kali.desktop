@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Kali
+Comment=Kali Linux, as root, in the Terminal
+Exec=/usr/bin/gh0st kali
+Icon=gh0st:skull
+Terminal=true
+X-Gh0st-Sandbox=false
+X-Gh0st-Screen=any

@@ -415,20 +415,6 @@ const NAMES: &[(&str, u16, &str)] = &[
     ("help", code::HELP, "Fn+H"),
 ];
 
-/// Fn and a letter arrive as another key: Fn+F is Up.
-const FN_LAYER: &[(char, u16)] = &[
-    ('f', code::UP),
-    ('x', code::DOWN),
-    ('z', code::LEFT),
-    ('c', code::RIGHT),
-    ('l', code::PAGEUP),
-    ('m', code::PAGEDOWN),
-    ('k', code::HOME),
-    ('n', code::END),
-    ('b', code::INSERT),
-    ('h', code::HELP),
-];
-
 /// The input code of a key as a pill prints it: `Enter`, `Bksp`, `5`, `s`,
 /// or `Fn h` for a key the Fn layer sends. None for a chord, a capital
 /// (Shift and the letter) or a symbol, which a lone press can't type.
@@ -442,7 +428,7 @@ pub(crate) fn printed(key: &str) -> Option<u16> {
         if cs.next().is_some() {
             return None;
         }
-        return FN_LAYER.iter().find(|f| f.0 == c).map(|f| f.1);
+        return keys::FN_LAYER.iter().find(|f| f.0 == c).map(|f| f.1);
     }
     let mut cs = key.chars();
     match (cs.next()?, cs.next()) {
@@ -506,7 +492,7 @@ impl Chord {
         };
         // Fn and a letter: name the key the driver sends instead.
         if let (true, K::Char(ch)) = (c.fn_, c.key) {
-            if let Some(&(_, code)) = FN_LAYER.iter().find(|f| f.0 == ch) {
+            if let Some(&(_, code)) = keys::FN_LAYER.iter().find(|f| f.0 == ch) {
                 c.key = K::Code(code);
                 c.fn_ = false;
             }
@@ -603,7 +589,7 @@ impl Chord {
 /// Keys the Fn layer sends: Fn is down when they arrive, so it doesn't
 /// count against a match.
 fn layered(c: u16) -> bool {
-    FN_LAYER.iter().any(|f| f.1 == c) || c == code::DELETE
+    keys::FN_LAYER.iter().any(|f| f.1 == c) || c == code::DELETE
 }
 
 #[cfg(test)]

@@ -70,7 +70,13 @@ Only systemd runs them, as root.
    Debian's are the `URIs` of `debian.sources`, `gh0st.sources` and
    `gh0st-edge.sources`.
 6. `apt-get -s upgrade --with-new-pkgs` lists what would change. One
-   `apt-cache show` adds sizes and summaries.
+   `apt-cache show` adds sizes and summaries. An app in the launcher's
+   folder that a package of another archive would replace keeps its
+   version: Debian's `2048` never goes over M5's game. Store apps come
+   from no archive, so apt takes any same-named package as newer. The
+   engine pins each such app where it is, in `apps.pref`, and simulates
+   again. The install reads the same pins. Our own packages update as
+   usual.
 7. `apt-get -s autoremove` lists the unused packages (below).
 8. Each package lands in a group: Gh0st OS (origin Gh0st), Security
    (Debian-Security) or System. It also gets a restart: the device for the
@@ -160,6 +166,7 @@ They are read by the engine, the app, Settings and the shell
 | `/run/gh0st-update/progress` | phase, percent, bytes, package, n of m. Rewritten at most 4 times a second, in tmpfs |
 | `/run/gh0st-update/lock` | the engine's flock. 0600, so no app can hold it |
 | `/run/gh0st-update/busy` | flocked by the engine too, for apps to see it running |
+| `/run/gh0st-update/apps.pref` | the apps the engine keeps from a same-named package, as apt preferences for its own runs |
 
 A tmpfiles.d entry makes the three directories at boot, so the inotify
 watches always have a target.

@@ -85,10 +85,21 @@ fi
 list=$build/rootfs.list
 tar -tvf "$build/rootfs.tar" > "$list"
 if grep -q 'etc/ssh/ssh_host_' "$list"; then bad "SSH host keys in the image"; else ok "no SSH host keys"; fi
-if awk '$6 == "./etc/machine-id" && $3 != 0 {f = 1} END {exit !f}' "$list"; then
-    bad "machine-id is not empty"
-else
+# A missing machine-id makes the first boot preset every unit.
+if awk '$6 == "./etc/machine-id" && $3 == 0 {f = 1} END {exit !f}' "$list"; then
     ok "machine-id empty"
+else
+    bad "machine-id is missing or not empty"
+fi
+# The build's `disable *` stays out of the image: on the device it would
+# keep the service of every package installed later off.
+presets=$(awk '$6 ~ /^\.\/(usr\/lib|etc)\/systemd\/(system|user)-preset\/[^\/]+$/ {print $6}' "$list")
+if [ -z "$presets" ]; then
+    bad "no unit presets in the image"
+elif grep -qE '^[[:space:]]*disable[[:space:]]+\*[[:space:]]*$' < <(tar -xOf "$build/rootfs.tar" $presets); then
+    bad "a preset in the image disables every unit"
+else
+    ok "no preset disables every unit"
 fi
 if grep -q 'var/lib/systemd/random-seed' "$list"; then bad "random seed in the image"; else ok "no random seed"; fi
 if grep -E 'var/lib/apt/lists/[^/]+_' "$list" | grep -q .; then bad "apt lists in the image"; else ok "no apt lists"; fi
@@ -135,6 +146,20 @@ if fdtoverlay -i "$build/bootfs/bcm2710-rpi-cm0.dtb" -o "$build/cm0-v5.dtb" \
     ok "the Wi-Fi node has a country map"
 else
     bad "the Wi-Fi node has no country map"
+fi
+# M5's start.elf and fixup.dat, a pair, and the splash config.txt names.
+m5fw=$(jq -r '.git[] | select(.name == "cardputerzero-pi-gen") | .files | to_entries[] |
+    "\(.value)  \(.key | split("/") | last)"' "$LOCK")
+if (cd "$build/bootfs" && echo "$m5fw" | sha256sum -c --quiet 2>/dev/null); then
+    ok "M5's start.elf and fixup.dat"
+else
+    bad "start.elf or fixup.dat is not M5's"
+fi
+splash=$(sed -n 's/^splash_screen=//p' "$build/bootfs/config.txt")
+if [ -n "$splash" ] && [ -s "$build/bootfs/$splash" ]; then
+    ok "the firmware splash is present"
+else
+    bad "splash_screen missing or its file absent"
 fi
 
 # The rest needs the tree: extract it once.

@@ -1,0 +1,5 @@
+#!/bin/sh
+set -e
+if [ "$1" = configure ] && [ -d /run/systemd/system ]; then
+    systemctl enable --now gh0st-nettools.socket >/dev/null 2>&1 || true
+fi

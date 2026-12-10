@@ -13,7 +13,8 @@ NATIVE ?= $(abspath ../../../native/av)
 VPATH = $(NATIVE)
 CXX ?= c++
 CXXFLAGS ?= -O2
-CXXFLAGS += -std=c++17 -Wall -Wextra -MMD -MP -I. -I$(NATIVE)
+# C++20: libcamera 0.8 takes std::span.
+CXXFLAGS += -std=c++20 -Wall -Wextra -MMD -MP -I. -I$(NATIVE)
 JPEG_CFLAGS ?= $(shell pkg-config --cflags libjpeg 2>/dev/null)
 JPEG_LIBS ?= $(shell pkg-config --libs libjpeg 2>/dev/null || echo -ljpeg)
 # Sound and playback: AAC in, H.264 and AAC out. The image has these for

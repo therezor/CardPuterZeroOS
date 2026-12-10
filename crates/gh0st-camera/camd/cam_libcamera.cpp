@@ -70,6 +70,8 @@ const unsigned VIDEO_BUFS = 5;
 // a steady hand, and much less gain in a dim room.
 const int64_t STILL_MIN_US = 33333, STILL_MAX_US = 125000;
 const auto STILL_WAIT = std::chrono::seconds(5);
+// Broken frames a webcam's still passes over before the shot fails.
+const int STILL_TRIES = 3;
 // Frames a photo may wait for exposure to settle at the longer limit.
 const int STILL_SETTLE_FRAMES = 8;
 const uint64_t STILL_SETTLE_MS = 1000;
@@ -164,8 +166,17 @@ struct Lc : Backend {
         }
         cam_->requestCompleted.connect(this, &Lc::onDone);
         model_ = cam_->properties().get(properties::Model).value_or("camera");
-        full_ = cam_->properties().get(properties::PixelArraySize).value_or(Size(0, 0));
+        // The readable area: 0.7's PixelArraySize. The whole area has
+        // margins no mode reads (3296x2480 on the IMX219).
+        full_ = cam_->properties()
+                    .get(properties::PixelArrayReadableArea)
+                    .value_or(Rectangle())
+                    .size();
         findModes();
+        // A UVC webcam has one stream. The Pi's pipeline has one for each
+        // role, and answers generateConfiguration with one configuration
+        // per role. Asking a one-stream camera for two roles returns null.
+        single_ = cam_->streams().size() < 2;
         return Fault::None;
     }
 
@@ -229,7 +240,13 @@ struct Lc : Backend {
         aspect_ = mode == Mode::Photo ? 4.0 / 3 : 16.0 / 9;
         Fault f;
         int64_t lo = PREVIEW_MIN_US, hi = PREVIEW_MAX_US;
-        if (mode == Mode::Photo) {
+        if (single_) {
+            // One stream, so it is the preview. A recording needs the ISP's
+            // second output and the Pi's encoder; this camera has neither.
+            f = configure({{StreamRole::Viewfinder, formats::RGB565, simplePreview(mode), 4,
+                            std::nullopt}},
+                          Size());
+        } else if (mode == Mode::Photo) {
             f = configure({{StreamRole::Viewfinder, formats::RGB565, Size(w, h), 3, std::nullopt}},
                           binned_);
         } else {
@@ -249,11 +266,13 @@ struct Lc : Backend {
         ControlList cl = controlsFor(c, aspect_);
         if (cam_->controls().count(&controls::FrameDurationLimits))
             cl.set(controls::FrameDurationLimits,
-                   Span<const int64_t, 2>({toCamera(lo), toCamera(hi)}));
+                   {toCamera(lo), toCamera(hi)});
         return startStream(cl);
     }
 
     uint32_t lostFrames() const override { return gaps_; }
+
+    bool streaming() const override { return running_; }
 
     bool videoStream(int &w, int &h, int &stride) const override
     {
@@ -286,11 +305,51 @@ struct Lc : Backend {
             return f;
         }
         ctl_ = c;
+        // A one-stream camera keeps its preview running: the next frame is
+        // the still. Stopping and restarting a UVC stream can leave its USB
+        // endpoint halted (dwc2_hc_halt, then no frames).
+        if (single_ && running_) {
+            // A broken frame is passed over for the next one, and the
+            // stream keeps running: a restart is what halts the endpoint.
+            Request *r = nullptr;
+            for (int n = 0; n < STILL_TRIES && !r; n++) {
+                std::deque<Request *> older;
+                {
+                    std::unique_lock<std::mutex> l(mu_);
+                    if (!cv_.wait_for(l, STILL_WAIT, [this] { return !done_.empty(); })) {
+                        why = "still timed out";
+                        stopStream();
+                        return Fault::Other;
+                    }
+                    r = done_.back();
+                    done_.pop_back();
+                    older.swap(done_);
+                }
+                for (Request *q : older)
+                    requeue(q);
+                if (r->status() != Request::RequestComplete || !copyStill(r, out)) {
+                    requeue(r);
+                    r = nullptr;
+                }
+            }
+            dirty_ = true;
+            if (!r) {
+                why = "still failed";
+                return Fault::Other;
+            }
+            const ControlList &md = r->metadata();
+            meta.exposure_us = fromCamera(md.get(controls::ExposureTime).value_or(0));
+            meta.gain = md.get(controls::AnalogueGain).value_or(1.0f) *
+                        md.get(controls::DigitalGain).value_or(1.0f);
+            meta.model = model_;
+            requeue(r);
+            return Fault::None;
+        }
         // Zoom crops the sensor: the photo is the crop's own pixels, not
         // scaled up to 8 MP.
         Size size(unsigned(full_.width / c.zoom) & ~1u, unsigned(full_.height / c.zoom) & ~1u);
         Fault f = configure({{StreamRole::StillCapture, formats::YUV420, size, 1, ColorSpace::Sycc}},
-                            full_);
+                            single_ ? Size() : full_);
         if (f != Fault::None) {
             why = "still config";
             return f;
@@ -301,7 +360,7 @@ struct Lc : Backend {
                    controls::draft::NoiseReductionModeHighQuality);
         if (cam_->controls().count(&controls::FrameDurationLimits))
             cl.set(controls::FrameDurationLimits,
-                   Span<const int64_t, 2>({toCamera(STILL_MIN_US), toCamera(STILL_MAX_US)}));
+                   {toCamera(STILL_MIN_US), toCamera(STILL_MAX_US)});
         f = startStream(cl);
         if (f != Fault::None) {
             why = "still start";
@@ -468,6 +527,39 @@ struct Lc : Backend {
             hd_ = binned_;
     }
 
+    // The mode a single-stream camera previews from. The app's 226x170 or
+    // 302x170 is smaller than any UVC mode, so a mode of the same shape is
+    // scaled in software. A photo is a frame of this stream, so photo mode
+    // takes the largest mode under 1080p; video mode stays at 640x480 for
+    // the USB link and the decoder.
+    Size simplePreview(Mode mode) const
+    {
+        const double want = mode == Mode::Photo ? 4.0 / 3 : 16.0 / 9;
+        const uint64_t cap = mode == Mode::Photo ? 1920ULL * 1080 : 640ULL * 480;
+        Size best = full_;
+        double bestDiff = 1e9;
+        uint64_t bestArea = 0;
+        for (const Size &s : modes_) {
+            uint64_t area = uint64_t(s.width) * s.height;
+            if (area > cap)
+                continue;
+            double diff = std::abs(double(s.width) / s.height - want);
+            if (diff < bestDiff - 1e-6 || (std::abs(diff - bestDiff) <= 1e-6 && area > bestArea)) {
+                best = s;
+                bestDiff = diff;
+                bestArea = area;
+            }
+        }
+        if (!bestArea) {
+            // Only modes past the cap: take the smallest that still shows.
+            best = modes_.empty() ? full_ : modes_.front();
+            for (const Size &s : modes_)
+                if (uint64_t(s.width) * s.height < uint64_t(best.width) * best.height)
+                    best = s;
+        }
+        return best;
+    }
+
     struct Want {
         StreamRole role;
         PixelFormat fmt;
@@ -479,9 +571,14 @@ struct Lc : Backend {
     // Streams as asked, on the sensor mode `sensor`. Each request carries
     // one buffer of each stream. The last stream is the preview; with two,
     // the first is the video.
-    Fault configure(const std::vector<Want> &wants, Size sensor)
+    Fault configure(const std::vector<Want> &asked, Size sensor)
     {
         stopStream();
+        std::vector<Want> wants = asked;
+        if (single_ && wants.size() > 1) {
+            Want preview = wants.back();
+            wants.assign(1, preview);
+        }
         std::vector<StreamRole> roles;
         for (const Want &w : wants)
             roles.push_back(w.role);
@@ -495,12 +592,24 @@ struct Lc : Backend {
             sc.bufferCount = wants[i].bufs;
             if (wants[i].cs)
                 sc.colorSpace = wants[i].cs;
+            // The Pi's ISP gives RGB565 and planar YUV. A UVC webcam gives
+            // packed YUYV or MJPEG, and its nearest mode. MJPEG first: at
+            // 640x480 it asks far less of the USB link than YUYV.
+            const std::vector<PixelFormat> &have = sc.formats().pixelformats();
+            if (std::find(have.begin(), have.end(), sc.pixelFormat) == have.end()) {
+                for (PixelFormat f : {formats::MJPEG, formats::YUYV, formats::RGB565,
+                                      formats::YUV420})
+                    if (std::find(have.begin(), have.end(), f) != have.end()) {
+                        sc.pixelFormat = f;
+                        break;
+                    }
+            }
         }
         // The device tree says the sensor is mounted at 180 degrees, so
         // libcamera flips every frame; on the CardputerZero that turns the
         // picture upside down. Asking for 180 cancels the flip.
         cfg_->orientation = Orientation::Rotate180;
-        if (!sensor.isNull()) {
+        if (!single_ && !sensor.isNull()) {
             SensorConfiguration s;
             s.bitDepth = 10;
             s.outputSize = sensor;
@@ -512,15 +621,16 @@ struct Lc : Backend {
             cfg_->sensorConfig.reset();
             st = cfg_->validate();
         }
-        // A preview format we can't draw: ask for planar YUV instead.
-        StreamConfiguration &pv = cfg_->at(wants.size() - 1);
-        if (st != CameraConfiguration::Invalid && pv.pixelFormat != formats::RGB565 &&
-            pv.pixelFormat != formats::YUV420) {
-            pv.pixelFormat = formats::YUV420;
-            st = cfg_->validate();
-        }
         if (st == CameraConfiguration::Invalid)
             return Fault::Other;
+        // Never hand a frame to the app in a layout it doesn't know: that
+        // showed YUYV as YU12, green and magenta.
+        for (size_t i = 0; i < wants.size(); i++) {
+            PixelFormat f = cfg_->at(i).pixelFormat;
+            if (f != formats::RGB565 && f != formats::YUV420 && f != formats::YUYV &&
+                f != formats::MJPEG)
+                return Fault::Other;
+        }
         adjusted_ = st == CameraConfiguration::Adjusted;
         if (int e = cam_->configure(cfg_.get()); e < 0)
             return faultOf(e);
@@ -560,6 +670,9 @@ struct Lc : Backend {
         auto it = cam_->controls().find(&controls::ScalerCrop);
         cropMax_ = it != cam_->controls().end() ? it->second.max().get<Rectangle>()
                                                 : Rectangle(full_);
+        // A webcam has no ScalerCrop: the view's shape and the zoom come
+        // from cropping each frame instead.
+        softCrop_ = single_ && it == cam_->controls().end();
         return Fault::None;
     }
 
@@ -601,10 +714,34 @@ struct Lc : Backend {
         int stride = int(sc.stride);
         v.w = int(sc.size.width);
         v.h = int(sc.size.height);
+        if (softCrop_) {
+            Rectangle frame(0, 0, unsigned(v.w), unsigned(v.h));
+            Rectangle c = cropFor(frame, aspect_, ctl_.zoom);
+            v.crop = {c.x, c.y, int(c.width), int(c.height)};
+        }
         if (sc.pixelFormat == formats::RGB565) {
             v.fmt = View::RGB565;
             v.p[0] = p[0];
             v.stride[0] = stride;
+            return true;
+        }
+        if (sc.pixelFormat == formats::YUYV) {
+            v.fmt = View::YUYV;
+            v.limited = sc.colorSpace && sc.colorSpace->range == ColorSpace::Range::Limited;
+            v.p[0] = p[0];
+            v.stride[0] = stride;
+            return true;
+        }
+        if (sc.pixelFormat == formats::MJPEG) {
+            v.fmt = View::MJPEG;
+            v.p[0] = p[0];
+            v.stride[0] = stride;
+            // The JPEG's own length when the driver says it, not the buffer's.
+            const auto &used = b->metadata().planes();
+            if (!used.empty() && used[0].bytesused)
+                v.bytes = used[0].bytesused;
+            else if (!b->planes().empty())
+                v.bytes = b->planes()[0].length;
             return true;
         }
         v.fmt = View::YUV420;
@@ -623,8 +760,12 @@ struct Lc : Backend {
     bool copyStill(Request *r, Yuv420 &out)
     {
         View v{};
-        if (!view(r, 0, v) || v.fmt != View::YUV420)
+        if (!view(r, 0, v))
             return false;
+        if (v.fmt != View::YUV420 || v.crop.w) {
+            out = viewToYuv(v);
+            return !out.y.empty();
+        }
         out.resize(v.w, v.h);
         for (int y = 0; y < v.h; y++)
             memcpy(&out.y[size_t(y) * v.w], v.p[0] + size_t(y) * v.stride[0], v.w);
@@ -644,7 +785,7 @@ struct Lc : Backend {
         if (info.count(&controls::ExposureValue))
             cl.set(controls::ExposureValue, c.ev);
         if (c.flicker && info.count(&controls::AeFlickerMode)) {
-            cl.set(controls::AeFlickerMode, controls::FlickerManual);
+            cl.set(controls::AeFlickerMode, controls::AeFlickerModeManual);
             // Lights flicker at twice the mains frequency.
             cl.set(controls::AeFlickerPeriod, int32_t(toCamera(c.flicker == 50 ? 10000 : 8333)));
         }
@@ -731,6 +872,10 @@ struct Lc : Backend {
     std::map<int, std::pair<uint8_t *, size_t>> maps_;
     std::map<const FrameBuffer *, std::array<uint8_t *, 3>> planes_;
     bool running_ = false, dirty_ = false, adjusted_ = false;
+    // A camera with one stream: a UVC webcam. No video plus preview.
+    bool single_ = false;
+    // Crop each frame to the view's shape and the zoom, in software.
+    bool softCrop_ = false;
     std::mutex mu_;
     std::condition_variable cv_;
     std::deque<Request *> done_;

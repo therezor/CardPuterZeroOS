@@ -11,6 +11,7 @@ systemctl
 timedatectl
 hostnamectl
 journalctl
+systemd-tmpfiles
 vcgencmd
 passwd
 # The helper, for first-boot setup's user-create.
@@ -39,3 +40,10 @@ curl
 sqv
 sha256sum
 dpkg-deb
+# gh0st kali: the rootfs unpack (curl and sha256sum above), the remove,
+# and sudo, which it asks first at the Terminal.
+tar
+zstd
+rm
+apt-get
+sudo

@@ -132,7 +132,6 @@ mod cmd {
     pub const PAGE: u32 = 22;
     pub const ENDS: u32 = 23;
     pub const PROMPT: u32 = 24;
-    pub const HOME: u32 = 25;
     pub const KEYS: u32 = 26;
     pub const DONE: u32 = 27;
     pub const HISTORY: u32 = 30;
@@ -789,11 +788,6 @@ impl Term {
             cmd::PAGE => self.scroll(back, page, cx),
             cmd::ENDS => self.scroll(back, usize::MAX / 2, cx),
             cmd::PROMPT => self.jump_prompt(back, cx),
-            cmd::HOME => {
-                let app = self.tab().is_some_and(|t| t.vt.t.modes.app_cursor);
-                self.mode = Mode::Typing;
-                self.send(if app { b"\x1bOH" } else { b"\x1b[H" }, cx);
-            }
             cmd::KEYS => cx.show_keys(),
             cmd::OLDER | cmd::NEWER => self.find_step(id == cmd::OLDER, cx),
             cmd::FIND_DONE => self.mode = Mode::View,
@@ -1839,9 +1833,6 @@ impl Page for Term {
         c.add(up_down(cmd::PROMPT, "Previous, next prompt").keys("u i"));
         c.add(on(Command::choice(cmd::ENDS, "Oldest line, live", "")
             .keys("g G")
-            .keys_only()));
-        c.add(on(Command::action(cmd::HOME, "Send Home")
-            .keys("k")
             .keys_only()));
         c.add(on(Command::action(cmd::KEYS, "Help")
             .keys("h")

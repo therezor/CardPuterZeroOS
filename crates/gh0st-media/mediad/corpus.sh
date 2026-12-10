@@ -133,6 +133,19 @@ ff $a -c:a libvorbis $tags song.ogg
 ff $a -i cover.jpg -map 0 -map 1 -c:a flac -c:v copy -disposition:v attached_pic $tags song.flac
 ff $a -c:a pcm_s16le song.wav
 ff $a -c:a pcm_s16be song.aiff
+# Damaged FLAC, as a broken download leaves it: two cuts joined mid-frame.
+# The joint is a frame with no time, then the time jumps ahead or back.
+ff -f lavfi -i sine=frequency=330:duration=8 -c:a flac whole.flac
+n=$(wc -c <whole.flac)
+{ head -c $((n * 4 / 10)) whole.flac; tail -c +$((n * 7 / 10)) whole.flac; } >jump-ahead.flac
+{ head -c $((n * 6 / 10)) whole.flac; tail -c +$((n * 3 / 10)) whole.flac; } >jump-back.flac
+# Worse: no header, and pieces of 2.4 s each out of order, the first from
+# the middle. Some downloads on the device are only this.
+ff -f lavfi -i sine=frequency=330:duration=12 -c:a flac whole.flac
+n=$(wc -c <whole.flac)
+cut() { tail -c +$((n * $1 / 100 + 1)) whole.flac | head -c $((n * 20 / 100)); }
+{ cut 50; cut 10; cut 75; } >stitched.flac
+rm whole.flac
 # Sound with no cover anywhere near it.
 mkdir -p nocover
 ff $a -c:a pcm_s16le nocover/song.wav

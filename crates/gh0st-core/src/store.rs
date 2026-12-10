@@ -482,6 +482,8 @@ pub enum Outcome {
     Clock,
     /// A deb didn't match the catalog's SHA-256.
     Checksum,
+    /// The app has another version than the one the user saw.
+    Changed,
     /// apt couldn't find a package the app needs.
     Depends,
     /// Another install holds dpkg's lock.
@@ -493,7 +495,7 @@ pub enum Outcome {
 }
 
 impl Outcome {
-    const WORDS: [(Outcome, &'static str); 12] = [
+    const WORDS: [(Outcome, &'static str); 13] = [
         (Outcome::None, "none"),
         (Outcome::Ok, "ok"),
         (Outcome::Offline, "offline"),
@@ -501,6 +503,7 @@ impl Outcome {
         (Outcome::Stale, "stale"),
         (Outcome::Clock, "clock"),
         (Outcome::Checksum, "checksum"),
+        (Outcome::Changed, "changed"),
         (Outcome::Depends, "depends"),
         (Outcome::Locked, "locked"),
         (Outcome::Space, "space"),

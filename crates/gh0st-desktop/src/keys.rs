@@ -5,15 +5,14 @@
 
 use gh0st_core::keys::code;
 
-/// Keys the OS keeps: Fn and Sym, home, help, the volume, mute, brightness,
-/// SysRq and screenshot keys. They never reach the TV.
+/// Keys the OS keeps: Fn and Sym, help, the volume, mute, brightness,
+/// SysRq and screenshot keys. They never reach the TV. Home (Fn+K) does.
 pub fn kept_back(c: u16) -> bool {
     matches!(
         c,
         code::FN
             | code::FN_M5
             | code::SYM_M5
-            | code::HOME
             | code::HELP
             | code::MUTE
             | code::VOLUMEDOWN
@@ -199,13 +198,14 @@ mod tests {
         for c in [
             code::FN_M5,
             code::SYM_M5,
-            code::HOME,
+            code::HELP,
             code::VOLUMEUP,
             code::MUTE,
         ] {
             assert_eq!(translate(c, None, false), Send::None);
         }
         assert_eq!(translate(42, None, false), Send::Same(42));
+        assert_eq!(translate(code::HOME, None, false), Send::Same(code::HOME));
     }
 
     #[test]

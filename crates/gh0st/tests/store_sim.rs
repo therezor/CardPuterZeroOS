@@ -62,8 +62,12 @@ case "$1 $2" in "remove -y") : > "$GH0ST_DPKG_STATUS" ;; esac
 exit 0
 "#;
 
-/// The deb the site serves is the one the catalog pins: its control says so.
-const DPKG_DEB: &str = "#!/bin/sh\nprintf 'Package: acidzero\\nVersion: 0.2.0\\n'\n";
+/// The deb the site serves is the one the catalog pins: its control says
+/// so, at `$FAKE/deb-version` or 0.2.0.
+const DPKG_DEB: &str = r#"#!/bin/sh
+v=$(cat "$FAKE/deb-version" 2>/dev/null || echo 0.2.0)
+printf 'Package: acidzero\nVersion: %s\n' "$v"
+"#;
 
 const APT_MARK: &str = "#!/bin/sh\necho \"apt-mark $*\" >> \"$FAKE/log\"\n";
 
@@ -74,6 +78,7 @@ struct Sim {
 /// One app of a registry this test publishes.
 struct Entry {
     package: &'static str,
+    version: &'static str,
     sha256: String,
     size: usize,
 }
@@ -82,6 +87,7 @@ impl Entry {
     fn new(package: &'static str) -> Entry {
         Entry {
             package,
+            version: "0.2.0",
             sha256: "e".repeat(64),
             size: 58_940,
         }
@@ -91,18 +97,18 @@ impl Entry {
 const POOL: &str = "https://raw.githubusercontent.com/CardputerZero/packages/main/pool/main";
 const RELEASE: &str = "https://github.com/CardputerZero/packages/releases/download/apt-pool";
 
-/// M5's registry, schema 2, with these apps at version 0.2.0.
+/// M5's registry, schema 2, with these apps.
 fn registry(apps: &[Entry], description: &str) -> String {
     let apps: Vec<String> = apps
         .iter()
         .map(|e| {
-            let p = e.package;
+            let (p, v) = (e.package, e.version);
             format!(
                 r#"{{"title": "AcidZero", "summary": "Synth", "description": "{description}",
-                "categories": ["Games"], "author": {{"display_name": "me"}}, "version": "0.2.0",
+                "categories": ["Games"], "author": {{"display_name": "me"}}, "version": "{v}",
                 "license": "MIT", "share_code": "ACID",
                 "download": {{"type": "deb", "package": "{p}", "sha256": "{}", "size": {},
-                  "url": "{RELEASE}/{p}_0.2.0_arm64.deb"}},
+                  "url": "{RELEASE}/{p}_{v}_arm64.deb"}},
                 "permissions": {{"network": true}},
                 "icon": "{POOL}/{p}/{p}_icon.png",
                 "screenshots": ["{POOL}/{p}/screenshots/{p}-0.png"]}}"#,
@@ -171,10 +177,24 @@ impl Sim {
     /// The registry of [`publish`](Sim::publish), with a deb on the site
     /// that matches it.
     fn publish_deb(&self) {
-        let deb = b"not really a deb";
-        self.site("acidzero_0.2.0_arm64.deb", deb);
+        self.publish_version("0.2.0");
+    }
+
+    /// acidzero at `version`, its deb the only one on the site, as M5
+    /// deletes an app's old deb when it publishes the next.
+    fn publish_version(&self, version: &'static str) {
+        for f in std::fs::read_dir(self.dir.join("site")).unwrap() {
+            let f = f.unwrap().path();
+            if f.extension().is_some_and(|e| e == "deb") {
+                std::fs::remove_file(f).unwrap();
+            }
+        }
+        let deb = format!("not really acidzero {version}");
+        self.site(&format!("acidzero_{version}_arm64.deb"), &deb);
+        std::fs::write(self.dir.join("deb-version"), version).unwrap();
         let e = Entry {
-            sha256: sha256(deb),
+            version,
+            sha256: sha256(deb.as_bytes()),
             size: deb.len(),
             ..Entry::new("acidzero")
         };
@@ -477,7 +497,7 @@ fn an_app_that_changed_since_the_user_looked_is_not_installed() {
     sim.job("refresh\nmirror auto\n");
     // The user saw 0.1.0; the list now has 0.2.0.
     let st = sim.job("install acidzero=0.1.0\nmirror github\n");
-    assert_eq!(st.outcome, Outcome::Failed, "{}", st.detail);
+    assert_eq!(st.outcome, Outcome::Changed, "{}", st.detail);
     assert_eq!(st.failed, "acidzero");
     assert_eq!(st.packages, ["acidzero"]);
     assert!(!sim.log().contains("apt-get"), "{}", sim.log());
@@ -485,6 +505,45 @@ fn an_app_that_changed_since_the_user_looked_is_not_installed() {
     let st = sim.job("install acidzero=0.2.0\nmirror github\n");
     assert!(!st.detail.contains("changed"), "{}", st.detail);
     assert!(sim.log().contains("curl"), "{}", sim.log());
+}
+
+#[test]
+fn an_install_refreshes_the_list_first() {
+    let sim = Sim::new("moved");
+    sim.publish_deb();
+    sim.job("refresh\nmirror auto\n");
+    // Within the day M5 publishes 0.3.0 and deletes 0.2.0's deb.
+    sim.publish_version("0.3.0");
+    let st = sim.job("install acidzero=0.2.0\nmirror github\n");
+    assert_eq!(st.outcome, Outcome::Changed, "{}", st.detail);
+    assert_eq!(st.failed, "acidzero");
+    assert_eq!(sim.app().version, "0.3.0");
+    assert!(!sim.log().contains("apt-get"), "{}", sim.log());
+    // The user sees 0.3.0 and asks again.
+    let st = sim.job("install acidzero=0.3.0\nmirror github\n");
+    assert_eq!(st.outcome, Outcome::Ok, "{}", st.detail);
+    assert!(sim.log().contains("apt-get install -y"), "{}", sim.log());
+}
+
+#[test]
+fn update_all_installs_what_m5_has_now() {
+    let sim = Sim::new("upmoved");
+    sim.publish_deb();
+    sim.job("refresh\nmirror auto\n");
+    std::fs::write(
+        sim.dir.join("status"),
+        "Package: acidzero\nStatus: install ok installed\nVersion: 0.1.0\n\n",
+    )
+    .unwrap();
+    sim.publish_version("0.3.0");
+    let st = sim.job("upgrade\nmirror auto\n");
+    assert_eq!(st.outcome, Outcome::Ok, "{}", st.detail);
+    assert_eq!(st.packages, ["acidzero"]);
+    assert!(
+        sim.log().contains("acidzero_0.3.0_arm64.deb"),
+        "{}",
+        sim.log()
+    );
 }
 
 #[test]

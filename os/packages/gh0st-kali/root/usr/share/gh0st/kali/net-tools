@@ -1,0 +1,13 @@
+# Network tools: NAME PATH, PATH inside the Kali rootfs. Each runs as the
+# device user with CAP_NET_RAW and CAP_NET_ADMIN only (docs/kali.md).
+# Not airmon-ng: it wants uid 0, and the helper sets monitor mode itself.
+# Not masscan: without uid 0 it scans but never exits.
+nmap /usr/bin/nmap
+arp-scan /usr/sbin/arp-scan
+tcpdump /usr/bin/tcpdump
+tshark /usr/bin/tshark
+airodump-ng /usr/sbin/airodump-ng
+aireplay-ng /usr/sbin/aireplay-ng
+hcxdumptool /usr/bin/hcxdumptool
+bettercap /usr/bin/bettercap
+iw /usr/sbin/iw

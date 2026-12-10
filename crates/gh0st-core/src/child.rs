@@ -104,7 +104,7 @@ pub fn spawn_with<S: AsRef<OsStr>>(
         .env("APPLAUNCH_LINUX_KEYBOARD_MAP", dev.keymap)
         .env("GH0ST_SYSPLAUSE", if pause { "1" } else { "0" })
         // The stock camera grabs the keyboard unless told not to, and a grab
-        // cuts the shell off from Fn+K, ESC held and the volume keys.
+        // cuts the shell off from Fn+Tab, ESC held and the volume keys.
         .env("CAMERA_APP_KEYBOARD_GRAB", "false");
     // A preload reaches an app only through its grant, in `extra`.
     cmd.env_remove("LD_PRELOAD");

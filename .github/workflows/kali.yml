@@ -1,0 +1,48 @@
+# Builds the Kali rootfs that `gh0st kali install` unpacks and attaches it
+# to a release of its own, kali-YYYYMMDD, that never becomes Latest. The
+# run's summary holds the manifest: commit it as os/kali/rootfs, and the
+# next apt publish carries it to devices in gh0st-kali (docs/kali.md).
+name: kali
+
+on:
+  schedule:
+    - cron: '41 5 3 * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: kali
+  cancel-in-progress: false
+
+jobs:
+  rootfs:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the rootfs
+        run: os/build.sh kali
+      - name: Release it
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          date=$(sed -n 's/^date //p' os/out/kali/rootfs)
+          tag=kali-$date
+          # A committed manifest pins the asset's hash: never replace one.
+          if gh release view "$tag" --json assets -q '.assets[].name' 2>/dev/null | grep -q .; then
+            echo "::error::$tag already has a rootfs. Delete that release to build again today."
+            exit 1
+          fi
+          gh release view "$tag" >/dev/null 2>&1 ||
+            gh release create "$tag" --target "$GITHUB_SHA" --prerelease --latest=false \
+              --title "Kali rootfs $date" \
+              --notes "The Kali root filesystem for gh0st kali install, built from Kali's signed archive (os/kali/build-rootfs.sh). Not a Gh0st OS release."
+          gh release upload "$tag" os/out/kali/*.tar.zst
+          {
+            echo '### os/kali/rootfs'
+            echo '```'
+            cat os/out/kali/rootfs
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

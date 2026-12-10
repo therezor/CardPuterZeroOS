@@ -236,7 +236,7 @@ enum class Edit : uint32_t {
     None = GH0ST_EDIT_NONE,
     Changed = GH0ST_EDIT_CHANGED,
     Submit = GH0ST_EDIT_SUBMIT,
-    Other = GH0ST_EDIT_OTHER,
+    Other = GH0ST_EDIT_OTHER, // a caret key: the text is the same
 };
 
 // A line of text the user types. While it has focus, typing() is true.
@@ -775,6 +775,24 @@ public:
                                          input.size());
     }
 
+    // A Network tool, in Kali with the two network caps. Lines and end
+    // come to Page::job, or to `fn`; the SDK asks for the password.
+    uint64_t net_tool(std::initializer_list<std::string_view> argv) {
+        return net_tool(std::vector<std::string_view>(argv));
+    }
+    uint64_t net_tool(const std::vector<std::string_view> &argv) {
+        auto raw = args(argv);
+        return gh0st_cx_net_tool(c_, raw.data(), raw.size());
+    }
+    uint64_t net_tool(const std::vector<std::string_view> &argv,
+                      std::function<void(Cx &, const JobEvent &)> fn);
+    uint64_t net_tool_on(std::string_view iface, bool monitor,
+                         const std::vector<std::string_view> &argv) {
+        auto raw = args(argv);
+        return gh0st_cx_net_tool_on(c_, str(iface), monitor, raw.data(), raw.size());
+    }
+    std::string net_tool_folder() { return std::string(view(gh0st_cx_net_tool_folder(c_))); }
+
     // An fd of the page's own: Page::ready when it is readable.
     uint64_t watch(int fd) { return gh0st_cx_watch(c_, fd); }
     void unwatch(uint64_t w) { gh0st_cx_unwatch(c_, w); }
@@ -1129,6 +1147,13 @@ inline void Cx::cancel(uint64_t timer) {
 inline uint64_t Cx::spawn(const std::vector<std::string_view> &argv,
                           std::function<void(Cx &, const JobEvent &)> fn) {
     uint64_t id = spawn(argv);
+    if (id) page_->jobs_[id] = std::move(fn);
+    return id;
+}
+
+inline uint64_t Cx::net_tool(const std::vector<std::string_view> &argv,
+                             std::function<void(Cx &, const JobEvent &)> fn) {
+    uint64_t id = net_tool(argv);
     if (id) page_->jobs_[id] = std::move(fn);
     return id;
 }

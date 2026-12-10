@@ -104,8 +104,8 @@ fn run(name: &str, top: &str, config: &str, apps: &[&str], program: &str, keys: 
 #[test]
 fn a_paused_app_is_parked_and_unparked() {
     // Open, pause, resume from the switcher, pause again, close it there.
-    let keys = "wait 400\nenter\nwait 600\nhome\nwait 400\nenter\nwait 600\n\
-                home\nwait 400\nbackspace\nwait 1500\n";
+    let keys = "wait 400\nenter\nwait 600\nfn+tab\nwait 400\nenter\nwait 600\n\
+                fn+tab\nwait 400\nbackspace\nwait 1500\n";
     let r = run("park", "", "", &["Player"], SLEEP, keys);
     let calls: Vec<&str> = r.log.lines().collect();
     assert_eq!(
@@ -152,7 +152,7 @@ fn moving_on_home_sounds_unless_sounds_are_off() {
 #[test]
 fn sounds_turned_off_in_an_app_stay_off_once_it_leaves_the_front() {
     // Open it (a sound), pause it, move in the switcher (a tick, or not).
-    let keys = "wait 400\nenter\nwait 800\nhome\nwait 400\nleft\nwait 2600\n";
+    let keys = "wait 400\nenter\nwait 800\nfn+tab\nwait 400\nleft\nwait 2600\n";
     let kept = run("kept", "", "", &["Alpha"], SLEEP, keys);
     let off = run("silenced", "", "", &["Alpha"], SILENCER, keys);
     assert!(off.pcm > 0, "the open sounds first: {}", off.stderr);

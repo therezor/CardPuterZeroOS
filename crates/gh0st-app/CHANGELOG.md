@@ -30,6 +30,28 @@ The first versioned SDK. What lands on `sdk-v1` only adds to it.
 - 2026-12-02: Alt shows and hides a password, in a dialog and in a form,
   where Tab did. Tab is the shell's lock key held, and in a form it only
   moves. Alt on its own reaches a typing page as `Key::Other`.
+- 2026-12-03: fields have a caret: a `TextField`, a search, a form and a
+  dialog's field. Left and Right move it, End takes it to the end, and
+  typing goes in at it. Backspace and Delete delete before it. `TextField::caret` says
+  where it is. A change in behaviour: these keys returned `None` and now
+  return `Edit::Moved`, new, so a page that passed `None` on to a list
+  must stop at `Moved` (the Search example in `docs/sdk.md`). In C, C++
+  and Python they returned `GH0ST_EDIT_NONE` and now return
+  `GH0ST_EDIT_OTHER` (3).
+- 2026-12-03: a name too long for the selected row of a list, an app list
+  or a menu slides once to show its end, then rests on its ellipsis. Off
+  with animations. For drawing of your own: `BakedFont::draw_slid` and
+  `Metrics::marquee_px_s`.
+- 2026-12-05: Network tools (`docs/kali.md`). `Cx::net_tool` and
+  `Cx::net_tool_on` run a listed Kali tool as a job, with `CAP_NET_RAW`
+  and `CAP_NET_ADMIN` only. The SDK asks for the password.
+  `Cx::net_tool_folder` is where the tool writes. An app asks with
+  `X-Gh0st-Permissions=nettools`. `testing::FakeNetTools` stands in for
+  the helper in tests.
+- 2026-12-08: Fn+Tab switches apps under the shell, so it is no longer
+  free for an app's own commands. Fn+K is Home, and reaches pages as
+  `Key::Other(codes::HOME)`. On Home a field moves its caret to the start
+  and a list goes to its first row.
 
 Other languages, through `libgh0st_app` (`crates/gh0st-app-c`):
 
@@ -42,6 +64,10 @@ Other languages, through `libgh0st_app` (`crates/gh0st-app-c`):
 - 2026-12-01: Python over it: the `gh0st_app` package, pure Python on
   ctypes (`docs/sdk-python.md`).
 - 2026-12-01: the SDK kit for arm64 glibc, `os/build.sh sdk`.
+- 2026-12-05: Network tools: `gh0st_cx_net_tool`, `gh0st_cx_net_tool_on`
+  and `gh0st_cx_net_tool_folder`; `net_tool`, `net_tool_on` and
+  `net_tool_folder` in C++; `Cx.net_tool` and `Cx.net_tool_folder` in
+  Python.
 
 What changed on the way to v1:
 

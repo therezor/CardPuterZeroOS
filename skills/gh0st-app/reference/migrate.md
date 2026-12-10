@@ -37,7 +37,7 @@ names the next thing to fix.
 | Data under `/root`, `/opt`, `/var/lib` or the app's install folder | The app can't write there | `~/.local/share/<app>` for data, `~/.config/<app>` for settings, paths from `$HOME` |
 | `/dev/fb0` or `/dev/fb1` | The number changes between boots and setups | `$LV_LINUX_FBDEV_DEVICE`, then `/dev/fb_lcd`. Size and stride from the driver |
 | `/dev/input/eventN`, a search by device name, or `/proc/bus/input/devices` | In the sandbox only the app's own keyboard exists, at known paths | `$LV_LINUX_KEYBOARD_DEVICE`, then `/dev/input/cardputer-zero-internal`, then `/dev/input/by-path/platform-3f804000.i2c-event` |
-| `EVIOCGRAB` or `.grab()` | It takes Esc held, Tab held and Fn+K from the OS: the user can't leave | Never grab |
+| `EVIOCGRAB` or `.grab()` | It takes Esc held, Tab held and Fn+Tab from the OS: the user can't leave | Never grab |
 | A long Esc or Tab press does something in the app | The OS owns both | Use other keys |
 | SIGTERM ignored, or children left running | After 3 s the OS kills the whole group, and unsaved work is lost | Handle SIGTERM: save, stop children, exit |
 | A loop that redraws or polls on a timer | It drains the battery and holds the SPI bus | Wait in `poll`/`select`. Redraw only on a change |

@@ -217,6 +217,7 @@ fn bar_slot(n: usize, dock: usize) -> (i32, i32) {
         battery: None,
         net: Net::None,
         bluetooth: false,
+        tools: false,
         notices: 0,
     };
     let (r, _) = widgets::status_spots(&t, &s)
@@ -502,7 +503,7 @@ fn a_chip_is_its_key_and_a_card_click_brings_its_app_back() {
     let (x, y) = card(1);
     // Home pauses the app; 4 on home opens the switcher; card 1 is it.
     let keys = format!(
-        "wait 600\nenter\nwait 800\nhome\nwait 800\nclick {cx} {cy}\nwait 300\n\
+        "wait 600\nenter\nwait 800\nfn+tab\nwait 800\nclick {cx} {cy}\nwait 300\n\
          click {x} {y}\nwait 800\n"
     );
     let (log, shell) = s.run(&keys);
@@ -535,6 +536,7 @@ fn the_bell_opens_the_notifications() {
         battery: None,
         net: Net::None,
         bluetooth: false,
+        tools: false,
         notices: 1,
     };
     let (r, _) = widgets::status_spots(&t, &status)
@@ -1081,6 +1083,38 @@ fn the_shell_types_into_an_app_that_takes_keys_and_into_no_other() {
     let (log, _) = s.run_v("wait 600\nenter\nwait 800\ntype a\nwait 600\n", "5");
     assert!(log.contains("rec got hello"), "{log}");
     assert!(!log.contains("got key"), "{log}");
+}
+
+/// Fn+K is Home, the app's: it arrives and the app stays in front. Fn+Tab
+/// is the shell's: it pauses the app, and its Tab never arrives.
+#[test]
+fn fn_k_is_the_app_s_home_and_fn_tab_switches() {
+    let rec = || vec!["send hello\t5\tkeys".to_string(), "wait 20000".to_string()];
+    let s = Sim::new("home-key");
+    s.app("rec", "Voice", "", "", &rec());
+    // Bare, as a script names it, then as the device sends it: Fn down.
+    let keys = "wait 600\nenter\nwait 800\nhome\nwait 300\ndown fn\nhome\nup fn\nwait 800\n";
+    let (log, shell) = s.run_v(keys, "5");
+    assert_eq!(log.matches("rec got key 102 1").count(), 2, "{log}");
+    assert_eq!(log.matches("rec got key 102 0").count(), 2, "{log}");
+    assert!(!shell.contains("gh0st shell: paused"), "{shell}");
+    // Fn+Tab, and Fn let go before the Tab: both the shell's alone.
+    for (name, tab) in [
+        ("switch-key", "fn+tab"),
+        ("switch-fn-first", "down fn\ndown tab\nup fn\nup tab"),
+    ] {
+        let s = Sim::new(name);
+        s.app("rec", "Voice", "", "", &rec());
+        let (log, shell) = s.run_v(
+            &format!("wait 600\nenter\nwait 800\n{tab}\nwait 800\n"),
+            "5",
+        );
+        assert!(
+            shell.contains("gh0st shell: paused Voice"),
+            "{name}: {shell}"
+        );
+        assert!(!log.contains("rec got key 15 "), "{name}: {log}");
+    }
 }
 
 #[test]

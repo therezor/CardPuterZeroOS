@@ -1,0 +1,122 @@
+--- a/tca8418-1.0/tca8418_fsm.c
++++ b/tca8418-1.0/tca8418_fsm.c
+@@ -19,6 +19,7 @@ typedef enum {
+     EV_KEY_PRES = 0,
+     EV_KEY_RELE,
+     EV_OTHER_KEY_RELE,
++    EV_OTHER_KEY_PRES,
+     EV_TIMEOUT_300,
+     EV_COUNT
+ } Event;
+@@ -42,6 +43,13 @@ void led_OFF(tca8418_t *me)              ;
+ void led_BLINK(tca8418_t *me)            ;
+ void led_FAST(tca8418_t *me)             ;
+ 
++static void release_layer(tca8418_t *me)
++{
++    disable_layer(me);
++    emit_key_release_status(me);
++    led_OFF(me);
++}
++
+ /* ================== State entry/exit actions (use the me pointer) ================== */
+ static void state_entry(tca8418_t *me, State s)
+ {
+@@ -68,9 +76,7 @@ static void state_exit(tca8418_t *me, State s)
+     case ST_ONESHOT:
+     case ST_HOLD:
+     case ST_LOCKED_LEAVE:
+-        disable_layer(me);
+-        emit_key_release_status(me);
+-        led_OFF(me);
++        release_layer(me);
+         break;
+     default:
+         break;
+@@ -103,7 +109,8 @@ static void tca8418_dispatch(tca8418_t * const me, Event e)
+     case ST_ACTIVE:
+         if (e == EV_KEY_RELE) {
+             transition(me, ST_WAIT_ACTIVE_LEAVE);
+-        } else if (e == EV_TIMEOUT_300) {
++        } else if (e == EV_TIMEOUT_300 || e == EV_OTHER_KEY_PRES) {
++            /* Held, or used with another key: a hold, not a tap. */
+             transition(me, ST_HOLD);
+         }
+         break;
+@@ -111,13 +118,18 @@ static void tca8418_dispatch(tca8418_t * const me, Event e)
+     case ST_WAIT_ACTIVE_LEAVE:
+         if (e == EV_TIMEOUT_300) {
+             transition(me, ST_ONESHOT);
++        } else if (e == EV_OTHER_KEY_PRES) {
++            /* Spent before the timer made it a one-shot. */
++            release_layer(me);
++            transition(me, ST_IDLE);
+         } else if (e == EV_KEY_PRES) {
+             transition(me, ST_LOCKED);
+         }
+         break;
+ 
+     case ST_ONESHOT:
+-        if (e == EV_OTHER_KEY_RELE) {
++        /* Spent on the next key, or tapped again to cancel it. */
++        if (e == EV_OTHER_KEY_PRES || e == EV_OTHER_KEY_RELE) {
+             transition(me, ST_IDLE);
+         }
+         break;
+--- a/tca8418-1.0/tca8418_keypad_m5stack.c
++++ b/tca8418-1.0/tca8418_keypad_m5stack.c
+@@ -443,29 +443,25 @@ static void tca8418_fsm_process(struct tca8418_keypad *keypad_data,
+ 	tca8418_fsm_process_function(keypad_data, &key_obj->fsm, pressed);
+ }
+ 
+-static bool tca8418_all_ordinary_keys_released(
+-		struct tca8418_keypad *keypad_data)
+-{
+-	unsigned int scan_code;
+-
+-	for (scan_code = 0; scan_code < keypad_data->key_count; scan_code++) {
+-		if (keypad_data->key_records[scan_code].pressed)
+-			return false;
+-	}
+-
+-	return true;
+-}
+-
+-static void tca8418_dispatch_other_key_release(
++/*
++ * Another key went down. A tapped Shift, Fn or Sym is spent on it, so a
++ * second key in a fast rollover comes plain; one still held is a hold from
++ * here on, so letting it go ends it and leaves no one-shot behind.
++ */
++static void tca8418_dispatch_other_key_press(
+ 		struct tca8418_keypad *keypad_data)
+ {
+ 	int i;
+ 
+ 	for (i = 0; i < 3; i++) {
+-		if (keypad_data->_key[i]->fsm.state != ST_ONESHOT)
++		tca8418_t *device = &keypad_data->_key[i]->fsm;
++
++		if (device->state != ST_ACTIVE &&
++		    device->state != ST_WAIT_ACTIVE_LEAVE &&
++		    device->state != ST_ONESHOT)
+ 			continue;
+-		tca8418_dispatch(&keypad_data->_key[i]->fsm,
+-					 EV_OTHER_KEY_RELE);
++		tca8418_dispatch(device, EV_OTHER_KEY_PRES);
++		tca8418_fsm_update_timer(keypad_data, device);
+ 	}
+ }
+ 
+@@ -502,8 +498,9 @@ static void tca8418_process_ordinary_key(struct tca8418_keypad *keypad_data,
+ 
+ 	tca8418_report_key(keypad_data, code, keycode, pressed);
+ 
+-	if (!pressed && tca8418_all_ordinary_keys_released(keypad_data))
+-		tca8418_dispatch_other_key_release(keypad_data);
++	/* After the report: the key itself takes the layer. */
++	if (pressed)
++		tca8418_dispatch_other_key_press(keypad_data);
+ }
+ 
+ 

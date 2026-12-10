@@ -1,7 +1,8 @@
 //! Keys from raw evdev codes, without libinput or xkbcommon. The TCA8418
 //! driver sends letters and digits as US codes, and its symbol layer as reused
 //! codes that a table turns into characters (stock `cp0_keyboard_keymap.c`).
-//! Fn is held like Shift. Arrows are Fn+F/Z/X/C, Home is Fn+K.
+//! Fn is held like Shift. Arrows are Fn+F/Z/X/C, Home is Fn+K, and Fn+Tab
+//! switches apps.
 
 /// Linux input codes this keyboard sends.
 pub mod code {
@@ -18,7 +19,7 @@ pub mod code {
     pub const F10: u16 = 68;
     pub const RIGHTCTRL: u16 = 97;
     pub const RIGHTALT: u16 = 100;
-    /// Fn+K. Opens the app switcher.
+    /// Fn+K. A plain Home: the OS leaves it to apps.
     pub const HOME: u16 = 102;
     /// Fn+H. Opens the app's menu.
     pub const HELP: u16 = 138;
@@ -35,6 +36,11 @@ pub mod code {
     pub const MUTE: u16 = 113;
     pub const VOLUMEDOWN: u16 = 114;
     pub const VOLUMEUP: u16 = 115;
+    /// Fn+E, Fn+Q and Fn+W send the first three; a headset may send all four.
+    pub const NEXTSONG: u16 = 163;
+    pub const PLAYPAUSE: u16 = 164;
+    pub const PREVIOUSSONG: u16 = 165;
+    pub const STOPCD: u16 = 166;
     pub const SYSRQ: u16 = 99;
     pub const COMPOSE: u16 = 127;
     pub const PRINT: u16 = 210;
@@ -45,6 +51,7 @@ pub mod code {
     /// kernel driver applies their layers itself, so Fn+F arrives as Up.
     pub const FN_M5: u16 = 389;
     pub const SYM_M5: u16 = 383;
+    pub const A: u16 = 30;
     pub const F: u16 = 33;
     pub const X: u16 = 45;
     pub const Z: u16 = 44;
@@ -218,6 +225,36 @@ pub fn code_for_char(c: char) -> Option<u16> {
         .or_else(|| SYM_DEFAULT.iter().find(|&&(_, s)| s == c).map(|&(k, _)| k))
 }
 
+/// Fn and a letter arrive from the driver as another key: Fn+F is Up.
+/// Fn and Backspace is Delete.
+pub const FN_LAYER: &[(char, u16)] = &[
+    ('f', code::UP),
+    ('x', code::DOWN),
+    ('z', code::LEFT),
+    ('c', code::RIGHT),
+    ('l', code::PAGEUP),
+    ('m', code::PAGEDOWN),
+    ('k', code::HOME),
+    ('n', code::END),
+    ('b', code::INSERT),
+    ('h', code::HELP),
+];
+
+/// The key a press stands for. The device's driver applies the Fn layer
+/// itself, so its codes come through as they are; a key script sends Fn
+/// and the letter, which this turns into the driver's code.
+pub fn layered(k: &Key) -> u16 {
+    if !k.fn_ {
+        return k.code;
+    }
+    if k.code == code::BACKSPACE {
+        return code::DELETE;
+    }
+    base_char(k.code)
+        .and_then(|c| FN_LAYER.iter().find(|f| f.0 == c))
+        .map_or(k.code, |f| f.1)
+}
+
 /// A key by name, as a key script writes it: `enter`, `esc`, `fn`, `a`...
 pub fn code_for_name(name: &str) -> Option<u16> {
     Some(match name {
@@ -238,6 +275,10 @@ pub fn code_for_name(name: &str) -> Option<u16> {
         "volup" => code::VOLUMEUP,
         "voldown" => code::VOLUMEDOWN,
         "mute" => code::MUTE,
+        "playpause" => code::PLAYPAUSE,
+        "next" => code::NEXTSONG,
+        "previous" => code::PREVIOUSSONG,
+        "stop" => code::STOPCD,
         "brightup" => code::BRIGHTNESSUP,
         "brightdown" => code::BRIGHTNESSDOWN,
         "print" => code::PRINT,
@@ -245,6 +286,8 @@ pub fn code_for_name(name: &str) -> Option<u16> {
         "pageup" => 104,
         "pagedown" => 109,
         "delete" => code::DELETE,
+        "end" => code::END,
+        "insert" => code::INSERT,
         "minus" => 12,
         "equal" => 13,
         _ => {
@@ -348,6 +391,13 @@ impl Keyboard {
         self.repeat_all = on;
     }
 
+    /// Fn is down now, by the rule `event` keeps: a key that comes next
+    /// would carry it.
+    pub fn fn_held(&self, now_ms: u64) -> bool {
+        self.fn_down
+            .is_some_and(|t| now_ms.saturating_sub(t) < FN_STALE_MS)
+    }
+
     /// The map file the launcher names (`APPLAUNCH_LINUX_KEYBOARD_MAP`), else
     /// the stock one, else the built-in table.
     pub fn load() -> Keyboard {
@@ -406,7 +456,9 @@ impl Keyboard {
                 },
                 now_ms + REPEAT_DELAY_MS,
             ));
-        } else if self.repeat.is_some_and(|(k, _)| k.code == code) || !down && is_modifier(code) {
+        } else if self.repeat.is_some_and(|(k, _)| k.code == code) {
+            // Only the key's own release ends its repeat: a tapped Shift,
+            // Fn or Sym comes up just after the key it changed.
             self.repeat = None;
         }
         Some(key)
@@ -465,14 +517,14 @@ impl Keyboard {
     }
 }
 
-/// Keys the OS acts on: Fn+K opens the switcher, Help opens the app's help,
-/// the rest are volume, brightness, screenshots and the media keys. A
-/// program that forwards keys (a terminal, a remote keyboard) drops them.
+/// Keys the OS acts on: Help opens the app's help, the rest are volume,
+/// brightness, screenshots and the media keys. A program that forwards keys
+/// (a terminal, a remote keyboard) drops them. Fn+Tab, the switch key, never
+/// reaches an app the shell types into.
 pub fn os_key(c: u16) -> bool {
     matches!(
         c,
-        code::HOME
-            | code::HELP
+        code::HELP
             | code::MUTE
             | code::VOLUMEDOWN
             | code::VOLUMEUP
@@ -483,9 +535,14 @@ pub fn os_key(c: u16) -> bool {
     ) || media_key(c)
 }
 
+/// Fn+Tab: the shell's key to switch apps.
+pub fn switch_key(k: &Key) -> bool {
+    k.is(code::TAB) && k.fn_
+}
+
 /// Next, play or pause, previous and stop: Fn+Q, W and E.
 pub fn media_key(c: u16) -> bool {
-    (163..=166).contains(&c)
+    (code::NEXTSONG..=code::STOPCD).contains(&c)
 }
 
 fn is_modifier(code: u16) -> bool {
@@ -520,6 +577,22 @@ mod tests {
 
     fn press(k: &mut Keyboard, code: u16) -> Key {
         k.event(code, 1, 0).unwrap()
+    }
+
+    #[test]
+    fn fn_tab_is_the_switch_key_and_fn_k_is_home() {
+        let mut k = kb();
+        assert!(!k.fn_held(0));
+        k.event(code::FN_M5, 1, 0);
+        assert!(k.fn_held(5));
+        assert!(!k.fn_held(FN_STALE_MS), "a stale Fn counts for nothing");
+        let tab = press(&mut k, code::TAB);
+        assert!(switch_key(&tab));
+        k.event(code::FN_M5, 0, 0);
+        assert!(!k.fn_held(0));
+        assert!(!switch_key(&press(&mut k, code::TAB)), "Tab alone types");
+        assert!(!os_key(code::HOME), "Home is the app's");
+        assert!(os_key(code::HELP));
     }
 
     #[test]
@@ -588,7 +661,21 @@ mod tests {
             assert_eq!(press(&mut k, code).ch, Some(c));
         }
         assert_eq!(code_for_name("enter"), Some(code::ENTER));
+        assert_eq!(code_for_name("end"), Some(code::END));
         assert_eq!(code_for_name("nope"), None);
+    }
+
+    #[test]
+    fn a_scripts_fn_letter_reads_as_the_drivers_key() {
+        let mut k = kb();
+        assert_eq!(layered(&press(&mut k, code::Z)), code::Z, "no Fn");
+        k.event(code::FN, 1, 0);
+        assert_eq!(layered(&press(&mut k, code::Z)), code::LEFT);
+        assert_eq!(layered(&press(&mut k, 49)), code::END, "Fn and N");
+        assert_eq!(layered(&press(&mut k, code::BACKSPACE)), code::DELETE);
+        assert_eq!(layered(&press(&mut k, 19)), 19, "Fn and R is R");
+        // The device sends the layer's code with Fn down.
+        assert_eq!(layered(&press(&mut k, code::LEFT)), code::LEFT);
     }
 
     #[test]
@@ -618,6 +705,18 @@ mod tests {
         k.event(code::LEFTALT, 1, 0);
         k.event(code::LEFTSHIFT, 1, 0);
         assert_eq!(press(&mut k, 30).text, Some('A'));
+    }
+
+    #[test]
+    fn a_tapped_modifier_coming_up_leaves_the_held_key_repeating() {
+        let mut k = kb();
+        k.event(code::FN_M5, 1, 0);
+        k.event(code::UP, 1, 1000);
+        k.event(code::FN_M5, 0, 1001);
+        let r = k.repeat_due(1500).unwrap();
+        assert_eq!((r.code, r.state, r.fn_), (code::UP, State::Repeat, true));
+        k.event(code::UP, 0, 1600);
+        assert_eq!(k.repeat_at(), None);
     }
 
     #[test]

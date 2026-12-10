@@ -341,6 +341,57 @@ pub unsafe extern "C" fn gh0st_cx_spawn_with_input(
 }
 
 /// # Safety
+/// `h` is the hook's handle; `argv` points at `argc` strings.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gh0st_cx_net_tool(h: *mut CxH, argv: *const Str, argc: usize) -> u64 {
+    // SAFETY: passed on; an empty iface is none.
+    unsafe { gh0st_cx_net_tool_on(h, Str::default(), false, argv, argc) }
+}
+
+/// # Safety
+/// As `gh0st_cx_net_tool`; `iface` a `gh0st_str`, empty for none.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gh0st_cx_net_tool_on(
+    h: *mut CxH,
+    iface: Str,
+    monitor: bool,
+    argv: *const Str,
+    argc: usize,
+) -> u64 {
+    // SAFETY: the caller's promise.
+    let owned = unsafe { args(argv, argc) };
+    if owned.is_empty() || owned[0].is_empty() {
+        return 0;
+    }
+    let argv: Vec<&str> = owned.iter().map(|a| &**a).collect();
+    // SAFETY: the app's string.
+    let iface = unsafe { iface.text() };
+    // SAFETY: the hook's handle.
+    let Some((cx, _)) = (unsafe { cx(h) }) else {
+        return 0;
+    };
+    let job = if iface.is_empty() {
+        cx.net_tool(&argv)
+    } else {
+        cx.net_tool_on(&iface, monitor, &argv)
+    };
+    embed::job_id(job)
+}
+
+/// # Safety
+/// `h` is the hook's handle.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gh0st_cx_net_tool_folder(h: *mut CxH) -> Str {
+    use std::os::unix::ffi::OsStrExt;
+    // SAFETY: the hook's handle.
+    let Some((cx, h)) = (unsafe { cx(h) }) else {
+        return Str::default();
+    };
+    let dir = cx.net_tool_folder();
+    h.hand_out(dir.as_os_str().as_bytes())
+}
+
+/// # Safety
 /// `h` is the hook's handle.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn gh0st_cx_watch(h: *mut CxH, fd: c_int) -> u64 {

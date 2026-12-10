@@ -47,10 +47,10 @@ Typing goes to the program as xterm sends it: Ctrl with letters and symbols
 (Ctrl+[ is Esc), Alt as an Esc prefix, modifiers on arrows, Home, End,
 PgUp, PgDn, Insert, Delete and F1 to F12. Per M5Stack's driver source the
 keyboard's Fn layer gives those: Fn+1..0 are F1 to F10, Fn+O and Fn+P F11
-and F12, Fn+N End, Fn+L and Fn+M PgUp and PgDn, Fn+B Insert, Fn+Backspace
-Delete. Not measured on the device yet.
+and F12, Fn+K Home, Fn+N End, Fn+L and Fn+M PgUp and PgDn, Fn+B Insert,
+Fn+Backspace Delete. Not measured on the device yet.
 
-- Fn+K is the switcher, not Home. In scroll mode, `k` sends Home.
+- Fn+Tab is the switcher. The program never gets that Tab.
 - **Fn+Space enters scroll mode, and leaves it.** Fn is sticky, so that is
   two taps. No program reads Fn.
 - **Fn+V enters select mode, and leaves it.**
@@ -102,7 +102,6 @@ they fit:
 | p | Paste: the first 64 KB of the clipboard |
 | o w, Tab 1-9 | New tab, close tab, go to a tab |
 | s | More settings |
-| k | Send Home |
 | h | Every key on one screen |
 | Esc q, Fn+Space | Back to typing |
 

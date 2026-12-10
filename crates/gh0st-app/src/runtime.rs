@@ -13,6 +13,7 @@ use gh0st_core::keys::code as keys_code;
 use gh0st_core::keys::{Keyboard, State};
 use gh0st_core::sound::Sound;
 use gh0st_core::{battery, child, job, rt, status};
+use gh0st_ui::marquee::Marquee;
 use gh0st_ui::theme::Tone;
 use gh0st_ui::widgets::{self, Battery, Hint, Look, Net, Status};
 use gh0st_ui::{Canvas, Rect, Theme, theme};
@@ -72,6 +73,9 @@ struct TimerEntry {
     at: u64,
     every: Option<u64>,
 }
+
+/// The owner of a dialog the runtime opens itself.
+const TOOL_OWNER: usize = usize::MAX;
 
 struct JobProc {
     id: u64,
@@ -233,6 +237,13 @@ pub(crate) struct Runtime {
     pub canvas: Canvas,
     timers: Vec<TimerEntry>,
     jobs: Vec<JobProc>,
+    /// Network tools running, from [`Cx::net_tool`].
+    tools: Vec<crate::nettool::Tool>,
+    /// The tools waiting on the password dialog, which the runtime opens
+    /// itself as [`TOOL_OWNER`].
+    tool_ask: Vec<u64>,
+    /// The helper turned the last password down: the dialog says so.
+    tool_wrong: bool,
     /// Jobs that couldn't start: id and owner, told on the next tick.
     pending: Vec<(u64, usize)>,
     watches: Vec<WatchEntry>,
@@ -240,6 +251,10 @@ pub(crate) struct Runtime {
     adopted: Vec<(i32, usize)>,
     /// When the last frame was drawn, for [`Page::frame_ms`].
     pub last_frame: u64,
+    /// The time of the latest event, for what a frame draws over time.
+    now: u64,
+    /// The selected row's label, sliding once when it is too long.
+    marquee: Marquee,
     /// The shell has another app or itself in front: draw nothing, and
     /// keep no deadline that only the screen needs.
     pub paused: bool,
@@ -287,6 +302,7 @@ pub(crate) struct Runtime {
     pub in_use: bool,
     /// `mouse` as last sent.
     takes_mouse: bool,
+    takes_media_keys: bool,
     /// How many times the page asked the device to lock: for tests.
     pub lock_asks: u32,
     /// And to unlock.
@@ -298,6 +314,9 @@ pub(crate) struct Runtime {
     /// A key whose hold has run: its repeats and release go nowhere, so
     /// they can't type into what the hold opened.
     spent: Option<u16>,
+    /// Fn+Esc reached a raw-key page as Esc. Its release goes there too,
+    /// though a tapped Fn comes up first.
+    fn_esc: bool,
     /// The chip whose key is down, and that key: drawn pressed.
     pressed: Option<(u16, u8)>,
     /// The top page heard `covered` for what covers it now.
@@ -337,9 +356,14 @@ impl Runtime {
             timers: Vec::new(),
             jobs: Vec::new(),
             pending: Vec::new(),
+            tools: Vec::new(),
+            tool_ask: Vec::new(),
+            tool_wrong: false,
             watches: Vec::new(),
             adopted: Vec::new(),
             last_frame: 0,
+            now: 0,
+            marquee: Marquee::default(),
             paused: false,
             net_behind: false,
             link: None,
@@ -362,11 +386,13 @@ impl Runtime {
             awake: false,
             in_use: false,
             takes_mouse: false,
+            takes_media_keys: false,
             lock_asks: 0,
             unlock_asks: 0,
             hold: None,
             esc_first: None,
             spent: None,
+            fn_esc: false,
             pressed: None,
             covered: false,
             bar: Bar::new(),
@@ -395,6 +421,7 @@ impl Runtime {
     }
 
     pub fn start(&mut self, now: u64) {
+        self.now = now;
         self.bar.refresh(self.h24(), now);
         self.call(0, now, |p, cx| p.start(cx));
         let files = std::mem::take(&mut self.files);
@@ -544,6 +571,7 @@ impl Runtime {
                     | Request::HoldReads(..)
                     | Request::Write { .. }
                     | Request::Adopt(_)
+                    | Request::NetTool { .. }
                     | Request::Ask(..)
                     | Request::Pick { .. }
                     | Request::ShowKeys
@@ -609,6 +637,11 @@ impl Runtime {
                         i.fill(0);
                     }
                 }
+                Request::NetTool { id, req } => {
+                    let path = self.s.net_tools.clone();
+                    self.tools
+                        .push(crate::nettool::Tool::start(id, owner, &path, req));
+                }
                 Request::Watch { id, fd, priority } => self.watches.push(WatchEntry {
                     id,
                     owner,
@@ -655,6 +688,13 @@ impl Runtime {
                     }
                 }
                 Request::TakesMouse(_) => {}
+                Request::TakesMediaKeys(on) if on != self.takes_media_keys => {
+                    self.takes_media_keys = on;
+                    if let Some(l) = &self.link {
+                        l.send(&["media", if on { "1" } else { "0" }]);
+                    }
+                }
+                Request::TakesMediaKeys(_) => {}
                 Request::UnlockDevice(mut pw) => {
                     self.unlock_asks += 1;
                     if let Some(l) = &self.link {
@@ -825,6 +865,9 @@ impl Runtime {
         // Heard by the parent's uncovered, and by no page after it.
         self.s.done = false;
         self.dirty = true;
+        // The password dialog went with the page; a lower page's tool
+        // still waits on it.
+        self.ask_for_tools();
         true
     }
 
@@ -839,6 +882,23 @@ impl Runtime {
             unsafe { libc::kill(j.job.pid, libc::SIGTERM) };
         }
         self.jobs.retain(|j| j.owner < i);
+        // Hanging up stops the tool: the helper kills it and puts the
+        // interface back.
+        self.tools.retain(|t| t.owner < i);
+        let tools = &self.tools;
+        self.tool_ask.retain(|id| tools.iter().any(|t| t.id == *id));
+        if self.tool_ask.is_empty()
+            && matches!(
+                self.overlay,
+                Overlay::Dialog {
+                    owner: TOOL_OWNER,
+                    ..
+                }
+            )
+        {
+            self.overlay = Overlay::None;
+            self.s.asking = false;
+        }
         self.watches.retain(|w| w.owner < i);
         self.adopted.retain(|a| a.1 < i);
         // An answer must not reach the page pushed in its place.
@@ -866,6 +926,10 @@ impl Runtime {
     /// first, then it acts as the keys for that spot would, through the
     /// same path keys take.
     pub fn pointer(&mut self, kind: PointerKind, x: i32, y: i32, touch: bool, now: u64) {
+        self.now = now;
+        if kind != PointerKind::Move && self.marquee.reset() {
+            self.dirty = true;
+        }
         let covered =
             !matches!(self.overlay, Overlay::None) || self.busy.as_ref().is_some_and(|b| b.shown);
         if kind == PointerKind::Move {
@@ -1395,6 +1459,11 @@ impl Runtime {
 
     /// One evdev key event.
     pub fn raw_key(&mut self, code: u16, value: i32, now: u64) {
+        self.now = now;
+        // A key may change what is selected: a long label starts from rest.
+        if value == 1 && self.marquee.reset() {
+            self.dirty = true;
+        }
         let raw = self.stack.last().is_some_and(|p| p.raw_keys());
         self.kb.set_repeat_all(raw);
         if let Some(k) = self.kb.event(code, value, now) {
@@ -1543,10 +1612,13 @@ impl Runtime {
         // Esc goes back a step on every page, raw-key ones too; Fn+Esc is
         // the Esc key itself, for a program that wants it.
         if raw.code == keys_code::ESC {
-            if raw.fn_ && raw_page {
+            let fn_esc = raw.fn_ || (raw.state != State::Press && self.fn_esc);
+            if fn_esc && raw_page {
+                self.fn_esc = raw.state != State::Release;
                 let plain = gh0st_core::keys::Key { fn_: false, ..*raw };
                 self.call_quiet(top, now, |p, cx| p.raw(&plain, cx));
             } else if raw.state == State::Press {
+                self.fn_esc = false;
                 self.back(top, raw.code, now);
             }
             return;
@@ -1588,7 +1660,7 @@ impl Runtime {
                 }
             }
             _ => {
-                if let Some(s) = key_sound(k) {
+                if let Some(s) = key_sound(k, typing) {
                     self.sound(s);
                 }
                 self.call(top, now, |p, cx| p.key(k, cx));
@@ -1708,7 +1780,82 @@ impl Runtime {
             }
         };
         self.dirty = true;
-        self.call(owner, now, |p, cx| p.answer(id, answer, cx));
+        if owner == TOOL_OWNER {
+            self.tool_answer(answer);
+        } else {
+            self.call(owner, now, |p, cx| p.answer(id, answer, cx));
+        }
+        self.ask_for_tools();
+    }
+
+    /// News from a Network tool: lines and its end go to its page, and a
+    /// wish for the password joins the dialog.
+    fn tool_news(&mut self, id: u64, got: Vec<crate::nettool::Got>, now: u64) {
+        use crate::nettool::Got;
+        for g in got {
+            // Looked up each time: a line may close its page, and a page
+            // pushed in its place must not hear the rest.
+            let Some(owner) = self.tools.iter().find(|t| t.id == id).map(|t| t.owner) else {
+                break;
+            };
+            match g {
+                Got::Line(l) => {
+                    self.call(owner, now, |p, cx| p.job(Job(id), JobEvent::Line(l), cx))
+                }
+                Got::Ask { wrong } => {
+                    if !self.tool_ask.contains(&id) {
+                        self.tool_ask.push(id);
+                    }
+                    if wrong {
+                        self.tool_wrong = true;
+                    }
+                }
+                Got::End(code) => {
+                    self.tools.retain(|t| t.id != id);
+                    self.tool_ask.retain(|t| *t != id);
+                    self.call(owner, now, |p, cx| p.job(Job(id), JobEvent::Done(code), cx));
+                }
+            }
+        }
+        self.ask_for_tools();
+    }
+
+    /// Opens the password dialog for the tools that wait, once no other
+    /// dialog is up.
+    fn ask_for_tools(&mut self) {
+        if self.tool_ask.is_empty() || matches!(self.overlay, Overlay::Dialog { .. }) {
+            return;
+        }
+        let wrong = std::mem::take(&mut self.tool_wrong);
+        self.busy = None;
+        self.s.asking = true;
+        self.overlay = Overlay::Dialog {
+            id: 0,
+            owner: TOOL_OWNER,
+            d: Box::new(crate::helper::password_dialog(wrong)),
+        };
+        self.dirty = true;
+    }
+
+    /// The password dialog closed: every waiting tool asks again with the
+    /// password, or ends cancelled.
+    fn tool_answer(&mut self, answer: Answer) {
+        let path = self.s.net_tools.clone();
+        let ids = std::mem::take(&mut self.tool_ask);
+        match answer {
+            Answer::Yes(password) if !password.is_empty() => {
+                let mut password = password.into_bytes();
+                for t in self.tools.iter_mut().filter(|t| ids.contains(&t.id)) {
+                    t.send(&path, &password);
+                }
+                password.fill(0);
+            }
+            _ => {
+                for t in self.tools.iter_mut().filter(|t| ids.contains(&t.id)) {
+                    t.cancel();
+                }
+            }
+        }
     }
 
     /// The held key came up before the hold was done: nothing happens. A
@@ -1917,7 +2064,7 @@ impl Runtime {
                         self.close_overlay();
                         self.quit_all();
                     }
-                    // The shell pauses the app, as for the Home key.
+                    // The shell pauses the app, as for Fn+Tab.
                     Out::Home => {
                         self.close_overlay();
                         if let Some(l) = &self.link {
@@ -1971,9 +2118,14 @@ impl Runtime {
         }
     }
 
+    /// A Network tool has news to hand out without a read.
+    pub fn has_news(&self) -> bool {
+        self.tools.iter().any(|t| t.has_queued())
+    }
+
     /// A job is still running, or has yet to report that it couldn't start.
     pub fn has_jobs(&self) -> bool {
-        !self.jobs.is_empty() || !self.pending.is_empty()
+        !self.jobs.is_empty() || !self.pending.is_empty() || !self.tools.is_empty()
     }
 
     /// The fds of running jobs' output, for poll, with their job ids.
@@ -1982,6 +2134,7 @@ impl Runtime {
             .iter()
             .filter(|j| j.job.fd() >= 0)
             .map(|j| (j.id, j.job.fd()))
+            .chain(self.tools.iter().filter_map(|t| Some((t.id, t.fd()?))))
             .collect()
     }
 
@@ -2068,6 +2221,8 @@ impl Runtime {
         self.paused = false;
         self.s.paused = false;
         self.dirty = true;
+        // A long label slides again, from rest.
+        self.marquee.reset();
         self.tell_front(true, now);
         if std::mem::take(&mut self.net_behind) {
             self.network_changed(now);
@@ -2087,6 +2242,11 @@ impl Runtime {
 
     /// Reads what job `id` printed and hands out whole lines.
     pub fn read_job(&mut self, id: u64, now: u64) {
+        if let Some(t) = self.tools.iter_mut().find(|t| t.id == id) {
+            let got = t.read();
+            self.tool_news(id, got, now);
+            return;
+        }
         let Some(j) = self.jobs.iter_mut().find(|j| j.id == id) else {
             return;
         };
@@ -2150,8 +2310,9 @@ impl Runtime {
         if self.quit {
             return None;
         }
+        let queued = self.tools.iter().any(|t| t.has_queued());
         if self.paused {
-            let pending = (!self.pending.is_empty()).then_some(0);
+            let pending = (!self.pending.is_empty() || queued).then_some(0);
             return rt::earliest(self.timers.iter().map(|t| Some(t.at)).chain([pending]));
         }
         // Held: what only the screen needs waits until it is taken back.
@@ -2169,16 +2330,33 @@ impl Runtime {
             self.hold.as_ref().map(|h| h.next.min(h.start + HOLD_MS)),
             clock,
             battery,
-            (!self.pending.is_empty()).then_some(0),
+            (!self.pending.is_empty() || queued).then_some(0),
             (self.dirty && draws).then(|| self.frame_at()),
+            self.marquee.next_at().filter(|_| draws),
         ]))
     }
 
     /// Fires what is due at `now`.
     pub fn tick(&mut self, now: u64) {
+        self.now = now;
+        if self.marquee.take_due(now) {
+            self.dirty = true;
+        }
         self.repeat(now);
         if !self.pending.is_empty() {
             self.reap(now);
+        }
+        let queued: Vec<u64> = self
+            .tools
+            .iter()
+            .filter(|t| t.has_queued())
+            .map(|t| t.id)
+            .collect();
+        for id in queued {
+            if let Some(t) = self.tools.iter_mut().find(|t| t.id == id) {
+                let got = t.take_queued();
+                self.tool_news(id, got, now);
+            }
         }
         while let Some(i) = self.timers.iter().position(|t| t.at <= now) {
             let (id, owner) = (self.timers[i].id, self.timers[i].owner);
@@ -2281,9 +2459,16 @@ impl Runtime {
         let mut area = bars.content(&t);
         let detail = page.detail();
         let detail_r = detail_rect(&t, &mut area, detail.len());
+        // A long label slides on the page while nothing covers it, and in
+        // the menu while it shows; never with animations off.
+        let busy = self.busy.as_ref().is_some_and(|b| b.shown);
+        let slides = self.s.settings.config().animations() && !busy;
+        let open = matches!(self.overlay, Overlay::None);
+        let slide = |on: bool| (slides && on).then_some(&self.marquee);
+        self.marquee.begin(self.now);
         {
             self.hits.clear();
-            let mut ui = Ui::new(&mut self.canvas, &t, &mut self.hits, area);
+            let mut ui = Ui::new(&mut self.canvas, &t, &mut self.hits, area, slide(open));
             gh0st_ui::lint::area(Some(area));
             page.draw(&mut ui);
             gh0st_ui::lint::area(None);
@@ -2298,16 +2483,16 @@ impl Runtime {
         let panel_h = (t.m.height - t.m.hint_h - area.y).min(area.h);
         let panel = Rect::new(area.x, area.y, area.w, panel_h);
         // Under a cover the page takes no pointer: only what the cover marks.
-        let busy = self.busy.as_ref().is_some_and(|b| b.shown);
-        if busy || !matches!(self.overlay, Overlay::None) {
+        if busy || !open {
             self.hits.clear();
         }
         match &self.overlay {
             Overlay::None => {}
-            Overlay::Menu(m) => m.draw(&mut self.canvas, &t, panel, &mut self.hits),
+            Overlay::Menu(m) => m.draw(&mut self.canvas, &t, panel, &mut self.hits, slide(true)),
             Overlay::Help(s) => s.draw(&mut self.canvas, &t, panel),
             Overlay::Dialog { d, .. } => d.draw_marked(&mut self.canvas, &t, area, &mut self.hits),
         }
+        self.marquee.end();
         if let Some(b) = self.busy.as_ref().filter(|b| b.shown) {
             widgets::busy(&mut self.canvas, &t, area, &b.text, b.phase);
         }
@@ -2366,6 +2551,7 @@ impl Runtime {
                     battery: self.bar.battery,
                     net: self.bar.net,
                     bluetooth: self.bar.bluetooth,
+                    tools: false,
                     notices: 0,
                 };
                 widgets::status_bar(&mut self.canvas, &t, &s);
@@ -2437,7 +2623,10 @@ impl Runtime {
             }
             Overlay::None if !bars.bottom => {}
             Overlay::None if page.typing() && bars.search.is_some() => {
-                let q = bars.search.as_deref().unwrap_or_default();
+                let (q, at) = bars
+                    .search
+                    .as_ref()
+                    .map_or(("", 0), |(q, at)| (q.as_str(), *at));
                 let mut keys: Vec<Hint> = bars
                     .hints
                     .iter()
@@ -2451,7 +2640,7 @@ impl Runtime {
                 }
                 let hits = &mut self.hits;
                 let screen = self.canvas.bounds();
-                widgets::find_bar(&mut self.canvas, &t, q, &keys, &mut |r, k| {
+                widgets::find_bar(&mut self.canvas, &t, q, at, &keys, &mut |r, k| {
                     crate::ui::mark_key(hits, &t, r, screen, k)
                 });
             }
@@ -2661,9 +2850,12 @@ fn drain(w: &mut WatchEntry) {
 }
 
 /// The sound a page key makes on its own: a move, or a choice.
-fn key_sound(k: Key) -> Option<Sound> {
+/// While typing, Left and Right move the caret, which is silent, as in
+/// the shell's fields.
+fn key_sound(k: Key, typing: bool) -> Option<Sound> {
     match k {
-        Key::Up | Key::Down | Key::Left | Key::Right => Some(Sound::Move),
+        Key::Up | Key::Down => Some(Sound::Move),
+        Key::Left | Key::Right if !typing => Some(Sound::Move),
         Key::Enter => Some(Sound::Select),
         _ => None,
     }
@@ -2861,10 +3053,15 @@ mod tests {
                 }
             }
             fn raw(&mut self, key: &RawKey, _: &mut Cx) {
-                if key.state == gh0st_core::keys::State::Press {
-                    self.log
+                match key.state {
+                    gh0st_core::keys::State::Press => self
+                        .log
                         .borrow_mut()
-                        .push(format!("raw {} fn {}", key.code, key.fn_));
+                        .push(format!("raw {} fn {}", key.code, key.fn_)),
+                    gh0st_core::keys::State::Release => {
+                        self.log.borrow_mut().push(format!("raw up {}", key.code))
+                    }
+                    _ => {}
                 }
             }
             fn command(&mut self, id: u32, _: Step, _: &mut Cx) {
@@ -3155,6 +3352,24 @@ mod tests {
             d.listen().shell_hello(&["5"]);
             d.keys("esc");
             assert_eq!(d.heard(), ["close-hint"], "Esc is still the way out");
+        }
+
+        #[test]
+        fn a_raw_page_gets_the_esc_release_after_a_tapped_fn() {
+            let (mut d, log) = probe(false, true);
+            // A tapped Fn comes up just after the key it changed.
+            d.keys("down fn\ndown esc\nup fn\nup esc");
+            let esc = gh0st_core::keys::code::ESC;
+            let got: Vec<String> = log
+                .borrow()
+                .iter()
+                .filter(|l| l.starts_with(&format!("raw {esc} ")) || **l == format!("raw up {esc}"))
+                .cloned()
+                .collect();
+            assert_eq!(
+                got,
+                [format!("raw {esc} fn false"), format!("raw up {esc}")]
+            );
         }
 
         #[test]

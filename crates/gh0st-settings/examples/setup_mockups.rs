@@ -51,6 +51,7 @@ fn top(c: &mut Canvas, t: &Theme, title: &str, context: &str, net: Net) {
         }),
         net,
         bluetooth: false,
+        tools: false,
         notices: 0,
     };
     widgets::status_bar(c, t, &s);
@@ -166,7 +167,7 @@ fn rows(c: &mut Canvas, t: &Theme, y: i32, items: &[Row], selected: usize) {
             r.w + 2 * (r.x - t.m.margin),
             h,
         );
-        widgets::list_row(c, t, rr, it, i == selected);
+        widgets::list_row(c, t, rr, it, i == selected, None);
     }
     if items.len() > fit {
         let area = Rect::new(t.m.margin, y, r.w, fit as i32 * h);
@@ -191,7 +192,7 @@ fn plain<'a>(label: &'a str, text: &'a str, focused: bool) -> Field<'a> {
         text,
         placeholder: "",
         masked: false,
-        focused,
+        cursor: focused.then_some(text.len()),
         error: None,
     }
 }
@@ -288,7 +289,7 @@ fn country(t: &Theme) -> Canvas {
     testing::draw(&mut c, t, widgets::body(t), |ui| {
         model::draw(ui, &page, &place, None)
     });
-    widgets::search_bar(&mut c, t, &st.country_query);
+    widgets::search_bar(&mut c, t, &st.country_query, st.country_query.len());
     c
 }
 

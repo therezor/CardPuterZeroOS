@@ -91,6 +91,7 @@ impl List {
             Key::Down => self.selected.set((i + 1) % len),
             Key::Other(codes::PAGEUP) => self.selected.set(i.saturating_sub(page)),
             Key::Other(codes::PAGEDOWN) => self.selected.set((i + page).min(len - 1)),
+            Key::Other(codes::HOME) => self.selected.set(0),
             Key::Other(codes::END) => self.selected.set(len - 1),
             Key::Enter => return Some(Action::Open(i)),
             Key::Left => return Some(Action::Change(i, -1)),
@@ -477,6 +478,9 @@ mod tests {
         assert_eq!(l.selected(), 11, "a page down stops on the last row");
         l.key(Key::Down);
         assert_eq!(l.selected(), 11);
+        l.key(Key::Other(codes::HOME));
+        assert_eq!(l.selected(), 0, "Home goes to the first row");
+        l.key(Key::Other(codes::END));
         l.key(Key::Other(codes::PAGEUP));
         assert_eq!(l.selected(), 6);
         l.select(0);

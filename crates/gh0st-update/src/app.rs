@@ -335,9 +335,17 @@ impl Updates {
             };
             let r = ui.take(row_h);
             if full {
-                widgets::note_row(ui.canvas(), &t, r, &row, &words::group_note(&mine), false);
+                widgets::note_row(
+                    ui.canvas(),
+                    &t,
+                    r,
+                    &row,
+                    &words::group_note(&mine),
+                    false,
+                    None,
+                );
             } else {
-                widgets::list_row(ui.canvas(), &t, r, &row, false);
+                widgets::list_row(ui.canvas(), &t, r, &row, false, None);
             }
         }
         let rest = ui.rest();

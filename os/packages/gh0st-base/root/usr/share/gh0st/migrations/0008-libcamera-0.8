@@ -1,0 +1,5 @@
+# libcamera 0.8, as on stock, so Store apps made for it install. The
+# upgrade keeps the new Camera back while libcamera0.7 holds the old IPA.
+# Removing it upgrades the Camera onto 0.8. A Store app that needs
+# libcamera0.7 keeps it, and the old Camera, until the user removes it.
+remove libcamera0.7

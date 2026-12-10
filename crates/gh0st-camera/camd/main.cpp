@@ -361,6 +361,11 @@ private:
             say({"error", "io", "not in video mode"});
             return;
         }
+        int w, h, stride;
+        if (!be_->videoStream(w, h, stride)) {
+            say({"error", "norec"});
+            return;
+        }
         std::string micWhy;
         if (!rec_.start(path, mic, source, why, micWhy)) {
             say({"error", "io", why});
@@ -467,7 +472,13 @@ private:
         } else {
             say({"shot", "err", path, f == Fault::NoMemory ? "nomem" : why});
         }
-        startPreview();
+        // A one-stream camera kept the preview running for the still.
+        if (be_->streaming()) {
+            live_ = true;
+            say({"state", "preview"});
+        } else {
+            startPreview();
+        }
     }
 
     // False on quit.

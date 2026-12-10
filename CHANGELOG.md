@@ -1,5 +1,39 @@
 # Changelog
 
+## v0.7.0 beta
+
+- ⚠️ **Fn+Tab switches apps now.** Fn+K is Home, as its keycap says, in
+  every app. On the TV, Desktop's keys toggle on Fn+Enter.
+- 🐉 **Kali Linux beside Gh0st.** In the Terminal, `gh0st kali install`
+  fetches it, and its tile opens a root shell. It costs disk only. An app
+  can ask for Network tools such as nmap and tcpdump; you allow it in
+  Settings > Apps, with your password.
+- 🎵 **Media keys.** A headset's buttons and Fn+Q, W and E play, pause and
+  skip, with the screen dark too. The lock screen shows what plays;
+  Settings > Privacy hides it. Thanks to [@jmas](https://github.com/jmas).
+- 📷 **USB webcams** in Camera. Thanks to [@jmas](https://github.com/jmas).
+- 📸 **libcamera 0.8**, as on M5's firmware, so Store camera apps made
+  for it install. A Store app that still needs libcamera 0.7 keeps the
+  old Camera until you remove it.
+- ✏️ **A caret in every text field.** Fn+Z and Fn+C move it. A long name
+  on the selected row slides once to show its end.
+- 🎮 A Bluetooth gamepad with no name shows as a gamepad. Thanks to
+  [@jmas](https://github.com/jmas).
+- 📶 Wi-Fi finds channels 12 and 13 where your country allows them.
+  Thanks to [@bdevloed](https://github.com/bdevloed).
+- 📂 The file chooser is a dialog: Cancel on 5, and one Esc leaves it.
+- 👻 The Gh0st mark shows from the moment you power on.
+- 🧑‍💻 For developers: Fn+Tab is the OS's, and Home reaches your app.
+  Caret keys return `Edit::Moved`. Apps can run Kali's network tools. The
+  [SDK changelog](crates/gh0st-app/CHANGELOG.md) has it all.
+- 🐛 Fixes: a quick tap of Fn or Shift is no longer lost (thanks
+  [@UiharuKazari2008](https://github.com/UiharuKazari2008)). The update
+  count moves while it installs, logs read without sudo, and Bluetooth
+  stays off after a power off (thanks
+  [@olliemaller](https://github.com/olliemaller)). Media plays damaged
+  songs, and Fn alone wakes a dark screen. Updates no longer swap a Store
+  app, such as 2048, for a Debian package of the same name.
+
 ## v0.6.0 beta
 
 - 🖱️ **Mouse.** Plug in a USB mouse. Click, drag and scroll anywhere.

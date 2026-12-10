@@ -184,7 +184,7 @@ impl Form {
                 text: e.field.text(),
                 placeholder: &e.placeholder,
                 masked: e.field.is_masked(),
-                focused: i == self.focus,
+                cursor: (i == self.focus).then(|| e.field.caret()),
                 error: e.error.as_deref(),
             })
     }

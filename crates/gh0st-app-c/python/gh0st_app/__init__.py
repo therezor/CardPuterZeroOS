@@ -282,6 +282,8 @@ def _load() -> ctypes.CDLL:
         "gh0st_cx_to_next_minute": (c_uint64, [_P]),
         "gh0st_cx_spawn": (c_uint64, [_P, POINTER(Str), c_size_t]),
         "gh0st_cx_spawn_with_input": (c_uint64, [_P, POINTER(Str), c_size_t, _P, c_size_t]),
+        "gh0st_cx_net_tool_on": (c_uint64, [_P, Str, c_bool, POINTER(Str), c_size_t]),
+        "gh0st_cx_net_tool_folder": (Str, [_P]),
         "gh0st_cx_watch": (c_uint64, [_P, c_int]),
         "gh0st_cx_unwatch": (None, [_P, c_uint64]),
         "gh0st_cx_write": (None, [_P, c_uint64, _P, c_size_t]),
@@ -402,6 +404,7 @@ class Edit(enum.IntEnum):
     NONE = 0
     CHANGED = 1
     SUBMIT = 2
+    #: A caret key: the text is the same.
     OTHER = 3
 
 
@@ -1193,6 +1196,31 @@ class Cx:
         b = _bytes(input)
         return _lib.gh0st_cx_spawn_with_input(self._h, arr, len(argv),
                                               ctypes.cast(c_char_p(b), c_void_p), len(b))
+
+    def net_tool(self, argv: Sequence[str], iface: Optional[str] = None,
+                 monitor: bool = False,
+                 fn: Optional[Callable[["Cx", JobEvent], None]] = None) -> int:
+        """Runs a Network tool (docs/kali.md): a listed tool, in Kali, with
+        CAP_NET_RAW and CAP_NET_ADMIN only. The app asks for it with
+        ``X-Gh0st-Permissions=nettools`` and the user grants it. Lines and
+        the end come as for :meth:`spawn`; the SDK asks for the password.
+        A refusal is a line, then exit 210 (password), 211 (no grant), 212
+        (not listed), 213 (no Kali), 214 (interface in use) or 215.
+        ``iface`` readies that Wi-Fi interface first, in monitor mode with
+        ``monitor``."""
+        keep: list = []
+        arr = (Str * max(1, len(argv)))(*[_s(a, keep) for a in argv])
+        job = _lib.gh0st_cx_net_tool_on(self._h, _s(iface or "", keep), monitor,
+                                        arr, len(argv))
+        if job and fn is not None:
+            self._page._jobs[job] = fn
+        return job
+
+    @property
+    def net_tool_folder(self) -> str:
+        """``~/.local/share/net-tools/<app>``: where a Network tool runs
+        and writes its captures."""
+        return os.fsdecode(_raw(_lib.gh0st_cx_net_tool_folder(self._h)))
 
     def watch(self, fd: int) -> int:
         """Joins an fd of the page's own to the loop: ``Page.ready`` when

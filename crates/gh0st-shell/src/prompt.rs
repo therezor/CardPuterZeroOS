@@ -478,7 +478,15 @@ pub fn draw_marked(
     if field {
         let fr = Rect::new(body.x, y, body.w, t.m.field_h);
         let dots = "\u{2022}".repeat(v.typed);
-        widgets::text_field(c, t, fr, &dots, true, !v.checking, "Password");
+        widgets::text_field(
+            c,
+            t,
+            fr,
+            &dots,
+            true,
+            (!v.checking).then_some(dots.len()),
+            "Password",
+        );
         y = match note {
             Some((why, true)) => widgets::field_error(c, t, fr, why),
             Some((word, false)) => widgets::field_note(c, t, fr, word),
@@ -803,6 +811,7 @@ mod tests {
                 battery: None,
                 net: gh0st_ui::widgets::Net::Wifi(3),
                 bluetooth: false,
+                tools: false,
                 notices: 0,
             };
             let v = View {

@@ -306,6 +306,9 @@ pub struct Metrics {
     /// The caret where text goes: its width, and its gap after typed text.
     pub caret_w: i32,
     pub caret_gap: i32,
+    /// How fast a label too long for the selected row slides to show its
+    /// end, in px a second.
+    pub marquee_px_s: i32,
     /// The least room a find bar leaves its query: keys that would take
     /// it stay off the bar.
     pub find_query_w: i32,
@@ -319,6 +322,10 @@ pub struct Metrics {
     /// the lock, the time, the date and the field.
     pub lock_field_w: i32,
     pub lock_gap: i32,
+    /// The pane under the date at rest: the space each side of its ink,
+    /// and from an icon to its text.
+    pub lock_pane_pad: i32,
+    pub lock_icon_gap: i32,
     /// A full-screen page's side rails, beside a 4:3 picture as tall as the
     /// screen. The menu chip of `Bars::full` stands in the right one.
     pub rail_w: i32,
@@ -1312,6 +1319,7 @@ pub const CARDPUTER: Metrics = Metrics {
     scrollbar_w: 4,
     caret_w: 2,
     caret_gap: 1,
+    marquee_px_s: 45,
     find_query_w: 64,
     field_h: 22,
     field_label_h: 17,
@@ -1319,6 +1327,8 @@ pub const CARDPUTER: Metrics = Metrics {
     field_gap: 6,
     lock_field_w: 172,
     lock_gap: 7,
+    lock_pane_pad: 9,
+    lock_icon_gap: 4,
     // (320 - 170 * 4 / 3) / 2: what a 226x170 picture leaves each side.
     rail_w: 47,
     rail_top: 2,

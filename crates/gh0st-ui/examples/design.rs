@@ -38,6 +38,7 @@ fn top<'a>(icon: &'a str, title: &'a str) -> Status<'a> {
         }),
         net: Net::Wifi(3),
         bluetooth: false,
+        tools: false,
         notices: 0,
     }
 }
@@ -211,7 +212,14 @@ fn settings(t: &Theme, sel: usize, slots: Slots) -> Canvas {
     widgets::status_bar(&mut c, t, &top("settings", "Settings"));
     let (area, _) = widgets::rows_area(t, t.m.row_h);
     for (i, rw) in settings_rows(t).iter().enumerate() {
-        widgets::list_row(&mut c, t, rows_from(t, area.y, t.m.row_h, i), rw, i == sel);
+        widgets::list_row(
+            &mut c,
+            t,
+            rows_from(t, area.y, t.m.row_h, i),
+            rw,
+            i == sel,
+            None,
+        );
     }
     widgets::scrollbar(&mut c, t, area, 0, 5, 9);
     widgets::action_bar(&mut c, t, &slots);
@@ -387,6 +395,10 @@ fn top_b(t: &Theme) -> Canvas {
         }),
         ..top("settings", "Settings")
     };
+    let tools = Status {
+        tools: true,
+        ..top("crosshair", "Scanner")
+    };
     top_rows(
         t,
         &[
@@ -394,6 +406,7 @@ fn top_b(t: &Theme) -> Canvas {
             ("Overflow: parent, Bluetooth, title", over),
             ("Battery at 4%, no network", low),
             ("Battery at 15%", warn),
+            ("A Network tool runs", tools),
         ],
     )
 }
@@ -472,7 +485,7 @@ fn rows_a(t: &Theme) -> Canvas {
         ),
     ];
     for (i, rw) in rows.iter().enumerate() {
-        widgets::list_row(&mut c, t, rows_from(t, y, h, i), rw, false);
+        widgets::list_row(&mut c, t, rows_from(t, y, h, i), rw, false, None);
     }
     widgets::disabled_row(
         &mut c,
@@ -483,7 +496,7 @@ fn rows_a(t: &Theme) -> Canvas {
         "needs a cable",
     );
     let forget = row("trash-2", t.c.critical, "Forget network", Trailing::Armed);
-    widgets::list_row(&mut c, t, rows_from(t, y, h, 4), &forget, true);
+    widgets::list_row(&mut c, t, rows_from(t, y, h, 4), &forget, true, None);
     let slots = [
         NONE,
         NONE,
@@ -519,6 +532,7 @@ fn rows_b(t: &Theme) -> Canvas {
         &home,
         note,
         true,
+        None,
     );
     y += t.m.app_row_h + 2;
     widgets::section(&mut c, t, Rect::new(6, y, 300, 15), "Nearby");
@@ -541,8 +555,15 @@ fn rows_b(t: &Theme) -> Canvas {
             secure: false,
         },
     );
-    widgets::list_row(&mut c, t, rows_from(t, y, t.m.row_h, 0), &office, false);
-    widgets::list_row(&mut c, t, rows_from(t, y, t.m.row_h, 1), &cafe, false);
+    widgets::list_row(
+        &mut c,
+        t,
+        rows_from(t, y, t.m.row_h, 0),
+        &office,
+        false,
+        None,
+    );
+    widgets::list_row(&mut c, t, rows_from(t, y, t.m.row_h, 1), &cafe, false, None);
     let (area, _) = widgets::rows_area(t, t.m.row_h);
     widgets::scrollbar(&mut c, t, area, 0, 4, 7);
     let slots = [
@@ -573,6 +594,7 @@ fn picker(t: &Theme) -> Canvas {
             r,
             &row("palette", t.c.icon_tint("palette"), name, tr),
             i == 1,
+            None,
         );
     }
     widgets::action_bar(&mut c, t, &[NONE, NONE, NONE, NONE, menu()]);
@@ -588,7 +610,7 @@ fn form(t: &Theme) -> Canvas {
             text: "alex",
             placeholder: "",
             masked: false,
-            focused: false,
+            cursor: None,
             error: None,
         },
         Field {
@@ -596,7 +618,7 @@ fn form(t: &Theme) -> Canvas {
             text: "abc",
             placeholder: "",
             masked: true,
-            focused: true,
+            cursor: Some(3),
             error: Some("Too short: 4 or more"),
         },
     ];
@@ -631,7 +653,7 @@ fn wifi_behind(c: &mut Canvas, t: &Theme) {
                 secure: true,
             },
         );
-        widgets::list_row(c, t, rows_from(t, area.y, t.m.row_h, i), &rw, i == 1);
+        widgets::list_row(c, t, rows_from(t, area.y, t.m.row_h, i), &rw, i == 1, None);
     }
 }
 
@@ -644,7 +666,7 @@ fn join_card(c: &mut Canvas, t: &Theme) -> Rect {
     let r = Rect::new(22, b.y + (b.h - h) / 2, t.m.width - 44, h);
     let body = widgets::card(c, t, r, title, t.c.accent);
     let fr = Rect::new(body.x, body.y, body.w, 22);
-    widgets::text_field(c, t, fr, "hunter22", true, true, "");
+    widgets::text_field(c, t, fr, "hunter22", true, Some(8), "");
     fr
 }
 
@@ -741,7 +763,17 @@ fn app_menu(t: &Theme) -> Canvas {
         ),
     ];
     for (i, (rw, k)) in rows.iter().enumerate() {
-        widgets::menu_row(&mut c, t, Rect::new(x, y, w, 22), rw, k, kw, i == 0, false);
+        widgets::menu_row(
+            &mut c,
+            t,
+            Rect::new(x, y, w, 22),
+            rw,
+            k,
+            kw,
+            i == 0,
+            false,
+            None,
+        );
         y += 22;
     }
     widgets::section(&mut c, t, Rect::new(x, y, w, 15), "App");
@@ -761,6 +793,7 @@ fn app_menu(t: &Theme) -> Canvas {
         kw,
         false,
         false,
+        None,
     );
     y += 22;
     let close = row("circle-x", t.c.critical, "Close app", Trailing::None);
@@ -773,6 +806,7 @@ fn app_menu(t: &Theme) -> Canvas {
         kw,
         false,
         false,
+        None,
     );
     let slots = [NONE, NONE, NONE, NONE, l("menu", "", Look::On)];
     widgets::action_bar(&mut c, t, &slots);
@@ -791,7 +825,7 @@ fn help(t: &Theme) -> Canvas {
         ("#", "Keys"),
         ("Esc", "Back; hold to close"),
         ("Enter", "Open"),
-        ("Fn k", "Switch apps"),
+        ("Fn Tab", "Switch apps"),
     ];
     for (k, label) in lines {
         if k == "#" {
@@ -841,7 +875,14 @@ fn notes_first(t: &Theme) -> Canvas {
     let (area, _) = widgets::rows_area(t, t.m.row_h);
     for (i, (s, v)) in NOTES.iter().enumerate() {
         let rw = row("pencil", t.c.icon_tint("pencil"), s, Trailing::Value(v));
-        widgets::list_row(&mut c, t, rows_from(t, area.y, t.m.row_h, i), &rw, i == 0);
+        widgets::list_row(
+            &mut c,
+            t,
+            rows_from(t, area.y, t.m.row_h, i),
+            &rw,
+            i == 0,
+            None,
+        );
     }
     widgets::action_bar(&mut c, t, &[NONE, NONE, n("plus", "New"), NONE, menu()]);
     c
@@ -1040,7 +1081,7 @@ fn find(t: &Theme) -> Canvas {
     let mut c = frame(t);
     widgets::status_bar(&mut c, t, &sub("search", "Find", "Home"));
     let fr = Rect::new(12, 21, t.m.width - 24, 22);
-    widgets::text_field(&mut c, t, fr, "re", false, true, "");
+    widgets::text_field(&mut c, t, fr, "re", false, Some(2), "");
     let a = t.c.accent;
     let hits = [
         ("mic", "Recorder", "Sound and voice notes"),
@@ -1048,7 +1089,15 @@ fn find(t: &Theme) -> Canvas {
     ];
     for (i, (ic, s, v)) in hits.iter().enumerate() {
         let r = rows_from(t, 46, t.m.app_row_h, i);
-        widgets::note_row(&mut c, t, r, &row(ic, a, s, Trailing::None), v, i == 0);
+        widgets::note_row(
+            &mut c,
+            t,
+            r,
+            &row(ic, a, s, Trailing::None),
+            v,
+            i == 0,
+            None,
+        );
     }
     let r = rows_from(t, 46 + 2 * t.m.app_row_h, t.m.row_h, 0);
     widgets::list_row(
@@ -1062,6 +1111,7 @@ fn find(t: &Theme) -> Canvas {
             Trailing::None,
         ),
         false,
+        None,
     );
     let h = hints(&[("Esc", "cancel"), ("Enter", "open")]);
     widgets::hint_bar(&mut c, t, &h, Some(HELP));

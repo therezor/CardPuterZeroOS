@@ -56,7 +56,7 @@ chip. Esc goes back to the notice when there is one.
 |---|---|---|
 | 1 | Country | A search over the `iso3166.tab` list, as in Settings: type and the list narrows, a name, code or other name (UK, England, USA) whole first. Sets the Wi-Fi country (`regdom`) and narrows the time zones. Its first row, Skip for now, keeps the world country. |
 | 2 | Time zone | The zones `zone.tab` gives that country, as far as `timedatectl list-timezones` knows them. "Other" opens the region list. 7 Skip keeps the zone. |
-| 3 | Privacy | The private defaults, five rows: Send device name (off), IPv6 privacy address (on), Keep copied text on lock, Remember recent files, and Keep logs (Off). Network time and SSH are on System, the daily update check on Updates, Bluetooth on its page: each setting has one home. Enter flips a row; Done on 6 goes on. It comes before the network, because the address and hostname choices apply when a network is joined. |
+| 3 | Privacy | The private defaults, six rows: Send device name (off), IPv6 privacy address (on), Keep copied text on lock, Music on lock screen (on), Remember recent files, and Keep logs (Off). Network time and SSH are on System, the daily update check on Updates, Bluetooth on its page: each setting has one home. Enter flips a row; Done on 6 goes on. It comes before the network, because the address and hostname choices apply when a network is joined. |
 | 4 | Network | The Wi-Fi list: Enter joins, 5 Scan, 7 Skip. It unblocks the radio first: the image boots with it blocked. A cable needs no step: NetworkManager connects it as soon as it is in, before setup too, and network time then syncs (System turns it off). The address and hostname defaults cover a cable from the start. Wi-Fi goes online only here. |
 | 5 | Date and time | Only when the clock has not synced. The date and the time as two fields, filled in, to correct. Saved to the system clock and the RTC. |
 | 6 | Account | The name and the password, then the password again on its own screen. |
@@ -82,7 +82,7 @@ settings. A wrong letter says "Typo. The van outside saw that."
 | 5 | The bars | Callouts to the top bar. "See 7? It says Don't. So don't." | the Don't chip: "You pressed it. Of course you did." |
 | 6 | Rows | "Put on your tinfoil hat. Turn paranoia up." A switch, a choice, a page. | hat on, Paranoia at Max: "Fashionable and unreadable." |
 | 7 | Menu and help | "Secret menu on 8. Find Next lesson. Tell no one. Fn and H list every key." | Next lesson from the menu: "It was never secret. Act surprised." |
-| 8 | Taking care | "Hold 7 to self-destruct. Relax, it's a drill." Erasing wants a hold; so does leaving an app, Esc; Fn+K switches. | the red Boom chip held: "Boom. Nothing happened. Breathe." |
+| 8 | Taking care | "Hold 7 to self-destruct. Relax, it's a drill." Erasing wants a hold; so does leaving an app, Esc; Fn+Tab switches. | the red Boom chip held: "Boom. Nothing happened. Breathe." |
 | 9 | Graduation | "Training complete. You were never here. Unlocked: Phantom, a palette for ghosts." | Enter wears it, 6 Later keeps the look |
 
 **The reward.** Reaching Graduation sets `gh0st.tour_done`, which setup's config carries
@@ -90,7 +90,7 @@ into the user's. Phantom, near-black with a pale violet accent, is a built-in pa
 (`theme::EARNED`) that Settings > Appearance lists only once it is set.
 
 Screens 5 to 8 use the real chips, rows, menu and help, so what the user tried there is
-what every app does. Holding Esc and Fn+K are described, not tried: no app runs yet.
+what every app does. Holding Esc and Fn+Tab are described, not tried: no app runs yet.
 
 Rules for the account step:
 
@@ -147,8 +147,8 @@ again.
 choices land in its own `config.json` through `Cx::settings()`, and theme setup at once.
 `user-create` installs that file into the new home.
 
-**No shell runs during setup.** Setup lights the panel at start when it is dark. Fn+K and
-holding Esc do nothing; the training only describes them. Missing: the brightness keys,
+**No shell runs during setup.** Setup lights the panel at start when it is dark. Fn+Tab
+switches nothing and holding Esc closes nothing; the training only describes them. Missing: the brightness keys,
 and powering off after 10 idle minutes on battery.
 
 ## Power cuts

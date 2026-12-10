@@ -5,6 +5,7 @@
 
 pub mod drives;
 pub mod folder_card;
+pub mod gesture;
 pub mod hold;
 pub mod home;
 pub mod lock;

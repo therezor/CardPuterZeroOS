@@ -4,7 +4,9 @@ gpu_mem=64
 arm_64bit=1
 arm_boost=1
 boot_delay=0
-disable_splash=1
+# M5's start.elf draws the mark before the kernel
+# (crates/gh0st/src/boot/firmware.rs).
+splash_screen=gh0st-splash.bin
 disable_overscan=1
 camera_auto_detect=0
 display_auto_detect=0

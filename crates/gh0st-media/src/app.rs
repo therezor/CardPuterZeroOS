@@ -1158,6 +1158,17 @@ impl Media {
                 }
             }
             Event::PlayErr { id, why } => {
+                // The next track won't open: the one after takes its place.
+                if let Some((nid, i)) = self.next_track
+                    && nid == id
+                {
+                    eprintln!("gh0st-media: next: {why}");
+                    self.next_track = None;
+                    let path = self.queue[i].path.clone();
+                    self.fails.insert(path, Fail::Corrupt);
+                    self.ahead();
+                    return;
+                }
                 if self.play.as_ref().is_some_and(|p| p.id == id) {
                     eprintln!("gh0st-media: playing: {why}");
                     self.end_play();

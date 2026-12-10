@@ -17,6 +17,9 @@ other Linux app that keeps secrets use it unchanged.
 - `org.gh0st.Clipboard`: one clipboard for every app (`docs/apps.md`,
   Session services).
 
+It also follows the media players on the bus (MPRIS), for the lock
+screen and the media keys (`docs/apps.md`, Session services).
+
 The shell starts both on socket pairs before any app, and starts one again
 the moment it dies, so no app gets time to take its bus names. A dead shell
 takes them with it. A daemon that died takes its questions with it, and the
@@ -94,7 +97,7 @@ magic "GH0STKR1" | version 1 | argon2id m t p | salt[16]
 
 - A Secret Service prompt (`Unlock`, `Delete`, `CreateCollection`) asks on
   a shell screen while the shell holds `EVIOCGRAB`. The app in front is
-  parked first, as Fn+K parks it.
+  parked first, as Fn+Tab parks it.
 - An app that can't be parked (run through sudo) or that holds the keyboard
   could read the answer, so the question is refused instead.
 - A prompt's password goes through `unix_chkpwd` and the lock's backoff

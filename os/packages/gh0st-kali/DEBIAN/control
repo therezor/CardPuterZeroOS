@@ -1,0 +1,15 @@
+Package: gh0st-kali
+Version: @KALI_VERSION@
+Architecture: all
+Maintainer: Gh0st OS <15324879+therezor@users.noreply.github.com>
+Section: admin
+Priority: optional
+Depends: gh0st, systemd
+Description: Kali Linux for Gh0st OS, installed on demand
+ Names the Kali root filesystem `gh0st kali install` downloads: its URL,
+ SHA-256 and sizes. apt checks this package against the Gh0st OS repo key,
+ so the hash it holds is the trust for the download. Also the home tile
+ that opens Kali in the Terminal, and the Network tools socket, through
+ which a granted app runs a listed tool with the network caps alone.
+ The rootfs itself lives in /var/lib/gh0st/kali and is never part of
+ this package (docs/kali.md).

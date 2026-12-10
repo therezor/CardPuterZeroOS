@@ -13,6 +13,9 @@ use gh0st_ui::theme::Theme;
 use gh0st_ui::widgets;
 use std::path::Path;
 
+#[cfg(test)]
+mod firmware;
+
 /// The panel's device-tree compatible, as M5's udev rule matches it.
 const PANEL: &[u8] = b"st7789";
 
@@ -585,25 +588,31 @@ mod tests {
     }
 
     #[test]
-    fn the_mark_and_bar_sit_centred() {
+    fn the_mark_sits_centred_with_the_bar_under_it() {
         let t = Theme::default();
         let mut c = Canvas::new(t.m.width, t.m.height);
         let bar = widgets::splash(&mut c, &t, None);
-        let (mut x0, mut x1, mut y0) = (i32::MAX, 0, i32::MAX);
+        let (mut x0, mut x1, mut y0, mut y1) = (i32::MAX, 0, i32::MAX, 0);
         for y in 0..bar.y {
             for x in 0..t.m.width {
                 if c.get(x, y) != t.c.bg {
                     x0 = x0.min(x);
                     x1 = x1.max(x);
                     y0 = y0.min(y);
+                    y1 = y1.max(y);
                 }
             }
         }
         let mid = t.m.width - 1;
         assert!((x0 + x1 - mid).abs() <= 1, "mark spans {x0}..{x1}");
         assert!((bar.x * 2 + bar.w - t.m.width).abs() <= 1);
-        let below = t.m.height - bar.bottom();
-        assert!((y0 - below).abs() <= 1, "top {y0}, bottom {below}");
+        let below = t.m.height - 1 - y1;
+        assert!((y0 - below).abs() <= 1, "mark rows {y0}..{y1}");
+        assert_eq!(
+            bar.y,
+            y1 + 1 + t.m.splash_gap,
+            "the bar hangs under the mark"
+        );
         let lit = (bar.x..bar.right()).filter(|&x| c.get(x, bar.y + 1) == t.c.fg);
         assert_eq!(lit.count(), 0, "the rest frame has no segment");
         widgets::splash_bar(&mut c, &t, bar, Some(128));

@@ -1,0 +1,10 @@
+#!/bin/sh
+# M5's start.elf and fixup.dat take the place of raspi-firmware's, which
+# keeps them as .stock. A pair: fixup.dat matches one start.elf.
+set -e
+if [ "$1" = install ] || [ "$1" = upgrade ]; then
+    for f in start.elf fixup.dat; do
+        dpkg-divert --package gh0st-panel-modules --add --rename \
+            --divert /usr/lib/raspi-firmware/$f.stock /usr/lib/raspi-firmware/$f >/dev/null
+    done
+fi

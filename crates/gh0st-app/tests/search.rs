@@ -1,5 +1,6 @@
-//! Search on a list page: 6 or `s` starts it, digits then type, Fn+X moves,
-//! Enter picks the match, and Esc leaves search before it leaves the page.
+//! Search on a list page: 6 or `s` starts it, digits then type, Fn+Z and
+//! Fn+C move the caret, Fn+X moves the selection, Enter picks the match,
+//! and Esc leaves search before it leaves the page.
 
 use gh0st_app::prelude::*;
 use gh0st_app::testing::Driver;
@@ -51,9 +52,11 @@ impl Page for Fruit {
             self.search.start();
             return;
         }
-        if self.search.key(key) == Some(Edit::Changed) {
-            self.list.select(0);
-            return;
+        match self.search.key(key) {
+            Some(Edit::Changed) => return self.list.select(0),
+            // A caret key: the selection stays.
+            Some(Edit::Moved) => return,
+            _ => {}
         }
         let shown = self.shown();
         if let Some(Action::Open(i)) = self.list.key(key) {
@@ -101,6 +104,21 @@ fn digits_type_while_searching_and_fn_x_moves() {
     assert_eq!(*picked.borrow(), ["Plum 4"], "4 typed, not Esc");
     d.keys("s\ntype a\nfn+x\nenter");
     assert_eq!(*picked.borrow(), ["Plum 4", "Banana"]);
+}
+
+#[test]
+fn typing_goes_in_at_the_caret() {
+    let (mut d, picked) = start();
+    // "mgo" finds Mango; the caret goes back between M and G.
+    d.keys("6\ntype mgo\nfn+z\nfn+z\ntype an\nenter");
+    assert_eq!(*picked.borrow(), ["Mango"], "mango, not mgoan");
+}
+
+#[test]
+fn a_caret_key_keeps_the_selection() {
+    let (mut d, picked) = start();
+    d.keys("6\ntype a\nfn+x\nfn+z\nfn+c\nfn+c\nenter");
+    assert_eq!(*picked.borrow(), ["Banana"]);
 }
 
 #[test]
@@ -170,5 +188,15 @@ fn a_raw_key_types_deletes_and_submits() {
     let mut up = k(code::C, Some('c'));
     up.state = State::Release;
     assert_eq!(s.raw(&up), None);
+    assert_eq!(s.query(), "a");
+    // A script's Fn and Z is Left, as the device's code is.
+    let mut left = k(code::Z, Some('z'));
+    left.fn_ = true;
+    assert_eq!(s.raw(&left), Some(Edit::Moved));
+    assert_eq!(s.raw(&k(code::LEFT, None)), Some(Edit::Moved));
+    s.raw(&k(48, Some('b')));
+    assert_eq!(s.query(), "ba", "typed before the a");
+    // Fn held from moving makes Del a Delete: it still takes the b.
+    assert_eq!(s.raw(&k(code::DELETE, None)), Some(Edit::Changed));
     assert_eq!(s.query(), "a");
 }

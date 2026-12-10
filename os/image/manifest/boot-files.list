@@ -3,6 +3,7 @@
 bootcode.bin
 start.elf
 fixup.dat
+gh0st-splash.bin
 start_cd.elf
 fixup_cd.dat
 kernel8.img

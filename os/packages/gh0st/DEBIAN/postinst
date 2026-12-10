@@ -7,7 +7,7 @@ set -e
 dpkg-maintscript-helper rm_conffile /etc/sudoers.d/gh0st-root-apps @GH0ST_VERSION@ gh0st -- "$@"
 if [ "$1" = configure ] && [ -d /run/systemd/system ]; then
     systemctl daemon-reload || true
-    systemd-tmpfiles --create gh0st-update.conf gh0st-store.conf || true
+    systemd-tmpfiles --create gh0st-update.conf gh0st-store.conf gh0st-nettools.conf || true
 fi
 # Apps no longer get root (docs/isolation.md): older versions' grant list
 # goes. dpkg already took their PAM profile, sudoers file and sudo shim.

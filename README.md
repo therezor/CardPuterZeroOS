@@ -5,7 +5,7 @@
 **A lean, private OS for the M5Stack CardputerZero.**
 Faster than stock, private by default, and every CardputerZero app still runs.
 
-[⬇️ Download v0.6.0 beta](https://github.com/therezor/CardPuterZeroOS/releases/tag/v0.6.0) ·
+[⬇️ Download v0.7.0 beta](https://github.com/therezor/CardPuterZeroOS/releases/tag/v0.7.0) ·
 [⚡ Flash in 5 minutes](#-flash-it) ·
 [🧪 Tester notes](docs/beta.md) ·
 [📝 Changelog](CHANGELOG.md)
@@ -13,6 +13,19 @@ Faster than stock, private by default, and every CardputerZero app still runs.
 <img src="docs/screenshots/home.png" width="640" alt="The Gh0st OS home screen on a CardputerZero">
 
 </div>
+
+## 🆕 New in v0.7.0
+
+- 🐉 **Kali Linux** beside Gh0st: a root shell from the Terminal, and
+  network tools for the apps you allow.
+- 🎵 **Media keys.** A headset's buttons and Fn+Q, W and E play, pause and
+  skip. The lock screen shows what plays.
+- 📷 **USB webcams** in Camera.
+- ✏️ **A caret** in every text field.
+
+> ⚠️ **Changed keys:** Fn+Tab now switches apps, and Fn+K is Home in every
+> app. For developers: Fn+Tab is no longer an app's, and caret keys return
+> `Edit::Moved`. All of it: [CHANGELOG.md](CHANGELOG.md).
 
 ## ✨ What you get
 
@@ -24,7 +37,7 @@ above the key that runs it. Pick a wallpaper (Aurora, Contour or your own
 photo) and a palette: Mint, Nord, Paper, Catppuccin, Dracula, Gruvbox, Rosé
 Pine, Solarized, Tokyo Night, or [your own](docs/design.md#custom-colour-schemes).
 
-🔀 **Jump between apps.** Fn+K pauses the app in front and shows every open
+🔀 **Jump between apps.** Fn+Tab pauses the app in front and shows every open
 app with the memory it uses. Go back to one where you left it, or close it.
 
 🔍 **Find any app in a keystroke.** Press S and type. Pin favourites with P.
@@ -40,7 +53,7 @@ straight from its catalog. Browse by category, search, and install,
 update or remove with real progress. It sends no account and no device ID.
 
 📷 **A new Camera.** Photos and video with zoom, exposure, a grid, a timer and
-a shutter sound, on the CardputerZero's camera.
+a shutter sound, on the CardputerZero's camera or a USB webcam.
 
 📁 **Files.** One pane with two sides, archives that open as folders, USB
 drives, and SFTP, FTP and WebDAV servers with their passwords in the
@@ -51,7 +64,9 @@ the common languages, finds and replaces, holds four files at once, and
 brings back unsaved edits after a crash.
 
 🖼️ **Media.** Pictures, video and music in one app. Music plays on behind
-other apps, with Pause and Next in its notification.
+other apps, with Pause and Next in its notification. A headset's buttons
+and Fn+Q, W and E play, pause and skip, and the lock screen shows what
+plays.
 
 🎧 **Bluetooth audio.** Pair headphones and speakers in Settings. They
 connect again when Bluetooth comes back on.
@@ -85,6 +100,10 @@ found, and installs only when you say so. Your files and settings stay.
 
 📺 **A desktop on your TV.** Tiled windows, light apps and your device apps
 on HDMI. It uses no memory until you open it. A work in progress.
+
+🐉 **Kali Linux beside Gh0st.** `gh0st kali install` in the Terminal, then a
+root shell from its tile. Apps you allow run its network tools, such as
+nmap and tcpdump, without root. It costs disk only.
 
 🧩 **Your apps keep working.** CardputerZero apps install and launch the way
 they always have. Hold Esc 3 s to close any app, ours or theirs. With a
@@ -122,7 +141,7 @@ You need a CardputerZero, a genuine microSD card of 8 GB or more, and
 [Raspberry Pi Imager](https://www.raspberrypi.com/software/) 2.0.2 or later.
 Flashing erases the card.
 
-1. ⬇️ From the [v0.6.0 release](https://github.com/therezor/CardPuterZeroOS/releases/tag/v0.6.0),
+1. ⬇️ From the [v0.7.0 release](https://github.com/therezor/CardPuterZeroOS/releases/tag/v0.7.0),
    download `gh0st-release-DATE.img.xz`.
 2. 🍓 In Imager, pick **Raspberry Pi Zero 2 W** as the device, then
    **Use custom** as the OS, and choose the `.img.xz`. Don't unpack it.
@@ -147,7 +166,9 @@ issues are in the [tester notes](docs/beta.md).
 | F, Z, X, C or the Fn arrows | Move |
 | S | Search |
 | Fn+H | Help for the screen in front |
-| Fn+K | Switch apps |
+| Fn+Tab | Switch apps |
+| Fn+K | Home |
+| Fn+Q, W, E | Play or pause, previous, next |
 | Hold Esc | Close the app in front |
 | Hold Tab | Lock |
 | Tab, then Enter | Unlock |
@@ -155,9 +176,30 @@ issues are in the [tester notes](docs/beta.md).
 The brightness, volume, mute and screenshot keys work everywhere, over apps
 too.
 
+## 🔑 Third-party apps that need root
+
+No app gets root on Gh0st OS, so a third-party app that runs `sudo` fails.
+An app that needs root is poorly designed: report it to its developer.
+[skills/gh0st-app](skills/gh0st-app) shows them how to work without root.
+
+As a temporary fix, if you trust the app:
+
+1. In Settings > Apps > the app, turn **Isolation** off. It asks for your
+   password. Some apps work from here.
+2. If it still fails, it wants sudo without a password. In the Terminal:
+
+   ```sh
+   echo "$USER ALL=(ALL) NOPASSWD: ALL" > /tmp/nopasswd
+   sudo visudo -cf /tmp/nopasswd && sudo install -m 440 /tmp/nopasswd /etc/sudoers.d/nopasswd
+   ```
+
+> ⚠️ Every program outside a sandbox then gets root without a password:
+> each app with Isolation off, the Terminal and SSH. To undo it:
+> `sudo rm /etc/sudoers.d/nopasswd`.
+
 ## 🚧 Status
 
-**v0.6.0 is a beta.** It runs every day on our test device, but it can
+**v0.7.0 is a beta.** It runs every day on our test device, but it can
 still break. Apps built on SDK v1 keep working. To report a bug,
 open an issue with the Build from Settings > About. The
 [tester notes](docs/beta.md) list what else to include.

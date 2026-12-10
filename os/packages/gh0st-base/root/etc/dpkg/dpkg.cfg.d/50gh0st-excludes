@@ -6,3 +6,11 @@ path-exclude=/usr/share/info/*
 path-exclude=/usr/share/lintian/*
 path-exclude=/usr/share/locale/*
 path-include=/usr/share/locale/locale.alias
+# GPU firmware the CM0 never runs: Pi 4's, the debug build and start_x
+# (config.txt sets no start_x). It boots start.elf, or start_cd.elf.
+path-exclude=/usr/lib/raspi-firmware/start4*
+path-exclude=/usr/lib/raspi-firmware/fixup4*
+path-exclude=/usr/lib/raspi-firmware/start_db.elf
+path-exclude=/usr/lib/raspi-firmware/fixup_db.dat
+path-exclude=/usr/lib/raspi-firmware/start_x.elf
+path-exclude=/usr/lib/raspi-firmware/fixup_x.dat

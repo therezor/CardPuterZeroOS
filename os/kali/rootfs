@@ -1,0 +1,7 @@
+# Written by os/kali/build-rootfs.sh. Commit it once the tarball is
+# the release asset it names (docs/kali.md, Updating the rootfs).
+date 20261209
+url https://github.com/therezor/CardPuterZeroOS/releases/download/kali-20261209/kali-rootfs-20261209.tar.zst
+sha256 46994153cbdb53bc9ebcc687f4851681d913c0b4ad762f0a160f9404fe17d28c
+size 65702362
+unpacked 231565598

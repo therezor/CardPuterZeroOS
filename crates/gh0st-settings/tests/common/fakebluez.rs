@@ -18,12 +18,21 @@ pub struct Dev {
     pub path: String,
     pub address: String,
     pub name: String,
+    pub icon: String,
     pub paired: bool,
     pub connected: bool,
     /// Unknown until a scan finds it.
     pub hidden: bool,
     /// Its Pair call fails with this error.
     pub refuse: Option<&'static str>,
+    /// Its Connect call fails with this error.
+    pub connect_refuse: Option<&'static str>,
+    /// A Connect pairs it, as a pad's HID link can: Paired comes before
+    /// the reply, or after it when `bonds_late`, as on an LE link.
+    pub bonds: bool,
+    pub bonds_late: bool,
+    /// That pairing keeps its keys: BlueZ's `Bonded`.
+    pub keeps_keys: bool,
 }
 
 impl Dev {
@@ -32,10 +41,15 @@ impl Dev {
             path: format!("{ADAPTER}/dev_{}", address.replace(':', "_")),
             address: address.into(),
             name: name.into(),
+            icon: "audio-card".into(),
             paired: false,
             connected: false,
             hidden: false,
             refuse: None,
+            connect_refuse: None,
+            bonds: false,
+            bonds_late: false,
+            keeps_keys: true,
         }
     }
 }
@@ -43,10 +57,14 @@ impl Dev {
 struct State {
     powered: bool,
     devices: Vec<Dev>,
+    /// StartDiscovery answers with this error while it is set.
+    scan_refuse: Arc<Mutex<Option<&'static str>>>,
 }
 
 pub struct Fake {
     pub log: Arc<Mutex<Vec<String>>>,
+    scan_refuse: Arc<Mutex<Option<&'static str>>>,
+    drops: Arc<Mutex<Vec<String>>>,
     stop: Arc<AtomicBool>,
     thread: Option<std::thread::JoinHandle<()>>,
 }
@@ -59,6 +77,16 @@ impl Fake {
 
     pub fn called(&self, what: &str) -> bool {
         self.calls().iter().any(|c| c == what)
+    }
+
+    /// Refuse the next scans, as a kernel that still thinks one runs does.
+    pub fn refuse_scan(&self, why: Option<&'static str>) {
+        *self.scan_refuse.lock().unwrap() = why;
+    }
+
+    /// The device at `path` drops its link.
+    pub fn drop_link(&self, path: &str) {
+        self.drops.lock().unwrap().push(path.into());
     }
 }
 
@@ -77,9 +105,17 @@ pub fn start(powered: bool, devices: Vec<Dev>) -> (Conn, Fake) {
     let log = Arc::new(Mutex::new(Vec::new()));
     let stop = Arc::new(AtomicBool::new(false));
     let (log2, stop2) = (log.clone(), stop.clone());
+    let scan_refuse = Arc::new(Mutex::new(None));
+    let scan_refuse2 = scan_refuse.clone();
+    let drops = Arc::new(Mutex::new(Vec::<String>::new()));
+    let drops2 = drops.clone();
     let thread = std::thread::spawn(move || {
         let mut conn = Conn::raw(b).unwrap();
-        let mut st = State { powered, devices };
+        let mut st = State {
+            powered,
+            devices,
+            scan_refuse: scan_refuse2,
+        };
         while !stop2.load(Ordering::SeqCst) {
             let mut fds = [gh0st_core::rt::pollfd(conn.fd())];
             let _ = gh0st_core::rt::wait(&mut fds, Some(gh0st_core::rt::now_ms() + 20));
@@ -91,6 +127,12 @@ pub fn start(powered: bool, devices: Vec<Dev>) -> (Conn, Fake) {
                     handle(&mut conn, &mut st, &log2, m);
                 }
             }
+            for path in std::mem::take(&mut *drops2.lock().unwrap()) {
+                if let Some(d) = st.devices.iter_mut().find(|d| d.path == path) {
+                    d.connected = false;
+                }
+                changed(&mut conn, &path, DEVICE, "Connected", Value::Bool(false));
+            }
             let _ = conn.flush();
         }
     });
@@ -98,6 +140,8 @@ pub fn start(powered: bool, devices: Vec<Dev>) -> (Conn, Fake) {
         Conn::raw(a).unwrap(),
         Fake {
             log,
+            scan_refuse,
+            drops,
             stop,
             thread: Some(thread),
         },
@@ -120,7 +164,7 @@ fn dev_props(d: &Dev, rssi: bool) -> Value {
         ("Address", Value::str(&d.address)),
         ("Name", Value::str(&d.name)),
         ("Alias", Value::str(&d.name)),
-        ("Icon", Value::str("audio-card")),
+        ("Icon", Value::str(&d.icon)),
         ("Paired", Value::Bool(d.paired)),
         ("Connected", Value::Bool(d.connected)),
     ];
@@ -168,7 +212,7 @@ fn handle(conn: &mut Conn, st: &mut State, log: &Mutex<Vec<String>>, m: Message)
     let member = m.member.clone().unwrap_or_default();
     let mut reply = Message::reply(&m);
     match member.as_str() {
-        "AddMatch" | "RegisterAgent" => {}
+        "AddMatch" => {}
         "GetManagedObjects" => reply = reply.arg(objects(st)),
         "Set" => {
             let prop = m
@@ -202,6 +246,10 @@ fn handle(conn: &mut Conn, st: &mut State, log: &Mutex<Vec<String>>, m: Message)
         }
         "StartDiscovery" => {
             log.lock().unwrap().push(format!("{member} {path}"));
+            if let Some(err) = *st.scan_refuse.lock().unwrap() {
+                let _ = conn.send(Message::error(&m, err, "a discovery runs"));
+                return;
+            }
             let _ = conn.send(reply);
             changed(
                 conn,
@@ -261,7 +309,26 @@ fn handle(conn: &mut Conn, st: &mut State, log: &Mutex<Vec<String>>, m: Message)
                     ("Paired", true)
                 }
                 "Connect" => {
+                    if let Some(err) = d.connect_refuse {
+                        let _ = conn.send(Message::error(&m, err, "refused"));
+                        return;
+                    }
                     d.connected = true;
+                    if d.bonds && !d.paired {
+                        d.paired = true;
+                        let (p, keeps) = (d.path.clone(), d.keeps_keys);
+                        let bond = |conn: &mut Conn| {
+                            changed(conn, &p, DEVICE, "Bonded", Value::Bool(keeps));
+                            changed(conn, &p, DEVICE, "Paired", Value::Bool(true));
+                        };
+                        if d.bonds_late {
+                            changed(conn, &p, DEVICE, "Connected", Value::Bool(true));
+                            let _ = conn.send(reply);
+                            bond(conn);
+                            return;
+                        }
+                        bond(conn);
+                    }
                     ("Connected", true)
                 }
                 _ => {

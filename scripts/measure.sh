@@ -8,25 +8,41 @@
 #   GH0ST_HOST=pi@cardputer.local scripts/measure.sh "gh0st session"
 #   GH0ST_HOST=pi@cardputer.local scripts/measure.sh boot       # the last boot
 # The keyring can't be traced or dumped, so its /proc files are root's: the
-# script reads them through sudo -n when it must.
+# script reads them through sudo when it must, which may ask for the password.
 set -euo pipefail
 
 host=${GH0ST_HOST:?set GH0ST_HOST}
 name=${1:?process name, for example gh0st or M5CardputerZero-APPLaunch, or system}
 secs=${2:-60}
 
+# Runs the script on stdin on the device, with `sudo` or nothing before bash
+# and the rest as its arguments. The script goes as an argument, not on
+# ssh's stdin, so sudo can ask for a password on the terminal.
+on_device() {
+    local pre=$1 script
+    shift
+    script=$(cat)
+    local tty=() input=/dev/null
+    if { : </dev/tty; } 2>/dev/null; then
+        tty=(-t) input=/dev/tty
+    fi
+    # The command is built here on purpose and runs on the device.
+    # shellcheck disable=SC2029
+    ssh ${tty[@]+"${tty[@]}"} "$host" "$pre bash -c $(printf '%q' "$script") bash ${*:+$(printf '%q ' "$@")}" <"$input"
+}
+
 if [ "$name" = boot ]; then
     # Read only. Seconds since the kernel started, from systemd's monotonic
     # timestamps, so it works with the journal off. The firmware's time
     # before the kernel doesn't show here.
-    ssh "$host" bash -s <<'REMOTE'
+    on_device "" <<'REMOTE'
 at() {
     v=$(systemctl $3 show -p "$2" --value "$1" 2>/dev/null)
     if [ -n "$v" ] && [ "$v" != 0 ]; then awk -v u="$v" 'BEGIN {printf "%6.2f s", u / 1e6}'; else printf '     -'; fi
 }
 row() { printf '%-30s %s\n' "$1" "$2"; }
 echo "== $(systemd-analyze 2>/dev/null | head -1)"
-panel=$( { dmesg 2>/dev/null || sudo -n dmesg 2>/dev/null; } |
+panel=$( { dmesg 2>/dev/null || sudo dmesg 2>/dev/null; } |
     awk -F'[][]' '/Initialized panel-mipi-dbi/ {printf "%6.2f s", $2; exit}')
 row "panel DRM device"             "${panel:-     - (dmesg needs root)}"
 row "splash start"                 "$(at fb_load.service ExecMainStartTimestampMonotonic)"
@@ -53,8 +69,8 @@ fi
 
 if [ "$name" = system ]; then
     # Read only: nothing here changes the system being measured. Root reads
-    # every process's PSS; both dev setups have passwordless sudo.
-    ssh "$host" sudo -n bash -s -- "$secs" <<'REMOTE'
+    # every process's PSS.
+    on_device sudo "$secs" <<'REMOTE'
 secs=$1
 irq() { awk '/dwc2|mmc|spi/ {for (i = 2; i <= 5; i++) s += $i} END {print s}' /proc/interrupts; }
 ctx() { awk '/^ctxt/ {print $2}' /proc/stat; }
@@ -82,14 +98,14 @@ REMOTE
     exit 0
 fi
 
-ssh "$host" bash -s -- "$name" "$secs" <<'REMOTE'
+on_device "" "$name" "$secs" <<'REMOTE'
 set -euo pipefail
 name=$1 secs=$2
 pid=$(pgrep -o -f "/$name( |$)" || pgrep -o -f "$name")
 ticks=$(getconf CLK_TCK)
 cpu() { awk '{print $14 + $15}' "/proc/$pid/stat"; }
 # Every thread's switches: /proc/PID/status counts the main thread only.
-rd() { cat "$@" 2>/dev/null || sudo -n cat "$@"; }
+rd() { cat "$@" 2>/dev/null || sudo cat "$@"; }
 switches() { rd /proc/"$pid"/task/*/status | awk '/ctxt_switches/ {s += $2} END {print s}'; }
 threads() { awk '/^Threads/ {print $2}' "/proc/$pid/status"; }
 echo "process   $name (pid $pid, $(threads) threads)"

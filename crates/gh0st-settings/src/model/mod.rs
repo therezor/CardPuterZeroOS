@@ -96,6 +96,8 @@ pub enum Setting {
     AppInput(String),
     /// It sees the device's keyboard, not one of its own.
     AppKeyboard(String),
+    /// It may run Kali's network tools with two caps (docs/kali.md).
+    AppNetTools(String),
     WifiRadio,
     Bluetooth,
     NetworkTime,
@@ -107,6 +109,8 @@ pub enum Setting {
     Ip6Privacy,
     /// What was copied stays through the lock.
     ClipboardKeep,
+    /// The lock screen says what plays.
+    LockMedia,
     /// Apps add the files they open to the shared recent list.
     RecentRemember,
     /// The lock screen asks for the password.

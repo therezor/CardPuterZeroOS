@@ -180,7 +180,27 @@ fn check_inner(given: Option<Vec<u8>>, fresh: bool) -> Auth {
     let Some(user) = user_name(caller) else {
         return Auth::Failed(format!("no user {caller}"));
     };
-    match check_as(caller, &user, ppid, given, fresh) {
+    // SAFETY: plain syscall. A changed parent means the caller died.
+    let same = || unsafe { libc::getppid() } == ppid;
+    match check_as(caller, &user, ppid, given, fresh, &same) {
+        Ok(a) => a,
+        Err(e) => Auth::Failed(format!("{DIR}: {e}")),
+    }
+}
+
+/// For a caller on a socket, not through pkexec (`net-tool`): the device
+/// user's process `pid`, still there while `alive` says so. The grace
+/// holds for that process, as for a pkexec caller's parent.
+pub fn check_peer(uid: u32, pid: i32, given: Vec<u8>, alive: &dyn Fn() -> bool) -> Auth {
+    // SAFETY: plain syscall with no arguments.
+    if unsafe { libc::geteuid() } != 0 {
+        return Auth::Failed("not root".into());
+    }
+    let Some(user) = user_name(uid) else {
+        return Auth::Failed(format!("no user {uid}"));
+    };
+    // Always given, empty when none was offered: stdin is the socket.
+    match check_as(uid, &user, pid, Some(given), false, alive) {
         Ok(a) => a,
         Err(e) => Auth::Failed(format!("{DIR}: {e}")),
     }
@@ -192,6 +212,7 @@ fn check_as(
     ppid: i32,
     given: Option<Vec<u8>>,
     fresh: bool,
+    alive: &dyn Fn() -> bool,
 ) -> std::io::Result<Auth> {
     let mut given = given;
     std::fs::DirBuilder::new()
@@ -248,8 +269,7 @@ fn check_as(
         return Ok(Auth::Wrong);
     }
     st.fails = 0;
-    // SAFETY: plain syscall. A changed parent means the caller died.
-    let same = unsafe { libc::getppid() } == ppid;
+    let same = alive();
     if !fresh {
         st.grace = (ppid > 1 && same && start > 0).then_some(Grace {
             uid,

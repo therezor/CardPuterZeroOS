@@ -1,7 +1,7 @@
 # User services for UID 1000. PipeWire starts from its socket only when an
-# app plays or records.
+# app plays or records. As in the system preset, the image build's own
+# `disable *` turns off the rest of the image's units.
 enable gh0st.service
 enable pipewire.socket
 enable pipewire-pulse.socket
 enable wireplumber.service
-disable *

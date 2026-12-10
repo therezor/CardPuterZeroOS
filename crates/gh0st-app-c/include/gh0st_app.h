@@ -463,7 +463,7 @@ enum {
     GH0ST_EDIT_NONE = 0,
     GH0ST_EDIT_CHANGED = 1,
     GH0ST_EDIT_SUBMIT = 2, /* Enter */
-    GH0ST_EDIT_OTHER = 3,
+    GH0ST_EDIT_OTHER = 3, /* A caret key: the text is the same */
 };
 
 /* `masked`: dots, for a password. */
@@ -548,6 +548,19 @@ uint64_t gh0st_cx_to_next_minute(const gh0st_cx *cx);
 uint64_t gh0st_cx_spawn(gh0st_cx *cx, const gh0st_str *argv, size_t argc);
 uint64_t gh0st_cx_spawn_with_input(gh0st_cx *cx, const gh0st_str *argv, size_t argc,
                                    const uint8_t *input, size_t len);
+
+/* Runs a Network tool (docs/kali.md) in Kali with CAP_NET_RAW and
+ * CAP_NET_ADMIN only, for an app with X-Gh0st-Permissions=nettools that
+ * the user granted it. Its lines and end come to `job`; the SDK asks for
+ * the password. A refusal is a line, then exit 210 (password), 211 (no
+ * grant), 212 (not listed), 213 (no Kali), 214 (interface in use) or 215.
+ * `_on` readies Wi-Fi interface `iface` first, in monitor mode if asked.
+ * Returns 0 for an empty argv. */
+uint64_t gh0st_cx_net_tool(gh0st_cx *cx, const gh0st_str *argv, size_t argc);
+uint64_t gh0st_cx_net_tool_on(gh0st_cx *cx, gh0st_str iface, bool monitor,
+                              const gh0st_str *argv, size_t argc);
+/* ~/.local/share/net-tools/<app>: where a Network tool runs and writes. */
+gh0st_str gh0st_cx_net_tool_folder(gh0st_cx *cx);
 
 /* An fd of the app's own in the loop: `ready` when it is readable. */
 uint64_t gh0st_cx_watch(gh0st_cx *cx, int fd);

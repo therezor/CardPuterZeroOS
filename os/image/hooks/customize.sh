@@ -29,17 +29,25 @@ PARTUUID=$PARTUUID_ROOT  /               ext4  noatime,commit=60,errors=remount-
 /home                    /home           none  bind,noatime,nodev,nosuid  0  0
 FSTAB
 
-# Only the units in our presets stay enabled. The tmpfiles timer is static,
-# so it is masked: /tmp is a tmpfs and the daily wakeup buys nothing.
-# systemd-backlight would restore the brightness saved at shutdown, often 0
-# after the screen timed out; the driver starts it lit and gh0st restores
-# the user's level. Stock masks it too.
+# Only the units in our presets stay enabled. The `disable *` is the
+# build's alone: on the device, deb-systemd-helper presets a package's
+# units on its first install, so a shipped one would keep every later
+# package's service off. 11- sorts after our 10-gh0st.preset and before
+# Debian's 90-systemd.preset.
+for kind in system user; do
+    echo 'disable *' > "$root/usr/lib/systemd/$kind-preset/11-gh0st-image.preset"
+done
 ch systemctl preset-all >/dev/null 2>&1
 ch systemctl --global preset-all >/dev/null 2>&1
+rm "$root"/usr/lib/systemd/{system,user}-preset/11-gh0st-image.preset
 # NetworkManager.service lists wait-online in Also=, so its preset turns it
 # back on. Nothing here waits for the network. The dispatcher stays: it is
 # started over D-Bus per event, and NetworkManager logs a failure without it.
 ch systemctl disable -q NetworkManager-wait-online.service
+# The tmpfiles timer is static, so it is masked: /tmp is a tmpfs and the
+# daily wakeup buys nothing. systemd-backlight would restore the brightness
+# saved at shutdown, often 0 after the screen timed out; the driver starts
+# it lit and gh0st restores the user's level. Stock masks it too.
 ch systemctl mask -q systemd-tmpfiles-clean.timer 'systemd-backlight@backlight:backlight.service'
 
 # mmdebstrap marks its whole base set manual. Keep that for what the image
@@ -51,7 +59,9 @@ keep=$( { tr , '\n' <<< "$ROOTS"
 auto=$(ch apt-mark showmanual | sort | comm -23 - <(echo "$keep"))
 [ -z "$auto" ] || ch apt-mark auto $auto > /dev/null
 
-# Per-device identity is made on the device, never baked in.
+# Per-device identity is made on the device, never baked in. machine-id
+# stays as an empty file: a missing one is a first boot to systemd, which
+# then presets every unit, and without `disable *` enables them all.
 rm -f "$root"/etc/ssh/ssh_host_*
 : > "$root/etc/machine-id"
 rm -f "$root/var/lib/systemd/random-seed" "$root/var/lib/dbus/machine-id"

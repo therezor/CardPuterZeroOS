@@ -267,6 +267,9 @@ private:
         if (verb == "next" && m.size() >= 4 && cur_) {
             std::string why;
             next_ = start(at(2), cur_->w, cur_->h, "paused", gh0st::pathOf(m.back()), why);
+            // Said now, so the app can name the one after.
+            if (!next_)
+                say({"playerr", at(2), why});
             return;
         }
         if (!cur_)

@@ -70,10 +70,10 @@ fn on_the_tv_every_key_goes_there_digits_too_and_fn_esc_is_esc() {
     d.keys("esc");
     assert_eq!(d.title(), "Desktop");
     assert_eq!(take(&log), ["release"]);
-    // Fn+Tab goes there and back too.
-    d.keys("fn+tab");
+    // Fn+Enter goes there and back too.
+    d.keys("fn+enter");
     assert_eq!(d.title(), "Keys on TV");
-    d.keys("fn+tab");
+    d.keys("fn+enter");
     assert_eq!(d.title(), "Desktop");
 }
 
@@ -97,8 +97,8 @@ fn modifiers_and_the_os_keys() {
     let got = take(&log);
     assert_eq!(got.first().map(String::as_str), Some("key 29 down"));
     assert!(got.contains(&"key 46 down".to_string()));
-    // Fn is the OS's: Fn+Tab took the press, and nothing else of it went.
-    d.keys("fn+tab");
+    // Fn is the OS's: Fn+Enter took the press, and nothing else of it went.
+    d.keys("fn+enter");
     assert!(
         take(&log)
             .iter()
@@ -177,7 +177,7 @@ fn the_tv_hears_where_the_keys_go() {
     assert_eq!(keys.get(), Some(false));
     d.keys("7");
     assert_eq!(keys.get(), Some(true));
-    d.keys("fn+tab");
+    d.keys("fn+enter");
     assert_eq!(keys.get(), Some(false));
     assert_eq!(d.lock_asks(), 0);
 }

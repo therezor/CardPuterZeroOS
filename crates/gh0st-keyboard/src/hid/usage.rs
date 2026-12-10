@@ -108,6 +108,7 @@ pub fn by_code(c: u16) -> Option<u8> {
         code::RIGHT => key::RIGHT,
         code::PAGEUP => key::PGUP,
         code::PAGEDOWN => key::PGDN,
+        code::HOME => key::HOME,
         code::END => key::END,
         code::INSERT => key::INSERT,
         code::DELETE => key::DELETE,
@@ -144,7 +145,6 @@ mod tests {
 
     #[test]
     fn os_and_symbol_codes_have_no_place() {
-        assert_eq!(by_code(code::HOME), None);
         assert_eq!(by_code(26), None); // the Sym layer's '!'
         assert_eq!(by_code(code::VOLUMEUP), None);
     }

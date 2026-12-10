@@ -116,10 +116,19 @@ playing notice, gone when Media is in front again. A video takes the
 player and stops it.
 
 While music plays, Media is `org.mpris.MediaPlayer2.gh0st_media` on the
-session bus: `playerctl`, a headset's buttons (through BlueZ's
-mpris-proxy) and any player widget see the track and press Play, Pause,
-Next, Previous, Stop and Seek. The name goes when the music stops. The bus
-fd joins the page's loop: no thread, and nothing wakes at idle.
+session bus: `playerctl`, `gh0st session` and any player widget see the
+track and press Play, Pause, Next, Previous, Stop and Seek. The name goes
+when the music stops. The bus fd joins the page's loop: no thread, and
+nothing wakes at idle.
+
+Through `gh0st session` the lock screen shows the track, and the media
+keys reach it (`docs/apps.md`, Session services). Fn+Q plays or pauses,
+W goes back and E skips, behind another app, on the lock screen and in
+the dark, which they leave dark. So do a headset's keys, which the shell
+reads from the headset's own evdev node. Fn alone still wakes the screen,
+on its release. A headset with one button counts taps: one plays or
+pauses, two skip, three go back. While the Keyboard is in front and
+connected, Fn+Q, W and E go to the computer it types into.
 
 ## The helper
 
@@ -152,7 +161,7 @@ Playing:
 | App to helper | Helper to app |
 |---|---|
 | `play open ID W H FLAGS PATH` | `frame SLOT SEQ W H` for each picture, `play ID POS DUR STATE DROPPED SLOW` each second and on a change |
-| `play next ID PATH` | opens the next track now; it plays the moment this one ends, and `play` then names it |
+| `play next ID PATH` | opens the next track now; it plays the moment this one ends, and `play` then names it. If it won't open, `playerr ID WHY` comes at once and the app names the song after it |
 | `play pause`, `play resume`, `play stop` | |
 | `play seek MS`, `play step` | a step shows the next picture while paused |
 | `play speed PERCENT` | 50 to 200, the sound at its own pitch |
@@ -226,10 +235,25 @@ PipeWire, so the loop's thread only moves finished pictures to the ring.
 - A sound track whose channels, sample format or rate change partway is
   resampled afresh at the change. The sound server's stream stays as it
   opened.
+- A damaged file, such as a broken download, can hold a frame with no
+  time, or times that jump ahead or back. Some are pieces of the song
+  stitched out of order. A frame with no time follows the one before.
+  Sound alone plays every frame in file order, at the sound server's
+  pace, and never waits on a frame's time. After a seek it skips frames
+  up to 10 s before the target, once. Play after a pause goes on from
+  where the sound stopped, with no seek.
+- Sound with no length, or whose time jumps by more than a second, has
+  times that can't be trusted. Its position then counts the sound
+  played. Its length is the file's size over the bytes a second of sound
+  took, shown after 5 s of sound and exact at the end. A seek goes to
+  the byte that rate gives. Before a second of sound has played there is
+  nothing to go by, so a seek starts it over.
 - `make playcheck`, then `playcheck --more CORPUS`, checks sound alone,
-  sound that turns from stereo to mono, a 4K video refused, a turned
-  video, a loop, A to B, a step, twice the speed and both kinds of
-  subtitle.
+  sound that turns from stereo to mono, damaged FLAC whose time jumps
+  ahead and back or that is stitched from pieces, a 4K video refused, a
+  turned video, a loop, A to B, a step, twice the speed and both kinds
+  of subtitle. `playcheck --play FILE [FROM_MS [SEEK_MS]]` follows one
+  file to its end, a line a second, and seeks ten seconds in.
 - `make bench` builds `bench`, which plays or shows a file as the helper
   does and prints pictures a second, drops, CPU and peak memory.
   `bench play FILE 10 software` keeps H.264 off the VPU.

@@ -182,6 +182,19 @@ fn esc_climbs_to_places_and_tab_keeps_each_side() {
 }
 
 #[test]
+fn arrows_move_the_caret_while_finding() {
+    let h = Home::new("find");
+    let (mut d, _) = drive(&h, fake(), Keyring::over(None));
+    keys(&mut d, "enter");
+    let music = d.title();
+    keys(&mut d, "n\ntype b\nfn+z\nfn+c\nfn+c");
+    assert_eq!(d.title(), music, "Left and Right stay in the folder");
+    assert!(d.dialog().is_none());
+    keys(&mut d, "esc\nfn+z");
+    assert_ne!(d.title(), music, "out of the search, Left goes up");
+}
+
+#[test]
 fn an_idle_folder_never_wakes() {
     let h = Home::new("idle");
     let (mut d, _) = drive(&h, fake(), Keyring::over(None));

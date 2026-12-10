@@ -109,18 +109,17 @@ pub struct Device {
     pub path: String,
     pub mac: String,
     pub name: String,
+    /// BlueZ's kind: `input-gaming`, `audio-card`...
+    pub icon: String,
     pub paired: bool,
     pub connected: bool,
 }
 
 impl Device {
-    /// Its name, or its MAC when it has none.
-    pub fn label(&self) -> &str {
-        if self.name.is_empty() {
-            &self.mac
-        } else {
-            &self.name
-        }
+    /// Its name, or what kind of device it is and the end of its address.
+    /// A gamepad often has no name until it is connected.
+    pub fn label(&self) -> String {
+        super::bt::label(&self.name, &self.mac, &self.icon)
     }
 }
 
@@ -159,6 +158,9 @@ pub struct AppRow {
     /// One of ours: it takes keys from the shell, so it has no switch for
     /// the device's keyboard.
     pub ours: bool,
+    /// It asks for Network tools (`X-Gh0st-Permissions=nettools`), so it
+    /// has their switch.
+    pub nettools: bool,
 }
 
 /// An app's sandbox rows: the switch, and what it may reach inside.
@@ -209,6 +211,15 @@ fn isolation_rows(a: &AppRow) -> Vec<Item> {
                 Act::Set(Setting::AppKeyboard(f())),
             ));
         }
+    }
+    // In a sandbox or not: the helper checks the grant either way.
+    if a.nettools {
+        rows.push(Item::new(
+            "crosshair",
+            "Network tools",
+            Value::Toggle(iso.grants.nettools),
+            Act::Set(Setting::AppNetTools(f())),
+        ));
     }
     // In a sandbox or not: the bridge loads either way.
     if a.input_methods {
@@ -316,6 +327,7 @@ pub struct State {
     pub clock_24h: bool,
     /// The clipboard stays through the lock.
     pub clipboard_keep: bool,
+    pub lock_media: bool,
     /// Apps add what they open to the recent list.
     pub recent_remember: bool,
     /// Files in the recent list now.
@@ -1329,8 +1341,8 @@ fn bluetooth(s: &State) -> Vec<Item> {
             ""
         };
         out.push(Item {
-            icon: Some(if d.connected { "check" } else { "" }),
-            label: d.label().to_string(),
+            icon: Some(super::bt::icon(&d.icon, d.connected)),
+            label: d.label(),
             value: Value::Text(state.into()),
             act: Act::Run(Command::Device(d.path.clone())),
             danger: false,
@@ -1375,6 +1387,12 @@ pub fn privacy(s: &State) -> Vec<Item> {
             "Keep copied text on lock",
             s.clipboard_keep,
             Setting::ClipboardKeep,
+        ),
+        set(
+            "music",
+            "Music on lock screen",
+            s.lock_media,
+            Setting::LockMedia,
         ),
         set(
             "clock",
@@ -2445,6 +2463,7 @@ mod tests {
                 "Send device name",
                 "IPv6 privacy address",
                 "Keep copied text on lock",
+                "Music on lock screen",
                 "Remember recent files",
                 "Keep logs"
             ]
@@ -2452,6 +2471,37 @@ mod tests {
         let on: Vec<Value> = (0..2).map(|i| p.item(i).unwrap().value.clone()).collect();
         assert_eq!(on, [false, true].map(Value::Toggle).to_vec());
         assert_eq!(p.item(1).unwrap().act, Act::Set(Setting::Ip6Privacy));
+    }
+
+    #[test]
+    fn network_tools_show_only_for_an_app_that_asks() {
+        let mut s = state();
+        s.apps = vec![AppRow {
+            file: "scanner.desktop".into(),
+            name: "Scanner".into(),
+            ..AppRow::default()
+        }];
+        let id = PageId::App("scanner.desktop".into());
+        let row = |s: &State| {
+            let p = build(&id, s);
+            (0..p.len())
+                .filter_map(|i| p.item(i))
+                .find(|it| it.label == "Network tools")
+                .map(|it| (it.value.clone(), it.act.clone()))
+        };
+        assert_eq!(row(&s), None);
+        s.apps[0].nettools = true;
+        assert_eq!(
+            row(&s),
+            Some((
+                Value::Toggle(false),
+                Act::Set(Setting::AppNetTools("scanner.desktop".into()))
+            ))
+        );
+        // Outside its sandbox too: the helper checks the grant either way.
+        s.apps[0].isolation.sandbox = false;
+        s.apps[0].isolation.grants.nettools = true;
+        assert_eq!(row(&s).map(|r| r.0), Some(Value::Toggle(true)));
     }
 
     #[test]
@@ -2595,7 +2645,7 @@ mod tests {
         let ink = |w: i32, row: &Row| {
             let mut c = Canvas::new(w, t.m.row_h);
             c.fill(c.bounds(), t.c.bg);
-            widgets::list_row(&mut c, &t, Rect::new(0, 0, w, t.m.row_h), row, false);
+            widgets::list_row(&mut c, &t, Rect::new(0, 0, w, t.m.row_h), row, false, None);
             let mut n = 0;
             for y in 0..t.m.row_h {
                 for x in 0..w {

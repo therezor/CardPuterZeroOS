@@ -74,12 +74,14 @@ pub(crate) fn map(raw: &keys::Key, typing: bool, chips: [bool; 4]) -> Option<Key
             keys::Nav::Right => Key::Right,
         });
     }
-    let key = match raw.code {
+    // A key script's Fn and a letter stand for the driver's key.
+    let key = match keys::layered(raw) {
         code::ESC => Key::Back,
         code::ENTER => Key::Enter,
         code::TAB => Key::Tab,
         code::BACKSPACE => Key::Backspace,
         code::DELETE => Key::Delete,
+        c if c != raw.code => Key::Other(c),
         c if raw.ctrl => Key::Ctrl(keys::base_char(c)?),
         c if raw.alt => Key::Alt(keys::base_char(c)?),
         c => match raw.ch {
@@ -128,6 +130,22 @@ mod tests {
         assert_eq!(map(&alt, false, [false; 4]), None);
         let x = press(&mut kb, code::X);
         assert_eq!(map(&x, true, [false; 4]), Some(Key::Alt('x')));
+    }
+
+    #[test]
+    fn a_scripts_fn_letter_is_the_drivers_key_on_a_typing_page() {
+        let mut kb = Keyboard::new(Vec::new());
+        kb.event(code::FN, 1, 0);
+        let n = press(&mut kb, 49);
+        assert_eq!(map(&n, true, [false; 4]), Some(Key::Other(code::END)));
+        let bksp = press(&mut kb, code::BACKSPACE);
+        assert_eq!(map(&bksp, true, [false; 4]), Some(Key::Delete));
+        let z = press(&mut kb, code::Z);
+        assert_eq!(map(&z, true, [false; 4]), Some(Key::Left));
+        // The device's own Fn+K: Home, with Fn still down.
+        let home = press(&mut kb, code::HOME);
+        assert_eq!(map(&home, true, [false; 4]), Some(Key::Other(code::HOME)));
+        assert_eq!(map(&home, false, [false; 4]), Some(Key::Other(code::HOME)));
     }
 
     #[test]

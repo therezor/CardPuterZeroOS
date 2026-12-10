@@ -56,9 +56,82 @@ pub fn blocked(root: &std::path::Path, radio: Radio) -> bool {
         .any(|d| read(d.join("type")).trim() == kind && read(d.join("soft")).trim() == "1")
 }
 
+/// `~/.local/state/gh0st/bluetooth-borrowed`: an app turned Bluetooth on
+/// for itself and has not turned it off yet. A power off can't save that
+/// off (systemd-rfkill conflicts with shutdown.target, and a flat battery
+/// saves nothing), so the session undoes a mark left from an earlier boot.
+/// The mark holds the boot's id, not a time: the clock can jump, or start
+/// from an old time after a flat battery.
+pub fn borrowed_path() -> Option<std::path::PathBuf> {
+    let home = std::env::var_os("HOME")?;
+    Some(std::path::PathBuf::from(home).join(".local/state/gh0st/bluetooth-borrowed"))
+}
+
+/// The kernel's id for this boot.
+pub fn boot_id() -> Option<String> {
+    let id = std::fs::read_to_string("/proc/sys/kernel/random/boot_id").ok()?;
+    Some(id.trim().to_string()).filter(|id| !id.is_empty())
+}
+
+/// Sets the mark at `path` for this boot, or clears it. Best effort:
+/// without it, only a power off with the radio borrowed goes wrong.
+pub fn mark_borrowed(path: &std::path::Path, on: bool) {
+    if on {
+        if let Some(dir) = path.parent() {
+            let _ = std::fs::create_dir_all(dir);
+        }
+        let _ = std::fs::write(path, boot_id().unwrap_or_default());
+    } else {
+        let _ = std::fs::remove_file(path);
+    }
+}
+
+/// Runs `block` if the mark at `path` comes from a boot other than `boot`,
+/// and clears the mark once it worked. A mark from this boot stays: a
+/// session restarted while an app holds the radio leaves it be.
+pub fn undo_borrowed(path: &std::path::Path, boot: &str, block: impl FnOnce() -> bool) {
+    let Ok(id) = std::fs::read_to_string(path) else {
+        return;
+    };
+    if id.trim() != boot && block() {
+        mark_borrowed(path, false);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_mark_is_undone_only_from_an_earlier_boot() {
+        let path = std::env::temp_dir()
+            .join(format!("gh0st-borrowed-{}", std::process::id()))
+            .join("bluetooth-borrowed");
+        let undo = |block: bool| {
+            let mut ran = false;
+            undo_borrowed(&path, "this-boot", || {
+                ran = true;
+                block
+            });
+            (ran, path.exists())
+        };
+        assert_eq!(undo(true), (false, false), "no mark");
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, "this-boot\n").unwrap();
+        assert_eq!(undo(true), (false, true), "set during this boot");
+        std::fs::write(&path, "an-earlier-boot\n").unwrap();
+        assert_eq!(undo(false), (true, true), "the block failed: try again");
+        assert_eq!(undo(true), (true, false), "blocked, and the mark goes");
+        mark_borrowed(&path, true);
+        assert_eq!(
+            std::fs::read_to_string(&path).unwrap(),
+            boot_id().unwrap_or_default(),
+            "a mark holds the boot's id"
+        );
+        mark_borrowed(&path, false);
+        assert!(!path.exists());
+        std::fs::remove_dir(path.parent().unwrap()).unwrap();
+    }
 
     #[test]
     fn wlan_on_needs_both_switches_open_and_blocked_reads_soft() {

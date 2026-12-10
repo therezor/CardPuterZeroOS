@@ -125,8 +125,9 @@ pub struct Bars {
     pub(crate) menu: bool,
     /// The hint bar while typing.
     pub(crate) hints: Vec<(String, String)>,
-    /// The query, while a search is active: it takes the hint bar's place.
-    pub(crate) search: Option<String>,
+    /// The query and its caret, while a search is active: it takes the
+    /// hint bar's place.
+    pub(crate) search: Option<(String, usize)>,
     /// The menu chip alone, in the bottom right corner of a full screen.
     pub(crate) corner: bool,
     /// The action bar lies over the page, which keeps the whole height.
@@ -226,7 +227,9 @@ impl Bars {
     /// how to leave. The page must be typing then. Its `hints`, if any, go
     /// on the bar's right in place of `Esc cancel`: a find's next and back.
     pub fn search(mut self, search: &Search) -> Bars {
-        self.search = search.active().then(|| search.query().to_string());
+        self.search = search
+            .active()
+            .then(|| (search.query().to_string(), search.caret()));
         self
     }
 

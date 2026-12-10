@@ -47,19 +47,28 @@ From M5's documentation and device tree (Sources, below), not measured.
   V, Space, Enter, Tab, Esc and the modifiers: Fn+Q/W/E media keys,
   Fn+U/I brightness, Fn+J SysRq, Fn+L/M PgUp/PgDn, Fn+N End, Fn+B Insert,
   Fn+1..0 F1 to F10, Fn+O/P F11/F12, Fn+Bksp Delete.
-- Fn+Esc keeps the Esc code: the reader sees Fn (389) down, Esc down, Esc
-  up, Fn up. A tapped Fn gives the same sequence as a held one: the driver
-  holds a one-shot Fn down until the next key comes up. Plain Esc comes alone.
-  Measured with a raw evdev read.
+- Fn+Esc keeps the Esc code: with Fn held, the reader sees Fn (389) down,
+  Esc down, Esc up, Fn up. Plain Esc comes alone. Measured with a raw evdev
+  read.
+- Shift, Fn and Sym latch in the driver (`tca8418_fsm.c`). Tapped, the next
+  key press takes the layer, and the modifier comes up right after that
+  press: Fn down, Esc down, Fn up, Esc up. A second key in a fast rollover
+  comes plain. A key pressed while one is held makes it a plain hold, so a
+  fast chord leaves nothing latched. Tapped twice within 300 ms, it stays
+  down until tapped again; no Caps Lock code comes.
+- `os/kernel/m5-patches/tca8418-oneshot-release.patch` makes them so. Stock
+  kept a tap down until every other key was up. A chord let go within
+  300 ms latched the modifier for the next key, so a fast Fn+Tab turned
+  the next Fn+Tab into a plain Tab.
 - Ctrl is one-shot in the driver too: tapped, it stays down until the next
-  key comes up, so Ctrl then C reads as Ctrl+C. Shift tapped twice stays
-  down until tapped again; no Caps Lock code comes. Alt is a plain key.
+  key comes up, so Ctrl then C reads as Ctrl+C. Alt is a plain key.
 - Fn then Alt reads as Alt with Fn held, and the next key comes plain: the
   Keyboard app's latch. Fn+Tab and Fn+Enter read as Tab and Enter with Fn
   held, and so do Fn+G and Fn+Y. Fn+J is SysRq. Sym then A reads as code 79
   (`;`).
 - Fn+Q, W and E send 164 (play or pause), 165 (previous) and 163 (next).
-  Nothing on the device acts on them.
+  The shell sends them to the player that shows, through `gh0st session`,
+  and reads a headset's consumer keys from its own evdev node too.
 - The only side button is power/boot. It sends no key event.
 - The side switch to Slave drops the hub (Ethernet, USB-A, the other USB-C)
   and every USB drive on it; back on Host the hub and the Ethernet chip come back in about 2 s. The
@@ -380,7 +389,7 @@ difference.
 
 ## Sound of a paused app
 
-Stock Music playing, then stopped with Fn+K, on Gh0st OS with the charger
+Stock Music playing, then paused from the switcher, on Gh0st OS with the charger
 in, so no current figures. Wakeups a second over 20 s of PipeWire's threads
 (its and pipewire-pulse's data loops, pipewire-pulse's main loop) and
 schedutil's `sugov` thread, which follow the screen less than the system
@@ -710,14 +719,14 @@ package (Sources, below).
 
 ## Camera (`gh0st-camd --probe`)
 
-- IMX219 at `/base/soc/i2c0mux/i2c@1/imx219@10`, libcamera v0.7.2+rpt20260817.
-  Pixel array 3280x2464. Modes: 640x480, 1640x1232, 1920x1080, 3280x2464.
+- IMX219 at `/base/soc/i2c0mux/i2c@1/imx219@10`, libcamera v0.8.0+rpt20261104.
+  Pixel array 3296x2480, of which 3280x2464 at (8, 8) reads out. Modes: 640x480, 1640x1232, 1920x1080, 3280x2464.
 - `Rotation` is 180: the sensor sits upside down, and libcamera flips it.
 - The ISP gives the preview at its own size: 226x170 (stride 480) for
   photos, 302x170 for video. In photo mode it is RGB565, and nothing is
   scaled or converted on the CPU. In video mode it is YUV420 (below).
-- `ScalerCrop` max is 3280x2464 at (0, 0) in the binned mode and
-  1920x1080 at (680, 692) in the 1080p crop.
+- `ScalerCrop` max is 3280x2464 at (8, 8) in the binned mode and
+  1920x1080 at (688, 700) in the 1080p crop.
 - CMA: with libcamera's defaults (four raw buffers) an 8 MP still fails to
   allocate. Two raw buffers drop 1 to 5 frames in 5 s at 1080p30; three
   (`camd/vc4.yaml`) don't. Photos take two (`camd/vc4-photo.yaml`): the

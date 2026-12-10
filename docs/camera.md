@@ -1,9 +1,10 @@
 # Camera
 
 `gh0st-camera` takes photos and video with sound with the CardputerZero's
-IMX219, and its gallery plays the videos back. It is an SDK app: the screen,
-the keys, the settings and the files. A helper it starts, `gh0st-camd`,
-owns libcamera, the encoders and the player.
+IMX219, or photos and a preview from a USB webcam, and its gallery plays the
+videos back. It is an SDK app: the screen, the keys, the settings and the
+files. A helper it starts, `gh0st-camd`, owns libcamera, the encoders and
+the player.
 
 The helper (`camd/`) takes the preview, 8 MP photos with EXIF and a
 film look, zoom, thumbnails, 1080p30 and 720p30 video with AAC sound, and plays videos. The
@@ -20,7 +21,7 @@ Read from M5's page and the stock app's EXIF strings, then measured with
 |---|---|
 | Sensor | Sony IMX219, 8 MP (3280x2464), 1/4", on CSI-2. Not on the Lite |
 | Lens | 2.85 mm f/2.0, fixed focus (10 cm to infinity), about 77° across |
-| Driver | `dtoverlay=imx219` (2 lanes), unicam, libcamera 0.7 `vc4` with the VPU's ISP |
+| Driver | `dtoverlay=imx219` (2 lanes), unicam, libcamera 0.8 `vc4` with the VPU's ISP |
 | Modes | 3280x2464 at 21 fps, 1920x1080 crop at 47, 1640x1232 binned at 41, 640x480 at 200 |
 | H.264 | `/dev/video11`, level 4.1 (4.0 if the encoder refuses it), at most 1920 wide: 1080p30 is the ceiling |
 | JPEG | `/dev/video31` stops at 1920 wide, so 8 MP stills encode in software |
@@ -53,6 +54,39 @@ What that means for the best result:
   does not fit, so a photo stops the preview, takes the still in the full
   mode and starts again. The IPA keeps exposure and white balance across
   that switch, so there is no settling wait.
+
+## USB webcams
+
+libcamera also claims a UVC webcam, and the helper uses it when it is the
+camera there. The pipeline gives one stream, where the Pi gives one for
+each role asked. So the preview is that stream, and there is no second
+output to record from.
+
+- Video mode previews from a mode up to 640x480, the nearest to 16:9, and
+  scales it in software. Photo mode previews from the largest mode under
+  1080p, the nearest to 4:3. Each frame is cropped to the view's shape, as
+  the Pi's `ScalerCrop` does, so a 4:3 webcam fills the wide view.
+- A photo is a frame of that running preview stream. The helper does not
+  stop and restart the camera for each shot: a UVC stream restart can
+  leave its USB endpoint halted on this hub (`dwc2_hc_halt`), with no
+  frames until a replug. The photo is the crop of that mode, not the
+  camera's largest.
+- There is no `ScalerCrop`, so zoom crops each frame in software. The
+  preview and the photo show the same crop, and the photo is the crop's
+  own pixels. A webcam also has no exposure or gain metadata, so the EXIF
+  says little beyond the date.
+- MJPEG comes first when the camera has it: at 640x480 it asks less of the
+  USB link than packed YUYV. YUYV is converted a pair at a time; MJPEG is
+  decoded by libjpeg-turbo. A photo decodes the frame straight to 8-bit
+  YUV. A frame that won't decode, or stops short, is passed over for the
+  next one. After three the shot fails rather than save a black or grey
+  picture, and the preview runs on. RGB565 and planar YUV420, when a
+  camera gives them, take the Pi's paths.
+- The Pi pipeline files (`vc4.yaml`, `vc4-photo.yaml`) name a `bcm2835`
+  target and do nothing for a UVC camera. Recording is refused with
+  `error norec`: it needs two streams and the Pi's H.264 encoder.
+- `--probe` prints the one stream, its format and its fps like any other
+  camera.
 
 ## Two processes
 
@@ -114,7 +148,7 @@ words are ignored both ways.
 | `playerr <why>` | The video can't play; the player has stopped |
 | `thumb <path> <slot> <seq> <w> <h>` | The picture `thumb` asked for |
 | `nothumb <path>` | It could not be made: the app's next ask can go |
-| `error nocamera`, `nomem`, `busy`, `io <why>` | Why it can't go on |
+| `error nocamera`, `nomem`, `busy`, `norec`, `io <why>` | Why it can't go on |
 
 ### The frame ring
 
@@ -227,9 +261,9 @@ it once the helper writes DNG.
   Auto's.
 
 - The screen stays on while the camera is in front (`awake`), recording or
-  not: framing a shot takes as long as it takes. Home, a lock or the power
-  key end it.
-- A pause (Fn+K, the screen going dark, a lock) stops a recording, saves it
+  not: framing a shot takes as long as it takes. Fn+Tab, a lock or the
+  power key end it.
+- A pause (Fn+Tab, the screen going dark, a lock) stops a recording, saves it
   and closes the sensor. The return starts the preview again.
 - Shooting stops with less than 64 MB free on the card.
 
@@ -426,6 +460,12 @@ repo publishes the builds made for the pinned libcamera
 
 ## Missing
 
+- **USB webcam video.** A UVC camera gives one stream, so video mode
+  previews but can't record. The encoder takes the Pi ISP's dmabufs, and a
+  webcam gives none.
+- **Webcam controls.** Zoom is a crop of the webcam's frame, so it has
+  fewer pixels than the Pi's sensor crop. A UVC camera often has no
+  exposure or gain controls either.
 - **Unmeasured.** The capture's latency against the picture, and whether
   the jack's input carries a headset's microphone.
 - **CMA.** Playing a 1080p clip leaves about 33 MB of the 64 MB pool, a

@@ -16,6 +16,7 @@ mod key;
 mod list;
 pub mod media;
 mod menu;
+mod nettool;
 mod page;
 pub mod portal;
 mod run;

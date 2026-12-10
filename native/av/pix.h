@@ -3,6 +3,7 @@
 // gh0st-mediad.
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <vector>
 
@@ -24,14 +25,24 @@ struct Yuv420 {
     }
 };
 
-// One frame as its source has it: RGB565 rows or YUV420 planes.
+// One frame as its source has it: RGB565 rows, YUV420 planes, a packed
+// YUYV row, or a JPEG. The last is what a UVC webcam gives.
 struct View {
-    enum Fmt { RGB565, YUV420 } fmt;
+    enum Fmt { RGB565, YUV420, YUYV, MJPEG } fmt;
     int w, h;
     const uint8_t *p[3];
     int stride[3];
     // YUV in 16 to 235 (video's BT.709) rather than 0 to 255 (sYCC).
     bool limited = false;
+    // A JPEG's bytes: an MJPEG buffer is as long as its JPEG, not a row.
+    size_t bytes = 0;
+    struct Area {
+        int x = 0, y = 0, w = 0, h = 0;
+    };
+    // The part of the frame that shows, in its pixels: all of it when w is
+    // 0. x and y are even, so a YUYV pair and a chroma sample stay whole.
+    Area crop{};
+    Area area() const { return crop.w > 0 && crop.h > 0 ? crop : Area{0, 0, w, h}; }
 };
 
 // A picture for the screen: RGB565 rows, packed.

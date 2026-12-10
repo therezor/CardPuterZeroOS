@@ -36,6 +36,17 @@ fn typing_and_saving_write_the_file() {
 }
 
 #[test]
+fn home_goes_to_the_line_start() {
+    let p = temp("home.txt", b"one\ntwo\n");
+    let mut d = open(&p, KeyModel::Modeless);
+    // A script names the driver's Fn+K `home`. The device sends it with
+    // Fn still down, as the second line does.
+    d.keys("fn+n\nhome\ntype >\nfn+x\nfn+n\ndown fn\nhome\nup fn\ntype <\nctrl+s");
+    d.wait(100);
+    assert_eq!(std::fs::read(&p).unwrap(), b">one\n<two\n");
+}
+
+#[test]
 fn undo_and_redo_reach_the_saved_text() {
     let p = temp("undo.txt", b"abc\n");
     let mut d = open(&p, KeyModel::Modeless);
@@ -438,7 +449,7 @@ fn edits_kept_when_paused_come_back_after_a_kill() {
     let p = temp("kept.txt", b"orig\n");
     let mut d = journaled(&p, &data);
     d.keys("type abc\nenter\nctrl+z\nctrl+y");
-    // Fn+K: the app goes behind and the journal reaches the card.
+    // Fn+Tab: the app goes behind and the journal reaches the card.
     d.pause();
     drop(d);
     assert_eq!(std::fs::read(&p).unwrap(), b"orig\n", "nothing saved");

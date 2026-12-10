@@ -261,7 +261,9 @@ A row points at its strings until `ui.list` returns. `gh0st_ui_apps` and
 
 A page with a `gh0st_field` returns true from `typing` while it has
 focus, passes it keys with `gh0st_field_key`, and draws it with
-`gh0st_ui_field`. `GH0ST_EDIT_SUBMIT` is Enter.
+`gh0st_ui_field`. `GH0ST_EDIT_SUBMIT` is Enter. `GH0ST_EDIT_OTHER` is a
+key that moved the caret and left the text as it was: Left, Right, Home,
+End, or Delete at the end. Stop there, or a list under a search moves too.
 
 A dialog is a card over the page. Fill a `gh0st_dialog` and ask:
 
@@ -301,6 +303,22 @@ void start(gh0st::Cx &cx) override {
 The library reaps every child. Start programs with `spawn`, never
 `fork` and `waitpid`. Start no threads: the loop sleeps until a key, a
 job, a timer or a watched fd (`gh0st_cx_watch`).
+
+### Network tools
+
+An app with `X-Gh0st-Permissions=nettools`, once the user grants it,
+runs Kali's network tools as jobs with the two network caps
+(`sdk.md`, Network tools). `gh0st_cx_net_tool(cx, argv, argc)` runs one;
+`gh0st_cx_net_tool_on(cx, iface, monitor, argv, argc)` readies a Wi-Fi
+interface first. The library asks for the password. A refusal is a
+line, then exit 210 to 215. `gh0st_cx_net_tool_folder` is where the tool
+writes. In C++:
+
+```cpp
+cx.net_tool({"nmap", "-sn", "192.168.1.0/24"}, [this](gh0st::Cx &, const gh0st::JobEvent &e) {
+    if (e.kind == gh0st::JobEvent::Line) last = std::string(e.line);
+});
+```
 
 ## Drawing your own
 

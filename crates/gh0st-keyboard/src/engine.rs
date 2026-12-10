@@ -8,7 +8,7 @@
 //! - Alt sends Command to an Apple host. The latch key gives the host key
 //!   the keyboard lacks (Win, Super, Search, or Option on Apple) to the next
 //!   key; pressed twice it taps that key alone.
-//! - Fn+Tab sends Home: Fn+K is the OS's.
+//! - Fn+K sends Home. Fn+Tab is the OS's and never reaches the app.
 //! - Keys the OS acts on are dropped. The host repeats held keys itself, so
 //!   the SDK's repeats are dropped too.
 
@@ -228,9 +228,7 @@ impl Engine {
         if os_key(c) {
             return None;
         }
-        let (usage, set, clear, named) = if c == code::TAB && k.fn_ {
-            (key::HOME, 0, 0, Named::Key("Home"))
-        } else if let Some(u) = usage::by_code(c) {
+        let (usage, set, clear, named) = if let Some(u) = usage::by_code(c) {
             (u, 0, 0, name(u, k.text))
         } else if let Some(ch) = k.text
             && let Some(s) = layout::stroke(ch)

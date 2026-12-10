@@ -6,12 +6,26 @@
 #include <memory>
 #include <new>
 
+#include <jerror.h>
+
 namespace gh0st {
 
 void onJpegError(j_common_ptr c)
 {
     longjmp(reinterpret_cast<JpegErr *>(c->err)->jb, 1);
 }
+
+namespace {
+
+// Warnings stay quiet. A webcam's frames often carry stray bytes before a
+// marker, which is harmless; data that stops short is not.
+void onJpegMessage(j_common_ptr c, int level)
+{
+    if (level < 0 && (c->err->msg_code == JWRN_JPEG_EOF || c->err->msg_code == JWRN_HIT_MARKER))
+        reinterpret_cast<JpegErr *>(c->err)->cut = true;
+}
+
+} // namespace
 
 // Box filter of one plane (`ch` interleaved channels) into dw x dh.
 void box(const uint8_t *src, int sw, int sh, int sstride, int ch, uint8_t *dst, int dw, int dh,
@@ -101,7 +115,7 @@ bool exifThumb(FILE *f, std::vector<uint8_t> &jpg)
 // shows, at the scale it is shown: libjpeg-turbo skips the rows above,
 // crops the columns, and scales the DCT. Zoom 1 fits the whole picture;
 // the most is one picture pixel to one screen pixel.
-bool decodeView(FILE *f, const std::vector<uint8_t> *mem, int w, int h, float zoom, float cx,
+bool decodeView(FILE *f, const uint8_t *mem, size_t len, int w, int h, float zoom, float cx,
                 float cy, std::vector<uint16_t> &out)
 {
     std::unique_ptr<std::vector<uint8_t>> rows = scratch();
@@ -120,7 +134,7 @@ bool decodeView(FILE *f, const std::vector<uint8_t> *mem, int w, int h, float zo
     // store, and the helper lives on.
     d.mem->max_memory_to_use = DECODE_MEMORY;
     if (mem)
-        jpeg_mem_src(&d, mem->data(), mem->size());
+        jpeg_mem_src(&d, mem, len);
     else
         jpeg_stdio_src(&d, f);
     jpeg_read_header(&d, TRUE);
@@ -194,30 +208,49 @@ bool jpegTo565(const std::string &path, int w, int h, float zoom, float cx, floa
     // gallery screen of tiles in milliseconds, not a decode of 8 MP each.
     std::vector<uint8_t> thumb;
     if (zoom <= 1 && w <= 160 && h <= 120 && exifThumb(f, thumb))
-        ok = decodeView(nullptr, &thumb, w, h, 1, 0.5f, 0.5f, out);
+        ok = decodeView(nullptr, thumb.data(), thumb.size(), w, h, 1, 0.5f, 0.5f, out);
     if (!ok)
-        ok = decodeView(f, nullptr, w, h, zoom, cx, cy, out);
+        ok = decodeView(f, nullptr, 0, w, h, zoom, cx, cy, out);
     fclose(f);
     return ok;
 }
 
 void viewTo565(const View &v, int w, int h, uint16_t *out)
 {
-    if (v.fmt == View::RGB565 && v.w == w && v.h == h) {
+    const View::Area a = v.area();
+    if (v.fmt == View::MJPEG) {
+        Pic pic;
+        if (v.p[0] && v.bytes &&
+            jpegRegionMem(v.p[0], v.bytes, a.x, a.y, a.w, a.h, w, h, DECODE_PIXELS, pic) &&
+            pic.w == w && pic.h == h)
+            memcpy(out, pic.px.data(), size_t(w) * h * 2);
+        else
+            std::fill(out, out + size_t(w) * h, 0);
+        return;
+    }
+    if (v.fmt == View::RGB565 && a.w == w && a.h == h) {
         for (int y = 0; y < h; y++)
-            memcpy(out + size_t(y) * w, v.p[0] + size_t(y) * v.stride[0], size_t(w) * 2);
+            memcpy(out + size_t(y) * w, v.p[0] + size_t(a.y + y) * v.stride[0] + size_t(a.x) * 2,
+                   size_t(w) * 2);
         return;
     }
     // Camera memory is uncached: reading it a byte at a time costs most of
     // a frame. Each source row comes out in one copy, then converts from
     // cache.
-    std::vector<uint8_t> row(size_t(v.w) * 2), urow(v.w / 2 + 1), vrow(v.w / 2 + 1);
+    // Two bytes past a YUYV row: an odd width's last pixel has a V of its
+    // own, beyond the pair.
+    std::vector<uint8_t> row(size_t(v.w) * 2 + 2), urow(v.w / 2 + 1), vrow(v.w / 2 + 1);
     int lastY = -1, lastC = -1;
     for (int y = 0; y < h; y++) {
-        int sy = int(int64_t(y) * v.h / h);
+        int sy = a.y + int(int64_t(y) * a.h / h);
         if (sy != lastY) {
-            memcpy(row.data(), v.p[0] + size_t(sy) * v.stride[0],
-                   v.fmt == View::RGB565 ? size_t(v.w) * 2 : size_t(v.w));
+            size_t n = v.fmt == View::RGB565 || v.fmt == View::YUYV ? size_t(v.w) * 2
+                                                                     : size_t(v.w);
+            memcpy(row.data(), v.p[0] + size_t(sy) * v.stride[0], n);
+            if (v.fmt == View::YUYV) {
+                row[n] = 128;
+                row[n + 1] = 128;
+            }
             lastY = sy;
         }
         // An odd width's last column has a chroma sample of its own.
@@ -228,9 +261,13 @@ void viewTo565(const View &v, int w, int h, uint16_t *out)
         }
         uint16_t *o = out + size_t(y) * w;
         for (int x = 0; x < w; x++) {
-            int sx = int(int64_t(x) * v.w / w);
+            int sx = a.x + int(int64_t(x) * a.w / w);
             if (v.fmt == View::RGB565) {
                 memcpy(&o[x], &row[size_t(sx) * 2], 2);
+            } else if (v.fmt == View::YUYV) {
+                size_t base = size_t(sx & ~1) * 2;
+                int Y = row[size_t(sx) * 2], U = row[base + 1], V = row[base + 3];
+                o[x] = v.limited ? yuv565Video(Y, U, V) : yuv565(Y, U, V);
             } else {
                 int Y = row[sx], U = urow[sx / 2], V = vrow[sx / 2];
                 o[x] = v.limited ? yuv565Video(Y, U, V) : yuv565(Y, U, V);
@@ -291,8 +328,10 @@ bool jpegHeader(FILE *f, const std::vector<uint8_t> *mem, int &w, int &h, int &o
     return w > 0 && h > 0;
 }
 
-bool jpegRegion(FILE *f, const std::vector<uint8_t> *mem, double sx, double sy, double sw,
-                double sh, int ow, int oh, double maxPixels, Pic &out)
+namespace {
+
+bool region(FILE *f, const uint8_t *mem, size_t len, double sx, double sy, double sw, double sh,
+            int ow, int oh, double maxPixels, Pic &out)
 {
     std::unique_ptr<std::vector<uint8_t>> rows = scratch();
     std::vector<uint8_t> fit;
@@ -307,7 +346,7 @@ bool jpegRegion(FILE *f, const std::vector<uint8_t> *mem, double sx, double sy, 
     jpeg_create_decompress(&d);
     d.mem->max_memory_to_use = DECODE_MEMORY;
     if (mem)
-        jpeg_mem_src(&d, mem->data(), mem->size());
+        jpeg_mem_src(&d, mem, len);
     else
         jpeg_stdio_src(&d, f);
     jpeg_read_header(&d, TRUE);
@@ -358,6 +397,103 @@ bool jpegRegion(FILE *f, const std::vector<uint8_t> *mem, double sx, double sy, 
     out.px.resize(size_t(ow) * oh);
     for (size_t i = 0; i < out.px.size(); i++)
         out.px[i] = pack565(fit[i * 3], fit[i * 3 + 1], fit[i * 3 + 2]);
+    return true;
+}
+
+} // namespace
+
+bool jpegRegion(FILE *f, const std::vector<uint8_t> *mem, double sx, double sy, double sw,
+                double sh, int ow, int oh, double maxPixels, Pic &out)
+{
+    return region(f, mem ? mem->data() : nullptr, mem ? mem->size() : 0, sx, sy, sw, sh, ow, oh,
+                  maxPixels, out);
+}
+
+bool jpegRegionMem(const uint8_t *data, size_t len, double sx, double sy, double sw, double sh,
+                   int ow, int oh, double maxPixels, Pic &out)
+{
+    if (!data || !len)
+        return false;
+    return region(nullptr, data, len, sx, sy, sw, sh, ow, oh, maxPixels, out);
+}
+
+bool jpegToYuv(const uint8_t *data, size_t len, const View::Area &area, Yuv420 &out)
+{
+    out = Yuv420();
+    if (!data || !len)
+        return false;
+    std::unique_ptr<std::vector<uint8_t>> rows = scratch();
+    jpeg_decompress_struct d;
+    JpegErr err;
+    d.err = jpeg_std_error(&err.pub);
+    err.pub.error_exit = onJpegError;
+    err.pub.emit_message = onJpegMessage;
+    if (setjmp(err.jb)) {
+        jpeg_destroy_decompress(&d);
+        out = Yuv420();
+        return false;
+    }
+    jpeg_create_decompress(&d);
+    d.mem->max_memory_to_use = DECODE_MEMORY;
+    jpeg_mem_src(&d, data, len);
+    jpeg_read_header(&d, TRUE);
+    const int W = int(d.image_width), H = int(d.image_height);
+    if (double(W) * H > DECODE_PIXELS || W < 2 || H < 2) {
+        jpeg_destroy_decompress(&d);
+        return false;
+    }
+    const bool all = area.w <= 0 || area.h <= 0;
+    const int w = std::clamp(all ? W : area.w, 2, W) & ~1;
+    const int h = std::clamp(all ? H : area.h, 2, H) & ~1;
+    const int x = std::clamp(all ? 0 : area.x, 0, W - w);
+    const int y = std::clamp(all ? 0 : area.y, 0, H - h);
+    // The photo's own colour: JPEG's YCbCr is the full-range BT.601 that
+    // Yuv420 holds, and the accurate DCT keeps fine detail.
+    d.out_color_space = JCS_YCbCr;
+    d.dct_method = JDCT_ISLOW;
+    jpeg_start_decompress(&d);
+    JDIMENSION xoff = JDIMENSION(x), cw = JDIMENSION(w);
+    if (cw < d.output_width)
+        jpeg_crop_scanline(&d, &xoff, &cw);
+    if (y)
+        jpeg_skip_scanlines(&d, JDIMENSION(y));
+    const size_t stride = size_t(d.output_width) * 3;
+    if (!grow(*rows, stride * 2)) {
+        jpeg_destroy_decompress(&d);
+        return false;
+    }
+    try {
+        out.resize(w, h);
+    } catch (const std::bad_alloc &) {
+        jpeg_destroy_decompress(&d);
+        out = Yuv420();
+        return false;
+    }
+    const size_t skip = size_t(x - int(xoff)) * 3;
+    for (int r = 0; r < h; r += 2) {
+        JSAMPROW top = rows->data(), bot = rows->data() + stride;
+        jpeg_read_scanlines(&d, &top, 1);
+        jpeg_read_scanlines(&d, &bot, 1);
+        const uint8_t *a = top + skip, *b = bot + skip;
+        uint8_t *ya = &out.y[size_t(r) * w], *yb = ya + w;
+        for (int c = 0; c < w; c++) {
+            ya[c] = a[c * 3];
+            yb[c] = b[c * 3];
+        }
+        // Each chroma sample is the mean of its 2x2 block.
+        const size_t row = size_t(r / 2) * out.cw();
+        for (int c = 0; c < w / 2; c++) {
+            const uint8_t *p = a + c * 6, *q = b + c * 6;
+            out.u[row + c] = uint8_t((p[1] + p[4] + q[1] + q[4] + 2) / 4);
+            out.v[row + c] = uint8_t((p[2] + p[5] + q[2] + q[5] + 2) / 4);
+        }
+    }
+    jpeg_abort_decompress(&d);
+    jpeg_destroy_decompress(&d);
+    if (err.cut) {
+        out = Yuv420();
+        return false;
+    }
     return true;
 }
 

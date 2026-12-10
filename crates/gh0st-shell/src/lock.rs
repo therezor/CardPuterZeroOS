@@ -4,6 +4,7 @@
 
 use gh0st_core::keys::{Key, State, code};
 use gh0st_core::password::wipe;
+use gh0st_core::player::Playing;
 
 /// Enter must follow Tab within this.
 pub const TAB_ENTER_MS: u64 = 2000;
@@ -118,7 +119,8 @@ impl Lock {
         if k.state != State::Press {
             return Action::None;
         }
-        if k.is(code::TAB) {
+        // Tab then Enter unlocks; Fn+Tab is the switch key, not Tab.
+        if k.is(code::TAB) && !k.fn_ {
             self.tab_at = Some(now);
             return Action::None;
         }
@@ -163,6 +165,22 @@ impl Lock {
         wipe(&mut self.buf);
         self.buf.clear();
     }
+}
+
+/// What plays, as the lock shows it: an icon, and the title and artist, or
+/// the state alone when the player names neither.
+pub fn playing_line(p: &Playing) -> (&'static str, String) {
+    let icon = if p.on { "music" } else { "pause" };
+    let parts: Vec<&str> = [p.title.as_str(), p.artist.as_str()]
+        .into_iter()
+        .filter(|s| !s.is_empty())
+        .collect();
+    let text = match parts.is_empty() {
+        true if p.on => "Playing".to_string(),
+        true => "Paused".to_string(),
+        false => parts.join(" \u{b7} "),
+    };
+    (icon, text)
 }
 
 impl Drop for Lock {
@@ -310,6 +328,25 @@ mod tests {
         assert_eq!(l.typed(), 0);
         assert_eq!(l.key(&press(code::ESC), 3, true, true), Action::Redraw);
         assert!(!l.field_open());
+    }
+
+    #[test]
+    fn the_line_names_the_track_or_the_state() {
+        let p = |on, title: &str, artist: &str| Playing {
+            on,
+            title: title.into(),
+            artist: artist.into(),
+        };
+        assert_eq!(
+            playing_line(&p(true, "Song", "Band")),
+            ("music", "Song \u{b7} Band".into())
+        );
+        assert_eq!(
+            playing_line(&p(false, "Song", "")),
+            ("pause", "Song".into())
+        );
+        assert_eq!(playing_line(&p(true, "", "")).1, "Playing");
+        assert_eq!(playing_line(&p(false, "", "")).1, "Paused");
     }
 
     #[test]

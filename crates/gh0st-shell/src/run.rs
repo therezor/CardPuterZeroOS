@@ -8,6 +8,7 @@
 //! app's page forwarded over the link (`mouse.rs`, docs/apps.md).
 
 use crate::folder_card::{self, FolderCard};
+use crate::gesture::MediaGesture;
 use crate::hold::{HeldKey, LOCK_HOLD_MS, TabHold};
 use crate::home::{self, Entry, Home, Icon, Layout, Mode, Picture, Size, Sort};
 use crate::lock::{self, Lock};
@@ -31,9 +32,13 @@ use gh0st_core::handlers;
 use gh0st_core::job::{self, Job};
 use gh0st_core::keyring::{Answer, ToDaemon, ToShell};
 use gh0st_core::keys::{self, Key, Keyboard, State, code};
+use gh0st_core::line::Outcome;
 use gh0st_core::link::{self, Link};
+use gh0st_core::media_keys::{Event as MediaEvent, MediaKeys};
+use gh0st_core::nettools;
 use gh0st_core::notify::{self, Dismissed, Notice};
 use gh0st_core::password::{self, Account, Tries};
+use gh0st_core::player::{self as playing, Playing, Verb};
 use gh0st_core::pointer::{self, Kind as PointerKind, Pointers};
 use gh0st_core::rfkill;
 use gh0st_core::rt;
@@ -222,6 +227,8 @@ enum Wake {
     Status,
     /// A notice was posted or removed.
     Notices,
+    /// A Network tool started or ended.
+    Tools,
 }
 
 /// A helper whose answer the shell is waiting for.
@@ -358,6 +365,8 @@ struct Shell {
     wake_to: Option<Screen>,
     /// `gh0st.lock.password`.
     lock_password: bool,
+    /// The lock says what plays (`gh0st.lock.media`).
+    lock_media: bool,
     /// `gh0st.lock.after`, or None for only by hand.
     lock_after_ms: Option<u64>,
     /// Apps on link version 3 were told `lock 1`: at the lock screen, or
@@ -446,6 +455,9 @@ struct Shell {
     low: LowBattery,
     net: Net,
     bluetooth: bool,
+    /// Network tools running now (`/run/gh0st-nettools`): the bar's mark,
+    /// and the tool beside its app's name in the switcher.
+    tools: Vec<nettools::Running>,
     clock: String,
     clock_at: u64,
     /// The next battery read while the screen is on.
@@ -477,8 +489,14 @@ struct Shell {
     openers: Vec<App>,
     /// Portal requests waiting for the keys to be up and the screen on.
     portal: std::collections::VecDeque<PortalAsk>,
-    home_armed: bool,
+    /// Fn+Tab went down on a shell screen: its release switches.
+    switch_armed: bool,
+    /// Fn+Tab went down over an app: that Tab is the shell's, up to its
+    /// release, and is never typed to the app.
+    tab_os: bool,
     swallow_release: Option<u16>,
+    /// Fn went down in the dark with no key since: its release wakes.
+    dark_fn: Option<u16>,
     /// Esc held on home: the fill toward the power dialog.
     esc_hold: HeldKey,
     /// The power dialog over home.
@@ -544,6 +562,12 @@ struct Shell {
     mouse_ok: bool,
     /// Mice and touchscreens on the device, while the shell reads them.
     pointers: Option<Pointers>,
+    /// A headset's volume and playback keys, while the shell reads them.
+    media: MediaKeys,
+    /// A headset's one central button, when it has no separate keys.
+    media_gesture: MediaGesture,
+    /// What plays, as `gh0st session` last said: for the lock screen.
+    playing: Option<Playing>,
     cursor: Cursor,
     /// What the button's press landed on, until its release.
     press: Option<Press>,
@@ -632,6 +656,10 @@ impl Shell {
         };
         let t = Theme::sized(theme::named(config.palette_name()), w, h);
         let on_device = sim.is_none();
+        let mut media = MediaKeys::new(input.device_path());
+        if on_device {
+            media.open();
+        }
         // Without overlays (M5's driver) the shell has no mouse at all. A
         // driver from before slot 2 has no cursor: a touch works, a mouse
         // can't be aimed.
@@ -693,6 +721,7 @@ impl Shell {
             unlock_to: Back::Home,
             wake_to: None,
             lock_password: config.lock_password(),
+            lock_media: config.lock_media(),
             lock_after_ms: config.lock_after_ms(),
             apps_locked: false,
             account: None,
@@ -727,6 +756,7 @@ impl Shell {
             low: LowBattery::default(),
             net: Net::None,
             bluetooth: false,
+            tools: nettools::running(Path::new(nettools::JOBS)),
             clock: "--:--".into(),
             clock_at: 0,
             battery_at: 0,
@@ -748,8 +778,10 @@ impl Shell {
             return_to: Vec::new(),
             openers: Vec::new(),
             portal: Default::default(),
-            home_armed: false,
+            switch_armed: false,
+            tab_os: false,
             swallow_release: None,
+            dark_fn: None,
             esc_hold: HeldKey::default(),
             power: None,
             rescan_at: None,
@@ -802,6 +834,9 @@ impl Shell {
             prompt_pid: 0,
             mouse_ok,
             pointers: None,
+            media,
+            media_gesture: MediaGesture::default(),
+            playing: None,
             cursor: Cursor::new(cursor_slot),
             press: None,
             drag_to: None,
@@ -1195,6 +1230,12 @@ impl Shell {
                             self.ask_account(id, pid.parse().unwrap_or(0), app);
                         }
                     }
+                    Some(playing::LINE) => {
+                        self.playing = Playing::parse(&m[1..]);
+                        if self.screen == Screen::Locked {
+                            self.dirty = true;
+                        }
+                    }
                     Some("lowmem") => {
                         if let Some(level) = m.get(1) {
                             self.low_memory(level);
@@ -1471,6 +1512,11 @@ impl Shell {
             Which::Session => {
                 self.front_told = -1;
                 self.drop_portal();
+                // The new one says again what plays.
+                self.playing = None;
+                if self.screen == Screen::Locked {
+                    self.dirty = true;
+                }
             }
             Which::Keyring => {
                 self.keyring_open = false;
@@ -1949,6 +1995,7 @@ impl Shell {
         self.terminal = terminal_of(&self.config);
         self.dark_ms = self.config.dark_ms();
         self.lock_password = self.config.lock_password();
+        self.lock_media = self.config.lock_media();
         self.lock_after_ms = self.config.lock_after_ms();
         self.dark_wifi_ms = self.config.dark_wifi_ms();
         self.set_animations();
@@ -2082,6 +2129,20 @@ impl Shell {
         if most > 0 { most } else { n }
     }
 
+    /// Watches the Network tools' folder once it exists.
+    fn watch_tools(&mut self) {
+        #[cfg(target_os = "linux")]
+        if !self.sim
+            && !self.watches.iter().any(|(w, _)| *w == Wake::Tools)
+            && Path::new(nettools::JOBS).is_dir()
+            && let Ok(w) = Watch::dirs(&[Path::new(nettools::JOBS)])
+        {
+            self.watches.push((Wake::Tools, w));
+            self.tools = nettools::running(Path::new(nettools::JOBS));
+            self.dirty = true;
+        }
+    }
+
     fn refresh_status(&mut self) {
         let (clock, at) = rt::clock_text(self.config.clock_24h());
         self.clock = clock;
@@ -2134,6 +2195,8 @@ impl Shell {
         let mut steps = Vec::new();
         let mut moved = Vec::new();
         let mut pointer_fds = Vec::new();
+        let mut media_fds = Vec::new();
+        let mut media_keys: Vec<MediaEvent> = Vec::new();
         loop {
             self.sync_app_bar();
             self.sync_pointers();
@@ -2182,6 +2245,9 @@ impl Shell {
                 (shell && self.screen == Screen::Home)
                     .then(|| self.power.as_ref().and_then(Power::hold_at))
                     .flatten(),
+                (shell && self.screen == Screen::Home && self.power.is_none())
+                    .then(|| self.home.marquee_at())
+                    .flatten(),
                 self.dark_at(),
                 self.dim_at(),
                 (shell && self.screen == Screen::Locked)
@@ -2193,6 +2259,7 @@ impl Shell {
                 self.apps_lock_at(),
                 (self.low.warning() == Warning::Countdown).then_some(now + 1000),
                 self.input.next_at(),
+                self.media_gesture.next_at(),
                 shell
                     .then(|| match self.paced {
                         true => Some(now),
@@ -2238,6 +2305,11 @@ impl Shell {
             }
             let pointers_at = fds.len();
             fds.extend(pointer_fds.iter().map(|&fd| rt::pollfd(fd)));
+            // Each media device, then the watch, as `MediaKeys::fds`.
+            media_fds.clear();
+            self.media.fds(&mut media_fds);
+            let media_at = fds.len();
+            fds.extend(media_fds.iter().map(|&fd| rt::pollfd(fd)));
             if let Err(e) = rt::wait(&mut fds, deadline) {
                 eprintln!("gh0st shell: poll: {e}");
                 return 1;
@@ -2278,19 +2350,28 @@ impl Shell {
                 }
             }
             let (mut apps_changed, mut status_changed, mut notices_changed) = (false, false, false);
+            let mut tools_changed = false;
             for (i, (wake, w)) in self.watches.iter().enumerate() {
                 if rt::readable(&fds[2 + i]) && w.drain() {
                     match wake {
                         Wake::Apps => apps_changed = true,
                         Wake::Status => status_changed = true,
                         Wake::Notices => notices_changed = true,
+                        Wake::Tools => tools_changed = true,
                     }
                 }
             }
             if notices_changed {
                 self.reload_notices(true);
             }
+            if tools_changed {
+                self.tools = nettools::running(Path::new(nettools::JOBS));
+                self.dirty = true;
+            }
             if apps_changed {
+                // A shell older than the tools' folder: the upgrade that
+                // makes it brings new apps too.
+                self.watch_tools();
                 // Apps change in bursts while the Store installs; settle first.
                 self.rescan_at = Some(now + RESCAN_DEBOUNCE_MS);
             }
@@ -2311,6 +2392,16 @@ impl Shell {
             }
             if fds[services_at..pointers_at].iter().any(rt::readable) {
                 self.services_said();
+            }
+            media_keys.clear();
+            for (i, &fd) in media_fds.iter().enumerate() {
+                let revents = fds[media_at + i].revents;
+                if revents != 0 {
+                    self.media.ready(fd, revents, &mut media_keys);
+                }
+            }
+            for e in media_keys.drain(..) {
+                self.on_media_key(e, now);
             }
             steps.clear();
             self.input.steps(now, rt::readable(&fds[0]), &mut steps);
@@ -2336,14 +2427,23 @@ impl Shell {
                 if c == code::ESC && v != 2 {
                     self.esc_down = v == 1;
                 }
+                // Fn+Tab switches apps: that Tab is the shell's alone, from
+                // its press to its release, even if Fn comes up first.
+                if c == code::TAB && v == 1 {
+                    self.tab_os = self.app_front() && self.kb.fn_held(now);
+                }
+                let os_tab = c == code::TAB && self.tab_os;
                 // Over an app the shell only listens: Tab reaches the app too.
-                if self.app_front() {
+                if self.app_front() && !os_tab {
                     self.tab_hold.key(c, v, now, self.held.len() == 1);
                     // One the shell types into gets every key, as it would
                     // from the device.
                     if let Some(t) = self.tasks.front() {
                         t.type_key(c, v);
                     }
+                }
+                if os_tab && v == 0 {
+                    self.tab_os = false;
                 }
                 if let Some(k) = self.kb.event(c, v, now) {
                     self.on_key(k, now);
@@ -2510,6 +2610,9 @@ impl Shell {
 
     fn on_timers(&mut self, now: u64) {
         self.player.tick(now);
+        if let Some(v) = self.media_gesture.tick(now) {
+            self.player_verb(v);
+        }
         if let Some(k) = self.kb.repeat_due(now) {
             self.on_key(k, now);
         }
@@ -2570,6 +2673,9 @@ impl Shell {
         }
         if self.screen == Screen::Home {
             self.power_tick(now);
+            if self.home.marquee_due(now) {
+                self.dirty = true;
+            }
         }
         // Any wake while something moves draws the next frame.
         if self.next_frame(now).is_some() {
@@ -2882,6 +2988,7 @@ impl Shell {
             battery: self.battery,
             net: self.net,
             bluetooth: self.bluetooth,
+            tools: !self.tools.is_empty(),
             notices: self.notices.len().min(u8::MAX as usize) as u8,
         }
     }
@@ -2985,7 +3092,7 @@ impl Shell {
     }
 
     /// Dark over an app: the shell takes the keyboard, then parks the app
-    /// as Fn+K does. An app that holds the keyboard itself or can't be
+    /// as Fn+Tab does. An app that holds the keyboard itself or can't be
     /// paused keeps the screen on: the shell can't see its keys or stop
     /// its drawing.
     fn dark_over_app(&mut self, now: u64) {
@@ -3068,6 +3175,9 @@ impl Shell {
     }
 
     fn go_dark(&mut self) {
+        if self.debug {
+            eprintln!("gh0st shell: dark");
+        }
         // Gone before the panel goes black, and hidden at the wake.
         self.cursor.hide();
         self.sync_cursor(rt::now_ms());
@@ -3164,6 +3274,9 @@ impl Shell {
     /// A key in the dark: the lock screen at rest once Lock after has
     /// passed, else straight back to where it was. True if it locked.
     fn wake(&mut self, now: u64) -> bool {
+        if self.debug {
+            eprintln!("gh0st shell: lit");
+        }
         let locked = lock_due(
             self.lock_secure || self.apps_locked,
             self.lock_from(),
@@ -3539,6 +3652,10 @@ impl Shell {
                     Some("lock") if t.ours => lock = true,
                     // Ours only: the Desktop, while sway reads the mice.
                     Some("mouse") if t.ours => t.takes_mouse = m.get(1).is_some_and(|v| v == "1"),
+                    // Ours only: the Keyboard, for the computer it types into.
+                    Some("media") if t.ours => {
+                        t.takes_media_keys = m.get(1).is_some_and(|v| v == "1");
+                    }
                     Some("inuse") if t.ours => {
                         let on = m.get(1).is_some_and(|v| v == "1");
                         released |= t.in_use && !on;
@@ -3553,6 +3670,7 @@ impl Shell {
                 t.link = None;
                 t.awake = false;
                 t.takes_mouse = false;
+                t.takes_media_keys = false;
                 regrab |= std::mem::take(&mut t.takes_keys);
                 released |= std::mem::take(&mut t.in_use);
             }
@@ -3585,7 +3703,7 @@ impl Shell {
         if leave && self.pending.is_none() {
             self.pending = Some(Pending::Leave);
         }
-        // The menu's Home row: as the Home key over the app.
+        // The menu's Home row: as Fn+Tab over the app.
         if home && self.pending.is_none() {
             self.pending = Some(Pending::Pause);
         }
@@ -4007,12 +4125,6 @@ impl Shell {
             }
             return;
         }
-        if k.is(code::HOME) {
-            if armed(&mut self.home_armed) {
-                self.notices_back();
-            }
-            return;
-        }
         if k.state == State::Release {
             return;
         }
@@ -4091,6 +4203,7 @@ impl Shell {
         let t = self.t;
         let mut bar = status_of("", self.battery, self.net, &[], None);
         bar.bluetooth = self.bluetooth;
+        bar.tools = !self.tools.is_empty();
         let date = rt::date_text();
         let wait = self.tries.wait(password::boottime());
         let pw_on = self.lock_password;
@@ -4105,7 +4218,17 @@ impl Shell {
             && pw_on
             && !self.probing
             && self.account.is_some_and(|a| a != Account::Password);
-        let note = if !self.lock.field_open() {
+        // What plays, on the pane at rest, unless the missing password
+        // needs it. The count of notices then goes at its end.
+        let playing = self
+            .playing
+            .as_ref()
+            .filter(|_| self.lock_media && !self.lock.field_open() && !no_password)
+            .map(lock::playing_line);
+        let count = self.notices.len().to_string();
+        let note = if playing.is_some() {
+            (!waiting.is_empty()).then_some((Tone::Info, count.as_str()))
+        } else if !self.lock.field_open() {
             if no_password {
                 Some((Tone::Info, "No password set"))
             } else {
@@ -4127,6 +4250,7 @@ impl Shell {
             ready: !self.lock.checking && wait == 0,
             note,
             bell: !self.lock.field_open() && !no_password && !waiting.is_empty(),
+            line: playing.as_ref().map(|(icon, text)| (*icon, text.as_str())),
         };
         widgets::lock_screen(&mut self.canvas, &t, &bar, &l);
     }
@@ -4259,6 +4383,9 @@ impl Shell {
         if self.bye.is_some() {
             return;
         }
+        if k.state == State::Press && self.home.reset_marquee() {
+            self.dirty = true;
+        }
         // The key that woke the screen or closed a banner does nothing
         // more: not its repeats, not its release.
         if k.state != State::Press && self.swallow_release == Some(k.code) {
@@ -4275,6 +4402,31 @@ impl Shell {
             self.dirty = true;
             if s.app.is_some() {
                 self.swallow_release = Some(k.code);
+                return;
+            }
+        }
+        // In the dark a media key goes to the player and the screen stays
+        // dark, as with a headset's. Fn waits for the key it holds, and
+        // wakes on its release if none came.
+        if self.screen == Screen::Off && !self.media_keys_taken() {
+            let is_fn = k.is(code::FN) || k.is(code::FN_M5);
+            if k.state == State::Press {
+                self.dark_fn = is_fn.then_some(k.code);
+            }
+            if let Some(v) = Verb::of_key(k.code) {
+                if k.state == State::Press {
+                    self.player_verb(v);
+                }
+                return;
+            }
+            if is_fn {
+                if k.state == State::Release && self.dark_fn.take() == Some(k.code) {
+                    self.last_input = now;
+                    self.undim();
+                    if !self.app_front() {
+                        self.wake(now);
+                    }
+                }
                 return;
             }
         }
@@ -4334,6 +4486,29 @@ impl Shell {
             self.esc_hold.cancel();
             self.dirty = true;
         }
+        // Fn+Tab switches apps. Its release acts, even if Fn came up
+        // first, and held it never locks as Tab does.
+        if k.is(code::TAB) && k.state == State::Press && !k.fn_ {
+            // A lost release must not turn the next Tab into a switch.
+            self.switch_armed = false;
+        }
+        if k.is(code::TAB) && (k.fn_ || self.switch_armed) {
+            match k.state {
+                State::Press => self.switch_armed = true,
+                State::Release if std::mem::take(&mut self.switch_armed) => {
+                    let quiet = self.home_menu.is_some() || self.power.is_some();
+                    match self.screen {
+                        Screen::Switcher => self.switcher_back(),
+                        Screen::Notices => self.notices_back(),
+                        // Opened from home, the switcher starts on Home: what is in front.
+                        Screen::Home if !quiet => self.open_switcher(Back::Home, 0),
+                        _ => {}
+                    }
+                }
+                _ => {}
+            }
+            return;
+        }
         if self.screen == Screen::Home && self.power.is_some() {
             self.power_key(&k, now);
             return;
@@ -4368,19 +4543,6 @@ impl Shell {
             self.menu_key(k);
             return;
         }
-        if k.is(code::HOME) {
-            match k.state {
-                State::Press => self.home_armed = true,
-                State::Release if self.home_armed => {
-                    self.home_armed = false;
-                    // Opened from home, the switcher starts on Home: what is in front.
-                    let at = 0;
-                    self.open_switcher(Back::Home, at);
-                }
-                _ => {}
-            }
-            return;
-        }
         match self.home.mode() {
             Mode::Nav => self.nav_key(k),
             Mode::Search => self.search_key(k),
@@ -4388,38 +4550,118 @@ impl Shell {
     }
 
     /// Keys while an app is in front. The app reads them too: the shell
-    /// takes only the Home key, ESC held, and the global keys.
+    /// takes only Fn+Tab, which it never types to the app, ESC held, and
+    /// the global keys.
     fn app_key(&mut self, k: &Key) {
         if is_screenshot(k) && k.state == State::Press {
             let msg = screenshot_message(self.screenshot());
             self.toast(msg);
             return;
         }
-        if k.is(code::HOME) && k.state == State::Press {
+        if keys::switch_key(k) && k.state == State::Press {
             self.pending = Some(Pending::Pause);
+            return;
+        }
+        if keys::media_key(k.code) && self.media_keys_taken() {
             return;
         }
         self.global_key(k);
     }
 
+    /// The app in front keeps Fn+Q, W and E. A headset's keys never reach
+    /// it, so they still go to the player.
+    fn media_keys_taken(&self) -> bool {
+        self.tasks
+            .front()
+            .is_some_and(|t| t.ours && t.takes_media_keys)
+    }
+
+    /// A key on a headset. Its volume and mute work as the keyboard's do,
+    /// but say nothing while the screen is dark. Its transport keys go to
+    /// the player there too, without waking the screen.
+    fn on_media_key(&mut self, e: MediaEvent, now: u64) {
+        let (code, value) = match e {
+            // A press on a device that went never comes up.
+            MediaEvent::Gone(_) => {
+                self.media_gesture.reset();
+                return;
+            }
+            MediaEvent::Key { value: 2, .. } => return,
+            MediaEvent::Key {
+                device,
+                code: code::PLAYPAUSE,
+                value,
+                one_button: true,
+            } => {
+                self.media_gesture.key(device, value, now);
+                return;
+            }
+            MediaEvent::Key { code, value, .. } => (code, value),
+        };
+        let state = if value == 1 {
+            State::Press
+        } else {
+            State::Release
+        };
+        if self.screen == Screen::Off {
+            if state == State::Press {
+                match code {
+                    code::VOLUMEUP => {
+                        self.volume_key(true, false);
+                    }
+                    code::VOLUMEDOWN => {
+                        self.volume_key(false, false);
+                    }
+                    code::MUTE => {
+                        self.mute_key(false);
+                    }
+                    _ => {
+                        if let Some(v) = Verb::of_key(code) {
+                            self.player_verb(v);
+                        }
+                    }
+                }
+            }
+            return;
+        }
+        let k = Key {
+            code,
+            state,
+            ch: None,
+            text: None,
+            shift: false,
+            ctrl: false,
+            alt: false,
+            fn_: false,
+        };
+        self.global_key(&k);
+    }
+
     /// Keys that work everywhere, apps included: brightness, volume, mute,
-    /// screenshot.
+    /// screenshot, and the player's transport keys.
     fn global_key(&mut self, k: &Key) -> bool {
         if k.state == State::Release {
-            return matches!(
-                k.code,
-                code::BRIGHTNESSUP
-                    | code::BRIGHTNESSDOWN
-                    | code::VOLUMEUP
-                    | code::VOLUMEDOWN
-                    | code::MUTE
-                    | code::SYSRQ
-                    | code::PRINT
-            );
+            return keys::media_key(k.code)
+                || matches!(
+                    k.code,
+                    code::BRIGHTNESSUP
+                        | code::BRIGHTNESSDOWN
+                        | code::VOLUMEUP
+                        | code::VOLUMEDOWN
+                        | code::MUTE
+                        | code::SYSRQ
+                        | code::PRINT
+                );
         }
         if is_screenshot(k) && k.state == State::Press {
             let msg = screenshot_message(self.screenshot());
             self.toast(msg);
+            return true;
+        }
+        if let Some(v) = Verb::of_key(k.code) {
+            if k.state == State::Press {
+                self.player_verb(v);
+            }
             return true;
         }
         match k.code {
@@ -4433,34 +4675,52 @@ impl Shell {
                 }
                 true
             }
-            code::VOLUMEUP | code::VOLUMEDOWN => {
-                let step = if k.code == code::VOLUMEUP {
-                    config::VOLUME_STEP
-                } else {
-                    -config::VOLUME_STEP
-                };
-                let v = (self.volume.unwrap_or(50) as i32 + step).clamp(0, 100) as u8;
-                self.apply_volume(v);
-                let label = if self.muted == Some(true) {
-                    "Muted"
-                } else {
-                    "Volume"
-                };
-                self.show_level("volume-2", label, v);
-                true
-            }
-            code::MUTE => {
-                let muted = !self.muted.unwrap_or(false);
-                self.apply_mute(muted);
-                match (muted, self.volume) {
-                    (true, v) => self.show_level("volume-x", "Muted", v.unwrap_or(0)),
-                    (false, Some(v)) => self.show_level("volume-2", "Volume", v),
-                    (false, None) => self.toast("Sound on"),
-                }
-                true
-            }
+            code::VOLUMEUP => self.volume_key(true, true),
+            code::VOLUMEDOWN => self.volume_key(false, true),
+            code::MUTE => self.mute_key(true),
             _ => false,
         }
+    }
+
+    /// A media key's meaning, to whichever player `gh0st session` shows.
+    /// Nothing plays, or no session: nothing happens.
+    fn player_verb(&mut self, v: Verb) {
+        if self.debug || self.sim {
+            eprintln!("gh0st shell: player {}", v.word());
+        }
+        self.services.say_session(&[playing::LINE, v.word()]);
+    }
+
+    fn volume_key(&mut self, up: bool, show: bool) -> bool {
+        let step = if up {
+            config::VOLUME_STEP
+        } else {
+            -config::VOLUME_STEP
+        };
+        let v = (self.volume.unwrap_or(50) as i32 + step).clamp(0, 100) as u8;
+        self.apply_volume(v);
+        if show {
+            let label = if self.muted == Some(true) {
+                "Muted"
+            } else {
+                "Volume"
+            };
+            self.show_level("volume-2", label, v);
+        }
+        true
+    }
+
+    fn mute_key(&mut self, show: bool) -> bool {
+        let muted = !self.muted.unwrap_or(false);
+        self.apply_mute(muted);
+        if show {
+            match (muted, self.volume) {
+                (true, v) => self.show_level("volume-x", "Muted", v.unwrap_or(0)),
+                (false, Some(v)) => self.show_level("volume-2", "Volume", v),
+                (false, None) => self.toast("Sound on"),
+            }
+        }
+        true
     }
 
     /// An app of ours reads the mice itself: the Desktop's sway.
@@ -4607,6 +4867,9 @@ impl Shell {
         // Input, as a key is: the dark waits, and a dim screen comes back.
         self.last_input = now;
         self.undim();
+        if e.kind != PointerKind::Move && self.home.reset_marquee() {
+            self.dirty = true;
+        }
         if e.cursor {
             self.cursor.to(e.x, e.y);
         }
@@ -5123,6 +5386,7 @@ impl Shell {
                 status.icon = widgets::BACK_ICON;
                 status.title = NOTICES_TITLE;
                 status.bluetooth = self.bluetooth;
+                status.tools = !self.tools.is_empty();
                 status.notices = self.notices.len().min(u8::MAX as usize) as u8;
                 return find(widgets::status_spots(&self.t, &status))
                     .filter(|s| *s == BarSpot::Slot(0));
@@ -5137,6 +5401,7 @@ impl Shell {
             .collect();
         let mut status = status_of(&self.clock, self.battery, self.net, &dock, Some(front));
         status.bluetooth = self.bluetooth;
+        status.tools = !self.tools.is_empty();
         status.notices = self.notices.len().min(u8::MAX as usize) as u8;
         let folder = self
             .home
@@ -5150,7 +5415,7 @@ impl Shell {
     }
 
     /// A click on the bar, where a key does the same. Over an app, its
-    /// icon goes home, as the Home key, and a back arrow is its Esc. On home and the switcher, the mark
+    /// icon goes home, as Fn+Tab does, and a back arrow is its Esc. On home and the switcher, the mark
     /// is home, an app's slot brings it up as its card would, and the bell
     /// opens the notifications.
     fn bar_click(&mut self, s: BarSpot, x: i32, y: i32) {
@@ -5571,19 +5836,27 @@ impl Shell {
         if k.state == State::Release {
             return;
         }
-        if let Some(n) = k.nav(false) {
-            self.move_sel(n);
+        // Left and Right move the caret; Up and Down walk the results.
+        if let Some(d @ (keys::Nav::Up | keys::Nav::Down)) = k.nav(false) {
+            let from = self.home.index();
+            self.home
+                .walk(if d == keys::Nav::Up { -1 } else { 1 }, rt::now_ms());
+            if self.home.index() != from {
+                self.sound(Sound::Move);
+            }
+            self.dirty = true;
             return;
         }
-        match k.code {
-            code::ESC if k.state == State::Press => self.home.cancel_search(),
-            code::BACKSPACE => self.home.backspace(),
-            _ => match k.ch {
-                Some(c) => self.home.type_char(c),
-                None => return,
-            },
+        if k.is(code::ESC) {
+            if k.state == State::Press {
+                self.home.cancel_search();
+                self.dirty = true;
+            }
+            return;
         }
-        self.dirty = true;
+        if self.home.search_key(&k) != Outcome::Ignored {
+            self.dirty = true;
+        }
     }
 
     fn move_sel(&mut self, n: keys::Nav) {
@@ -5868,6 +6141,7 @@ impl Shell {
             in_use: false,
             bar: None,
             takes_mouse: false,
+            takes_media_keys: false,
             takes_keys: false,
             keyboard,
         });
@@ -5875,7 +6149,7 @@ impl Shell {
         self.toast = None;
     }
 
-    /// The app in front asked to step back (`leave`): it is parked as Fn+K
+    /// The app in front asked to step back (`leave`): it is parked as Fn+Tab
     /// parks it, running on behind if it may, and the app that opened it
     /// comes back, or home.
     fn leave_front(&mut self, now: u64) {
@@ -5903,7 +6177,7 @@ impl Shell {
         }
     }
 
-    /// Fn+K over an app: pause it, keep its frame, open the switcher.
+    /// Fn+Tab over an app: pause it, keep its frame, open the switcher.
     fn pause_front(&mut self, now: u64) {
         match self.park_front(now) {
             Ok(id) => {
@@ -6069,7 +6343,8 @@ impl Shell {
         self.kb.reset();
         self.enter_armed = false;
         self.esc_armed = false;
-        self.home_armed = false;
+        self.switch_armed = false;
+        self.tab_os = false;
         self.esc = EscHold::default();
         self.mouse_held = 0;
         // A Tab let go over an app never reached home's hold: left set, it
@@ -6184,7 +6459,14 @@ impl Shell {
 
     /// The dock and the switcher: open apps, in the order they opened.
     fn cards(&self) -> Vec<Card> {
-        self.tasks.cards()
+        let mut cards = self.tasks.cards();
+        for c in &mut cards {
+            let stem = c.id.strip_suffix(".desktop").unwrap_or(&c.id);
+            if let Some(r) = self.tools.iter().find(|r| r.app == stem) {
+                c.name = format!("{} \u{b7} {}", c.name, r.tool);
+            }
+        }
+        cards
     }
 
     /// The card of app `id`, so the switcher opens on the app it was opened
@@ -6196,7 +6478,7 @@ impl Shell {
             .map_or(0, |i| i + 1)
     }
 
-    /// Esc on the switcher, or Fn+K again: back to where it was opened.
+    /// Esc on the switcher, or Fn+Tab again: back to where it was opened.
     fn switcher_back(&mut self) {
         self.switcher.cancel_hold();
         match self.back.clone() {
@@ -6272,12 +6554,6 @@ impl Shell {
             }
             return;
         }
-        if k.is(code::HOME) {
-            if armed(&mut self.home_armed) {
-                self.switcher_back();
-            }
-            return;
-        }
         if k.state == State::Release {
             return;
         }
@@ -6335,9 +6611,19 @@ impl Shell {
         if self.screen != Screen::Switcher {
             self.switcher.cancel_hold();
         }
+        if self.full_flush {
+            // Back from an app, the dark or the lock: a long name slides
+            // again.
+            self.home.reset_marquee();
+        }
         let start = Instant::now();
         let t = self.t;
         let now = rt::now_ms();
+        // The lock's last frame is home's first still one: it may slide.
+        let sliding = self.lock_slide.as_ref().is_some_and(|s| !s.anim.done(now));
+        let card = self.low.warning() != Warning::None;
+        self.home
+            .set_covered(self.home_menu.is_some() || sliding || card);
         let clock = self.clock.clone();
         let cards = self.cards();
         let dock: Vec<Visual> = cards
@@ -6365,6 +6651,7 @@ impl Shell {
         self.canvas.set_backdrop(ground);
         let mut status = status_of(&clock, self.battery, self.net, &dock, front);
         status.bluetooth = self.bluetooth;
+        status.tools = !self.tools.is_empty();
         status.notices = self.notices.len().min(u8::MAX as usize) as u8;
         match self.screen {
             Screen::Locked => self.draw_lock(&clock),
@@ -6681,10 +6968,17 @@ fn watches(d: &Dirs) -> Vec<(Wake, Watch)> {
         }
         (Wake::Notices, w)
     });
-    [apps, power, links, notices]
+    let mut v: Vec<(Wake, Watch)> = [apps, power, links, notices]
         .into_iter()
         .filter_map(Result::ok)
-        .collect()
+        .collect();
+    // A watch on a missing folder would never wake: gh0st-kali makes it.
+    if Path::new(nettools::JOBS).is_dir()
+        && let Ok(w) = Watch::dirs(&[Path::new(nettools::JOBS)])
+    {
+        v.push((Wake::Tools, w));
+    }
+    v
 }
 
 #[cfg(not(target_os = "linux"))]
@@ -6892,6 +7186,7 @@ struct BarKey {
     battery: Option<Reading>,
     net: Net,
     bluetooth: bool,
+    tools: bool,
     notices: u8,
 }
 
@@ -6929,6 +7224,7 @@ fn bar_status(k: &BarKey) -> Status<'_> {
     status.front_tab = b.front_tab as usize;
     status.item = (!b.status.is_empty()).then_some((b.status.as_str(), tone));
     status.bluetooth = k.bluetooth;
+    status.tools = k.tools;
     status.notices = k.notices;
     status
 }
@@ -6961,6 +7257,7 @@ fn status_of<'a>(
             Net::Hotspot => widgets::Net::Hotspot,
         },
         bluetooth: false,
+        tools: false,
         notices: 0,
     }
 }
@@ -7130,7 +7427,7 @@ enum MenuAct {
     Layout,
     Sort,
     Find,
-    /// Switch apps left the menu for this: it has 4 and Fn+K.
+    /// Switch apps left the menu for this: it has 4 and Fn+Tab.
     Notices,
     Lock,
     Power,

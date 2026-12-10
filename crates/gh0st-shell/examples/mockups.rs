@@ -8,6 +8,8 @@
 //!
 //! Both env vars are optional.
 
+use gh0st_core::keys::{Key, State, code};
+use gh0st_core::player::Playing;
 use gh0st_core::usage::{AppUsage, SystemUsage};
 use gh0st_shell::home::{self, Entry, Home, Icon, Layout, Size};
 use gh0st_shell::power::Power;
@@ -84,6 +86,7 @@ fn status<'a>(dock: &'a [Visual<'a>], front: Option<usize>, title: &'a str) -> S
         }),
         net: Net::Wifi(3),
         bluetooth: true,
+        tools: false,
         notices: 0,
     }
 }
@@ -146,6 +149,30 @@ fn home(t: &Theme, stock: Option<&Path>, layout: Layout, search: Option<&str>) -
         }
         None => h.select(1),
     }
+    let apps = open_apps(t, stock, 2);
+    let d = dock(t, &apps);
+    let mut c = new_canvas(t);
+    h.draw(&mut c, t, &status(&d, Some(0), ""), 0);
+    c
+}
+
+/// Search with the caret moved back into the query, to fix a letter.
+fn home_caret(t: &Theme, stock: Option<&Path>) -> Canvas {
+    let mut h = Home::new(entries(t, stock), &pins(), Layout::List, t);
+    h.start_search();
+    "recrd".chars().for_each(|ch| h.type_char(ch));
+    let left = Key {
+        code: code::LEFT,
+        state: State::Press,
+        ch: None,
+        text: None,
+        shift: false,
+        ctrl: false,
+        alt: false,
+        fn_: true,
+    };
+    h.search_key(&left);
+    h.search_key(&left);
     let apps = open_apps(t, stock, 2);
     let d = dock(t, &apps);
     let mut c = new_canvas(t);
@@ -299,6 +326,32 @@ fn lock(t: &Theme, field: Option<usize>, ready: bool, note: Option<(Tone, &str)>
         ready,
         note,
         bell: note.is_some_and(|(_, n)| n.ends_with("notifications")),
+        line: None,
+    };
+    let mut c = grounded(t, true);
+    widgets::lock_screen(&mut c, t, &s, &l);
+    c
+}
+
+/// The lock at rest with what plays, and `waiting` notices.
+fn lock_playing(t: &Theme, on: bool, title: &str, artist: &str, waiting: usize) -> Canvas {
+    let mut s = status(&[], None, "");
+    s.clock = "";
+    let p = Playing {
+        on,
+        title: title.into(),
+        artist: artist.into(),
+    };
+    let (icon, text) = gh0st_shell::lock::playing_line(&p);
+    let count = waiting.to_string();
+    let l = widgets::Lock {
+        clock: "14:32",
+        date: "Sunday 22 November",
+        field: None,
+        ready: true,
+        note: (waiting > 0).then_some((Tone::Info, count.as_str())),
+        bell: waiting > 0,
+        line: Some((icon, &text)),
     };
     let mut c = grounded(t, true);
     widgets::lock_screen(&mut c, t, &s, &l);
@@ -602,6 +655,7 @@ fn scenes(palette: theme::Palette, stock: Option<&Path>, all: bool) -> Vec<(&'st
                     home(&t, stock, Layout::List, Some("re")),
                 ),
                 ("home-row-search", home(&t, stock, Layout::Row, Some("re"))),
+                ("home-search-caret", home_caret(&t, stock)),
                 ("switcher-home", switcher_scene(&t, stock, 2, 0)),
                 ("switcher-many", switcher_scene(&t, stock, 5, 4)),
                 ("terminal", terminal(&t)),
@@ -634,6 +688,18 @@ fn scenes(palette: theme::Palette, stock: Option<&Path>, all: bool) -> Vec<(&'st
                 (
                     "lock-notices",
                     lock(&t, None, true, Some((Tone::Info, "2 notifications"))),
+                ),
+                (
+                    "lock-playing",
+                    lock_playing(&t, true, "Midnight City", "M83", 0),
+                ),
+                (
+                    "lock-paused",
+                    lock_playing(&t, false, "Bohemian Rhapsody (Remastered 2011)", "Queen", 0),
+                ),
+                (
+                    "lock-playing-notices",
+                    lock_playing(&t, true, "Midnight City", "M83", 2),
                 ),
                 ("home-menu-lock", home_menu(&t, stock, 6, None)),
                 ("home-menu-folder", home_menu(&t, stock, 1, None)),

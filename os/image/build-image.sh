@@ -10,6 +10,7 @@
 #   build-image.sh smoke          first boot of the release image in QEMU
 #   build-image.sh relock VARIANT write the last build's lock and units to /out
 #   build-image.sh store          the Store's catalog into /out/pages/store
+#   build-image.sh kali           the Kali rootfs and its manifest into /out/kali
 set -euo pipefail
 
 SRC=/src
@@ -35,11 +36,12 @@ GH0ST_STAMP=${GH0ST_STAMP:-$SOURCE_DATE_EPOCH.$GH0ST_GIT_REV}
 GH0ST_VERSION="$(sed -n 's/^version = "\(.*\)"/\1/p' "$SRC/Cargo.toml" | head -1)+$(stamp_time "${GH0ST_STAMP%%.*}").${GH0ST_STAMP#*.}"
 BASE_VERSION="0.1+$(stamp_time "${GH0ST_BASE_STAMP:-$SOURCE_DATE_EPOCH}")"
 WIFI_VERSION="1+$(stamp_time "${GH0ST_WIFI_STAMP:-$SOURCE_DATE_EPOCH}")"
+KALI_VERSION="1+$(stamp_time "${GH0ST_KALI_STAMP:-$SOURCE_DATE_EPOCH}")"
 # Our driver package moves with the kernel, the M5 commit it was built from,
 # and our own driver's last change. The stamp comes before the M5 hash: a
 # new M5 pin then sorts by when it was pinned, not by its hash.
 PANEL_VERSION="${KVERSION#*:}+gh0st$(stamp_time "${GH0ST_PANEL_STAMP:-$SOURCE_DATE_EPOCH}").m5.${M5COMMIT:0:7}"
-export KVER KVERSION M5COMMIT PANEL_VERSION GH0ST_VERSION BASE_VERSION WIFI_VERSION SOURCE_DATE_EPOCH SRC OS WORK CACHE LOCK
+export KVER KVERSION M5COMMIT PANEL_VERSION GH0ST_VERSION BASE_VERSION WIFI_VERSION KALI_VERSION SOURCE_DATE_EPOCH SRC OS WORK CACHE LOCK
 
 log() { printf '\033[1m== %s\033[0m\n' "$*"; }
 die() { printf 'error: %s\n' "$*" >&2; exit 1; }
@@ -143,7 +145,7 @@ build_camd() {
     log "camera helper"
     rm -rf "$sys"
     mkdir -p "$sys"
-    for n in libcamera0.7 libcamera-dev; do
+    for n in libcamera0.8 libcamera-dev; do
         dpkg -x "$(deb_path "$(jq -r --arg n "$n" '.rpt[] | select(.name == $n) | .url' "$LOCK")")" "$sys"
     done
     # From clean: -MP dependency files hide a header that moved.
@@ -173,6 +175,8 @@ step_debs() {
     mkdir -p "$WORK/repo-ours"
     for p in "$OS"/packages/*/; do
         [ -d "$p/DEBIAN" ] || continue
+        # No rootfs is published until os/kali/rootfs is committed.
+        [ "$(basename "$p")" != gh0st-kali ] || [ -f "$OS/kali/rootfs" ] || continue
         "$OS/packages/build-deb.sh" "$p" "$WORK/repo-ours"
     done
     index_repo "$WORK/repo-ours" gh0st
@@ -322,6 +326,8 @@ case ${1:-} in
             python3 "$OS/store/mirror.py" /out/pages/store \
             --keyring "${STORE_KEYRING:-$OS/repo/gh0st-archive-keyring.pgp}" \
             ${STORE_ONLY:+--only "$STORE_ONLY"} ;;
+    # The rootfs `gh0st kali install` unpacks (docs/kali.md).
+    kali) "$OS/kali/build-rootfs.sh" /out/kali ;;
     shell) exec bash ;;
-    *) die "usage: build-image.sh fetch|debs|camd|mediad|modules|image VARIANT|check VARIANT|smoke|relock VARIANT|publish SUITE|resign|store|shell" ;;
+    *) die "usage: build-image.sh fetch|debs|camd|mediad|modules|image VARIANT|check VARIANT|smoke|relock VARIANT|publish SUITE|resign|store|kali|shell" ;;
 esac

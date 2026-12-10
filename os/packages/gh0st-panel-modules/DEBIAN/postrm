@@ -2,4 +2,8 @@
 set -e
 if [ "$1" = remove ] || [ "$1" = purge ]; then
     depmod -a @KVER@ 2>/dev/null || true
+    for f in start.elf fixup.dat; do
+        dpkg-divert --package gh0st-panel-modules --remove --rename \
+            --divert /usr/lib/raspi-firmware/$f.stock /usr/lib/raspi-firmware/$f >/dev/null || true
+    done
 fi

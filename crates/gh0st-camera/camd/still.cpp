@@ -300,14 +300,22 @@ bool saveJpeg(const Yuv420 &img, const ShotMeta &meta, int quality, const std::s
 
 Yuv420 viewToYuv(const View &v)
 {
+    const View::Area a = v.area();
     Yuv420 out;
-    out.resize(v.w & ~1, v.h & ~1);
+    // A frame that won't decode gives no picture, not a black one.
+    if (v.fmt == View::MJPEG) {
+        jpegToYuv(v.p[0], v.bytes, a, out);
+        return out;
+    }
+    out.resize(a.w & ~1, a.h & ~1);
     if (v.fmt == View::YUV420) {
         for (int y = 0; y < out.h; y++)
-            memcpy(&out.y[size_t(y) * out.w], v.p[0] + size_t(y) * v.stride[0], out.w);
+            memcpy(&out.y[size_t(y) * out.w], v.p[0] + size_t(a.y + y) * v.stride[0] + a.x,
+                   out.w);
         for (int y = 0; y < out.ch(); y++) {
-            memcpy(&out.u[size_t(y) * out.cw()], v.p[1] + size_t(y) * v.stride[1], out.cw());
-            memcpy(&out.v[size_t(y) * out.cw()], v.p[2] + size_t(y) * v.stride[2], out.cw());
+            size_t sy = size_t(a.y / 2 + y);
+            memcpy(&out.u[size_t(y) * out.cw()], v.p[1] + sy * v.stride[1] + a.x / 2, out.cw());
+            memcpy(&out.v[size_t(y) * out.cw()], v.p[2] + sy * v.stride[2] + a.x / 2, out.cw());
         }
         // A JPEG is full range: stretch video's 16 to 235.
         if (v.limited) {
@@ -320,10 +328,26 @@ Yuv420 viewToYuv(const View &v)
         }
         return out;
     }
+    if (v.fmt == View::YUYV) {
+        for (int y = 0; y < out.h; y++) {
+            const uint8_t *row = v.p[0] + size_t(a.y + y) * v.stride[0] + size_t(a.x) * 2;
+            for (int x = 0; x < out.w; x++) {
+                size_t base = size_t(x & ~1) * 2;
+                int Y = row[size_t(x) * 2], U = row[base + 1], V = row[base + 3];
+                out.y[size_t(y) * out.w + x] = v.limited ? fullLuma(Y) : uint8_t(Y);
+                if (!(x & 1) && !(y & 1)) {
+                    size_t c = size_t(y / 2) * out.cw() + x / 2;
+                    out.u[c] = v.limited ? fullChroma(U) : uint8_t(U);
+                    out.v[c] = v.limited ? fullChroma(V) : uint8_t(V);
+                }
+            }
+        }
+        return out;
+    }
     for (int y = 0; y < out.h; y++)
         for (int x = 0; x < out.w; x++) {
             uint16_t px;
-            memcpy(&px, v.p[0] + size_t(y) * v.stride[0] + x * 2, 2);
+            memcpy(&px, v.p[0] + size_t(a.y + y) * v.stride[0] + size_t(a.x + x) * 2, 2);
             int r = (px >> 11) << 3, g = ((px >> 5) & 63) << 2, b = (px & 31) << 3;
             out.y[size_t(y) * out.w + x] = clamp8((77 * r + 150 * g + 29 * b) >> 8);
             if (!(x & 1) && !(y & 1)) {

@@ -1,0 +1,14 @@
+# One Network tool for the app on the connection (docs/kali.md). The helper
+# checks the caller, the grant, the tool and the password, then runs it.
+# A helper that dies leaves its radio steps in /run/gh0st-nettools: the
+# next one, or this unit's stop, undoes them.
+[Unit]
+Description=Gh0st OS Network tool
+CollectMode=inactive-or-failed
+
+[Service]
+ExecStart=/usr/libexec/gh0st-helper net-tool
+ExecStopPost=/usr/libexec/gh0st-helper net-tidy
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal

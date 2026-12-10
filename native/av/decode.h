@@ -17,6 +17,8 @@ namespace gh0st {
 struct JpegErr {
     jpeg_error_mgr pub;
     jmp_buf jb;
+    // The data ended early: libjpeg only warns, and fills the rest grey.
+    bool cut = false;
 };
 void onJpegError(j_common_ptr c);
 
@@ -30,9 +32,15 @@ void box(const uint8_t *src, int sw, int sh, int sstride, int ch, uint8_t *dst, 
 bool jpegTo565(const std::string &path, int w, int h, float zoom, float cx, float cy,
                std::vector<uint16_t> &out);
 
-// Draws any view into w x h RGB565: a straight copy when the sizes match,
-// nearest-neighbour otherwise.
+// Draws a view's area into w x h RGB565: a straight copy when the sizes
+// match, nearest-neighbour otherwise. A JPEG view decodes its area at the
+// scale shown, black when it won't decode.
 void viewTo565(const View &v, int w, int h, uint16_t *out);
+
+// The area of a JPEG in memory, at its own pixels, in full-range YUV
+// 4:2:0: a webcam's MJPEG frame as a photo, with no trip through RGB.
+// False on a broken or cut-off JPEG, so no grey or black picture is kept.
+bool jpegToYuv(const uint8_t *data, size_t len, const View::Area &area, Yuv420 &out);
 
 // A JPEG's size and EXIF orientation (1 when it has none), from its
 // headers. Exactly one of `f` and `mem` is set.
@@ -44,6 +52,8 @@ bool jpegHeader(FILE *f, const std::vector<uint8_t> *mem, int &w, int &h, int &o
 // `maxPixels` or on a broken file.
 bool jpegRegion(FILE *f, const std::vector<uint8_t> *mem, double sx, double sy, double sw,
                 double sh, int ow, int oh, double maxPixels, Pic &out);
+bool jpegRegionMem(const uint8_t *data, size_t len, double sx, double sy, double sw, double sh,
+                   int ow, int oh, double maxPixels, Pic &out);
 
 // `src` turned and mirrored as EXIF orientation `orient` says, so it shows
 // upright.

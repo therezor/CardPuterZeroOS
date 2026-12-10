@@ -388,6 +388,10 @@ pub(crate) enum Request {
         argv: Vec<String>,
         input: Option<Vec<u8>>,
     },
+    NetTool {
+        id: u64,
+        req: gh0st_core::nettools::Request,
+    },
     Watch {
         id: u64,
         fd: RawFd,
@@ -406,6 +410,7 @@ pub(crate) enum Request {
     KeepAwake(bool),
     InUse(bool),
     TakesMouse(bool),
+    TakesMediaKeys(bool),
     LockDevice,
     UnlockDevice(Vec<u8>),
     Open(String),
@@ -523,6 +528,8 @@ pub(crate) struct Shared {
     /// driver's own: for [`Cx::to_next_minute`].
     pub now: u64,
     pub own_minutes: bool,
+    /// Root's Network tools socket, or a fake one under a test.
+    pub net_tools: PathBuf,
 }
 
 impl Shared {
@@ -546,6 +553,9 @@ impl Shared {
                 .unwrap_or_else(|| PathBuf::from("/tmp")),
             now: 0,
             own_minutes: false,
+            net_tools: std::env::var_os("GH0ST_NETTOOLS")
+                .map(PathBuf::from)
+                .unwrap_or_else(|| PathBuf::from(gh0st_core::nettools::SOCKET)),
         }
     }
 
@@ -707,6 +717,58 @@ impl Cx<'_> {
         Job(id)
     }
 
+    /// Runs a Network tool (`docs/kali.md`): a tool on Kali's list, in
+    /// Kali, holding `CAP_NET_RAW` and `CAP_NET_ADMIN` and nothing else.
+    /// The app must ask for it (`X-Gh0st-Permissions=nettools`) and the
+    /// user grant it in Settings > Apps. Lines and the exit code come to
+    /// [`Page::job`] as for [`spawn`](Cx::spawn).
+    ///
+    /// The SDK asks for the password when the helper wants it, and asks
+    /// again after a wrong one. A refusal is one line saying why, then
+    /// an exit code from 210 to 215: 210 the password (wrong, too many
+    /// tries, or cancelled), 211 no grant, 212 not on the list, 213 no
+    /// Kali, 214 the interface is in use, 215 anything else.
+    ///
+    /// The tool runs in [`net_tool_folder`](Cx::net_tool_folder): its
+    /// captures land there.
+    pub fn net_tool(&mut self, argv: &[&str]) -> Job {
+        self.net_tool_inner(None, false, argv)
+    }
+
+    /// As [`net_tool`](Cx::net_tool), with Wi-Fi interface `iface` made
+    /// ready first: NetworkManager lets go of it, its radio is unblocked,
+    /// and with `monitor` it is put in monitor mode. All of that is put
+    /// back when the tool ends. An interface carrying a connection, or the
+    /// hotspot, is refused: use a USB adapter.
+    pub fn net_tool_on(&mut self, iface: &str, monitor: bool, argv: &[&str]) -> Job {
+        self.net_tool_inner(Some(iface), monitor, argv)
+    }
+
+    fn net_tool_inner(&mut self, iface: Option<&str>, monitor: bool, argv: &[&str]) -> Job {
+        let id = self.s.id();
+        self.s.requests.push(Request::NetTool {
+            id,
+            req: gh0st_core::nettools::Request {
+                password: Vec::new(),
+                iface: iface.map(String::from),
+                monitor,
+                argv: argv.iter().map(|a| a.to_string()).collect(),
+            },
+        });
+        Job(id)
+    }
+
+    /// Where a Network tool runs and writes,
+    /// `~/.local/share/net-tools/<stem>`, named by the app's desktop file
+    /// as the helper names it. The helper makes it on the first run.
+    pub fn net_tool_folder(&self) -> PathBuf {
+        let stem = std::fs::read_to_string("/proc/self/cgroup")
+            .ok()
+            .and_then(|b| gh0st_core::ident::app_of_cgroup(&b))
+            .unwrap_or_else(|| self.s.app_id.clone());
+        self.s.home.join(gh0st_core::nettools::DATA).join(stem)
+    }
+
     /// Joins `fd` to the app's event loop: [`Page::ready`] runs when it is
     /// readable. The page keeps owning the fd and closes it after
     /// [`unwatch`](Cx::unwatch). Make it non-blocking.
@@ -796,7 +858,7 @@ impl Cx<'_> {
     }
 
     /// Steps back without closing: the app that opened this one comes back
-    /// (or home), and this app runs on behind, as after Fn+K, if it may run
+    /// (or home), and this app runs on behind, as after Fn+Tab, if it may run
     /// in the background. A player leaving its page while music plays
     /// asks this. Without a shell the app closes instead.
     pub fn leave(&mut self) {
@@ -981,6 +1043,15 @@ impl Cx<'_> {
     /// holds. Our own apps only; false gives the mouse back.
     pub fn takes_mouse(&mut self, on: bool) {
         self.s.requests.push(Request::TakesMouse(on));
+    }
+
+    // Gh0st's own apps only, outside SDK v1's promise (docs/sdk.md, Versions).
+    #[doc(hidden)]
+    /// Fn+Q, W and E are this app's while it is in front, as the
+    /// Keyboard's for the computer it types into: the shell doesn't send
+    /// them to the player. Our own apps only; false gives them back.
+    pub fn takes_media_keys(&mut self, on: bool) {
+        self.s.requests.push(Request::TakesMediaKeys(on));
     }
 
     // Gh0st's own apps only, outside SDK v1's promise (docs/sdk.md, Versions).

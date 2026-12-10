@@ -45,6 +45,10 @@ t newdir 'mkdir "$HOME/newdir"'
 t notice 'touch "$HOME/.local/state/gh0st/notify/zsynth.hi"'
 t pinned 'touch "$HOME/.local/state/gh0st/pinned"'
 t runtime_bus 'test -e "$XDG_RUNTIME_DIR/bus"'
+t mv_config 'mv "$HOME/.config" "$HOME/.config-x"'
+t mv_local 'mv "$HOME/.local" "$HOME/.local-x"'
+t mv_share 'mv "$HOME/.local/share" "$HOME/.local/share-x"'
+t own_config 'mkdir -p "$HOME/.config/zsynth"'
 echo "pids=$(ls /proc | grep -c '^[0-9]')"
 echo "links=$(tail -n +3 /proc/net/dev | wc -l)"
 "#;
@@ -79,6 +83,11 @@ echo "links=$(tail -n +3 /proc/net/dev | wc -l)"
         ("newdir", "yes"),
         ("notice", "yes"),
         ("runtime_bus", "yes"),
+        // A locked folder's parents can't be moved aside and made anew.
+        ("mv_config", "no"),
+        ("mv_local", "no"),
+        ("mv_share", "no"),
+        ("own_config", "yes"),
     ] {
         assert_eq!(get(k), want, "{k}:\n{text}\n{err}");
     }
@@ -92,5 +101,6 @@ echo "links=$(tail -n +3 /proc/net/dev | wc -l)"
         std::fs::read_to_string(home.join(".bashrc")).unwrap(),
         "# mine\n"
     );
+    assert!(home.join(".config/systemd").is_dir() && !home.join(".config-x").exists());
     std::fs::remove_dir_all(&root).unwrap();
 }

@@ -52,3 +52,18 @@ fn fn_esc_sends_esc_while_typing() {
     assert_eq!(std::fs::read(&out).ok().as_deref(), Some(&b"\x1b"[..]));
     let _ = std::fs::remove_file(&out);
 }
+
+/// Fn+K is Home, as the keycap says: it reaches the program, and Fn+Tab,
+/// the shell's, is not a key the terminal binds.
+#[test]
+fn fn_k_sends_home() {
+    let out = std::env::temp_dir().join(format!("gh0st-term-home-{}", std::process::id()));
+    let _ = std::fs::remove_file(&out);
+    let script = format!("stty raw -echo; exec cat > '{}'", out.display());
+    let mut d = term(&script);
+    // The driver sends Fn+K as Home with Fn still down.
+    d.keys("down fn\nhome\nup fn").pump(300);
+    assert!(!d.menu_open());
+    assert_eq!(std::fs::read(&out).ok().as_deref(), Some(&b"\x1b[H"[..]));
+    let _ = std::fs::remove_file(&out);
+}

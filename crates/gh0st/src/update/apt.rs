@@ -67,6 +67,29 @@ fn inst(line: &str) -> Option<Inst> {
     })
 }
 
+/// The upgrades that would put another archive's package over an app of
+/// the same name, as Debian's `2048` over M5's game. Store apps come from
+/// no archive, so apt sees the archive's version as newer. `is_app` says
+/// whether an installed package is a launcher app; ours come from Gh0st.
+pub fn kept_apps(insts: &[Inst], is_app: impl Fn(&str) -> bool) -> Vec<&Inst> {
+    insts
+        .iter()
+        .filter(|i| !i.from.is_empty() && i.origin != "Gh0st" && is_app(&i.name))
+        .collect()
+}
+
+/// apt preferences that hold each of `kept` at the version installed.
+pub fn pins(kept: &[&Inst]) -> String {
+    kept.iter()
+        .map(|i| {
+            format!(
+                "Package: {}\nPin: version {}\nPin-Priority: 1001\n\n",
+                i.name, i.from
+            )
+        })
+        .collect()
+}
+
 /// What `apt-cache show` says of one version.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Record {
@@ -345,6 +368,26 @@ mod tests {
         let gh0st = list.iter().find(|i| i.name == "gh0st").unwrap();
         assert_eq!(gh0st.origin, "Gh0st");
         assert_eq!(gh0st.to, "0.1.0+202611221733.35a14dd.dirty");
+    }
+
+    #[test]
+    fn an_app_keeps_its_version_over_a_package_of_its_name() {
+        let text = "Inst 2048 [0.1.0-m5stack1] (1.0.3-1 Debian:13.8/stable [arm64])\n\
+                    Inst libssl3t64 [3.5.9-1] (3.5.10-1 Debian-Security:13/stable-security [arm64])\n\
+                    Inst gh0st-m5-appstore [1] (2 Gh0st:edge [all])\n\
+                    Inst newapp (1.0 Debian:13.8/stable [arm64])\n";
+        let (list, _) = simulate(text);
+        let apps = ["2048", "gh0st-m5-appstore", "newapp"];
+        let kept = kept_apps(&list, |n| apps.contains(&n));
+        assert_eq!(
+            kept.iter().map(|i| i.name.as_str()).collect::<Vec<_>>(),
+            ["2048"],
+            "ours update, and a new package replaces nothing"
+        );
+        assert_eq!(
+            pins(&kept),
+            "Package: 2048\nPin: version 0.1.0-m5stack1\nPin-Priority: 1001\n\n"
+        );
     }
 
     #[test]

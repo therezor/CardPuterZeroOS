@@ -24,6 +24,7 @@ fn main() {
         mic: key("mic").unwrap_or(true),
         input: key("input").unwrap_or(false),
         keyboard: key("keyboard").unwrap_or(false),
+        nettools: gh0st_core::nettools::granted(stem),
     };
     let user = notify::user_dir();
     let _ = std::fs::create_dir_all(sandbox::notice_dir(&user, stem));

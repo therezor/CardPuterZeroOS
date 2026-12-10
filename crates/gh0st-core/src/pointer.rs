@@ -7,6 +7,7 @@
 //! devices, follows them coming and going with inotify, and feeds it.
 //! Multitouch touchpads are left out: they need gestures to be of use.
 
+use crate::input_dir::{Change, INPUT_DIR, InputDir};
 use std::io;
 use std::os::fd::{AsRawFd, RawFd};
 use std::path::{Path, PathBuf};
@@ -544,15 +545,13 @@ impl Open {
     }
 }
 
-const INPUT_DIR: &str = "/dev/input";
-
 /// Every pointer in `/dev/input`, and the watch that finds new ones.
 pub struct Pointers {
     /// The keyboard's node, never taken as a pointer.
     keyboard: Option<PathBuf>,
     devs: Vec<Open>,
-    /// inotify on `/dev/input`, while open.
-    watch: Option<std::fs::File>,
+    /// `/dev/input`'s watch, while open.
+    watch: Option<InputDir>,
     pub tracker: Tracker,
 }
 
@@ -568,18 +567,8 @@ impl Pointers {
 
     /// Opens every pointer there is now, and the watch for more.
     pub fn open(&mut self) {
-        // The watch first: a device that comes during the scan is still
-        // seen.
-        self.watch = watch_dir(Path::new(INPUT_DIR));
-        let Ok(rd) = std::fs::read_dir(INPUT_DIR) else {
-            return;
-        };
-        let mut paths: Vec<PathBuf> = rd
-            .flatten()
-            .map(|e| e.path())
-            .filter(|p| is_event(p))
-            .collect();
-        paths.sort();
+        let (watch, paths) = InputDir::open(Path::new(INPUT_DIR));
+        self.watch = Some(watch);
         for p in paths {
             self.add(&p);
         }
@@ -618,13 +607,13 @@ impl Pointers {
     /// fds under the caller.
     pub fn fds(&self, out: &mut Vec<RawFd>) {
         out.extend(self.devs.iter().map(Open::fd));
-        out.extend(self.watch.as_ref().map(|w| w.as_raw_fd()));
+        out.extend(self.watch.as_ref().and_then(InputDir::fd));
     }
 
     /// `fd` polled with `revents`: read all it has, so poll doesn't wake
     /// for it again, and add what the pointers did to `out`.
     pub fn ready(&mut self, fd: RawFd, revents: i16, out: &mut Vec<Event>) {
-        if self.watch.as_ref().is_some_and(|w| w.as_raw_fd() == fd) {
+        if self.watch.as_ref().and_then(InputDir::fd) == Some(fd) {
             self.read_watch(out);
             return;
         }
@@ -666,83 +655,27 @@ impl Pointers {
         }
     }
 
-    #[cfg(target_os = "linux")]
     fn read_watch(&mut self, out: &mut Vec<Event>) {
-        use std::io::Read;
-        use std::os::unix::ffi::OsStrExt;
-        let mut buf = [0u8; 4096];
-        let head = std::mem::size_of::<libc::inotify_event>();
-        loop {
-            let Some(w) = self.watch.as_mut() else {
-                return;
-            };
-            let n = match w.read(&mut buf) {
-                Ok(n) if n > 0 => n,
-                _ => return,
-            };
-            let mut at = 0;
-            while at + head <= n {
-                // SAFETY: the kernel writes whole inotify_event headers; read
-                // unaligned from the byte buffer.
-                let ev: libc::inotify_event =
-                    unsafe { std::ptr::read_unaligned(buf[at..].as_ptr().cast()) };
-                let name_end = (at + head + ev.len as usize).min(n);
-                let raw = &buf[at + head..name_end];
-                let name = &raw[..raw.iter().position(|&b| b == 0).unwrap_or(raw.len())];
-                at = name_end;
-                let path = Path::new(INPUT_DIR).join(std::ffi::OsStr::from_bytes(name));
-                if !is_event(&path) {
-                    continue;
-                }
-                if ev.mask & libc::IN_DELETE != 0 {
+        let mut changes = Vec::new();
+        if let Some(w) = self.watch.as_mut() {
+            w.read(&mut changes);
+        }
+        for c in changes {
+            match c {
+                Change::Removed(path) => {
                     if let Some(i) = self.devs.iter().position(|d| d.path == path) {
                         self.remove(i, out);
                     }
-                } else {
-                    self.add(&path);
                 }
+                Change::Added(path) => self.add(&path),
             }
         }
     }
-
-    #[cfg(not(target_os = "linux"))]
-    fn read_watch(&mut self, _: &mut Vec<Event>) {}
 
     /// How many devices are open: for tests and the log.
     pub fn count(&self) -> usize {
         self.devs.len()
     }
-}
-
-fn is_event(p: &Path) -> bool {
-    p.file_name()
-        .and_then(|n| n.to_str())
-        .is_some_and(|n| n.starts_with("event"))
-}
-
-/// inotify on `dir`: nodes made, removed, or given to the input group.
-#[cfg(target_os = "linux")]
-fn watch_dir(dir: &Path) -> Option<std::fs::File> {
-    use std::os::fd::FromRawFd;
-    use std::os::unix::ffi::OsStrExt;
-    let mut c = dir.as_os_str().as_bytes().to_vec();
-    c.push(0);
-    // SAFETY: inotify calls with a NUL-terminated path built here; the fd
-    // is ours once made.
-    unsafe {
-        let fd = libc::inotify_init1(libc::IN_NONBLOCK | libc::IN_CLOEXEC);
-        if fd < 0 {
-            return None;
-        }
-        let file = std::fs::File::from_raw_fd(fd);
-        let mask = libc::IN_CREATE | libc::IN_DELETE | libc::IN_ATTRIB;
-        (libc::inotify_add_watch(fd, c.as_ptr() as *const libc::c_char, mask) >= 0).then_some(file)
-    }
-}
-
-#[cfg(not(target_os = "linux"))]
-fn watch_dir(_: &Path) -> Option<std::fs::File> {
-    None
 }
 
 #[cfg(test)]

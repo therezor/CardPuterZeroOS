@@ -333,6 +333,20 @@ fn behind_the_grid_the_next_song_is_the_one_named() {
 }
 
 #[test]
+fn a_song_that_cant_open_is_passed_over_for_the_one_after() {
+    let h = songs("passover");
+    std::fs::write(h.join("Music/Album/1z broken.mp3"), b"x").unwrap();
+    let mut d = Driver::new(Media::with(Source::Fake, h.clone(), None));
+    d.pump(300);
+    d.frame();
+    step(&mut d, "x\nx\nx\nenter\nenter\nenter");
+    to_the_end(&mut d, &h.join("Music/Album/1.mp3"), "\nesc");
+    assert_eq!(d.status().as_deref(), Some("Playing"));
+    d.pause().pump(300);
+    assert_eq!(d.notices()[0].title, "2", "the broken one is passed over");
+}
+
+#[test]
 fn repeat_turned_off_on_the_last_song_ends_the_music_there() {
     let h = songs("repeat");
     let mut d = Driver::new(Media::with(Source::Fake, h.clone(), None));

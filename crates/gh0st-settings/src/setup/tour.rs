@@ -385,7 +385,7 @@ const EMAIL: &str =
 const DONT: &str = "A word over a number key says what it does. See 7? It says Don't. So don't.";
 const HAT: &str = "Put on your tinfoil hat. Turn paranoia up.";
 const MENU: &str = "Secret menu on 8. Find Next lesson. Tell no one. Fn and H list every key.";
-const BOOM_TEXT: &str = "Hold 7 to self-destruct. Relax, it's a drill. Anything that erases wants a hold, never Enter. Leaving an app is a hold too: Esc. Fn and K switch apps.";
+const BOOM_TEXT: &str = "Hold 7 to self-destruct. Relax, it's a drill. Anything that erases wants a hold, never Enter. Leaving an app is a hold too: Esc. Fn and Tab switch apps.";
 
 /// Wrapped text in the soft ink, its lines `h` apart.
 fn para(ui: &mut Ui, s: &str, f: Font, h: i32) {

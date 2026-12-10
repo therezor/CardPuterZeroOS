@@ -572,7 +572,17 @@ impl Fake {
                 flags,
                 path,
             } => self.open(id, (w, h), &flags, &s(&path)),
-            Cmd::PlayNext { id, path } => self.next = Some((id, s(&path))),
+            // The helper opens the next track at once, so it fails at once.
+            Cmd::PlayNext { id, path } => match info_of(&s(&path)) {
+                Ok(_) => self.next = Some((id, s(&path))),
+                Err(f) => {
+                    self.next = None;
+                    self.say(Event::PlayErr {
+                        id,
+                        why: f.says().into(),
+                    });
+                }
+            },
             Cmd::Pause => self.set_paused(true),
             Cmd::Resume => self.set_paused(false),
             Cmd::Stop => {

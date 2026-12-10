@@ -149,6 +149,24 @@ fn signatures(cx: &mut gh0st_app::Cx, ui: &mut gh0st_app::Ui, k: &gh0st_app::Raw
     let _: u32 = gh0st_app::SDK;
 }
 
+fn net_tools(cx: &mut gh0st_app::Cx, d: &mut gh0st_app::testing::Driver) {
+    let _: gh0st_app::Job = cx.net_tool(&["nmap"]);
+    let _: gh0st_app::Job = cx.net_tool_on("wlan1", true, &["airodump-ng"]);
+    let _: std::path::PathBuf = cx.net_tool_folder();
+    let f: std::io::Result<gh0st_app::testing::FakeNetTools> =
+        gh0st_app::testing::FakeNetTools::new("pw")
+            .tool("nmap", "", 0)
+            .without_grant()
+            .grace()
+            .start();
+    if let Ok(f) = f {
+        d.net_tools(&f);
+        let _: &std::path::Path = f.path();
+        let c: Vec<gh0st_app::testing::NetToolCall> = f.calls();
+        let _ = (&c[0].argv, &c[0].iface, c[0].monitor, c[0].password);
+    }
+}
+
 struct Blank;
 
 impl gh0st_app::Page for Blank {

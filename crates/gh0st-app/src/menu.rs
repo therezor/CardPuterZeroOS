@@ -5,6 +5,7 @@
 use crate::command::{Command, Commands, Hit, Kind, Step};
 use crate::hit::{HitMap, Target};
 use gh0st_core::keys::{Key as RawKey, Nav, State, code};
+use gh0st_ui::marquee::Marquee;
 use gh0st_ui::widgets::{self, Trailing};
 use gh0st_ui::{Canvas, Rect, Theme};
 use std::cell::Cell;
@@ -32,7 +33,7 @@ pub(crate) enum Out {
         close: bool,
     },
     Help,
-    /// Ask the shell to go home, as the Home key does.
+    /// Ask the shell to go home, as Fn+Tab does.
     Home,
     Quit,
 }
@@ -295,7 +296,15 @@ impl Menu {
     }
 
     /// The menu over `panel`, with its rows marked in `hits` for a pointer.
-    pub fn draw(&self, c: &mut Canvas, t: &Theme, panel: Rect, hits: &mut HitMap) {
+    /// Given `slide`, the selected row's label slides once when too long.
+    pub fn draw(
+        &self,
+        c: &mut Canvas,
+        t: &Theme,
+        panel: Rect,
+        hits: &mut HitMap,
+        slide: Option<&Marquee>,
+    ) {
         let keys: Vec<String> = self
             .rows
             .iter()
@@ -328,7 +337,7 @@ impl Menu {
                     let selected = n == self.sel;
                     let row = self.row(t, cmd, selected);
                     let dim = !cmd.is_on();
-                    widgets::menu_row(c, t, r, &row, &keys[n], keys_w, selected, dim);
+                    widgets::menu_row(c, t, r, &row, &keys[n], keys_w, selected, dim, slide);
                     let target = Target::Row {
                         list: MENU_LIST,
                         i: n,
@@ -393,7 +402,7 @@ pub(crate) struct Sheet {
 
 /// Keys the OS and the SDK give every app.
 const EVERYWHERE: &[(&str, &str)] = &[
-    ("Fn k", "Switch apps"),
+    ("Fn Tab", "Switch apps"),
     ("Fn j", "Screenshot"),
     ("Fn Esc", "The Esc key itself"),
     ("Fn h", "This help"),
@@ -675,7 +684,7 @@ mod tests {
         cs.add(Command::choice(1, "Magnify grid", "132x43").keys("r t"));
         let m = Menu::new(0, cs, None, true, false);
         let panel = Rect::new(0, t.m.bar_h, t.m.width, t.m.height - t.m.bar_h - t.m.hint_h);
-        m.draw(&mut c, &t, panel, &mut HitMap::default());
+        m.draw(&mut c, &t, panel, &mut HitMap::default(), None);
         let label = t.f.body_bold.measure("Magnify grid");
         let value = t.f.small.measure("132x43") + 2 * t.f.small_bold.measure("\u{203a}") + 12;
         let row = t.m.width - 2 * t.m.margin - 4 - 9 - 8;

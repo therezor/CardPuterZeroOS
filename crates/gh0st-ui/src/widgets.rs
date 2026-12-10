@@ -9,6 +9,7 @@ use crate::font::Font;
 use crate::geom::Rect;
 use crate::icon::{self, IconSize};
 use crate::image::Image;
+use crate::marquee::Marquee;
 use crate::theme::{self, Theme, Tone};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -81,6 +82,9 @@ pub struct Status<'a> {
     pub net: Net,
     /// The controller is up.
     pub bluetooth: bool,
+    /// A Network tool runs with the network caps: a radar, so it is
+    /// never on unseen.
+    pub tools: bool,
     /// Notifications waiting: a bell and the count. 0 draws nothing.
     pub notices: u8,
 }
@@ -247,6 +251,18 @@ fn draw_status(
             icon::draw(c, "radio-tower", IconSize::Tiny, x, inner.y + 2, t.c.fg);
             x -= 8;
         }
+    }
+    if s.tools {
+        x -= 12;
+        icon::draw(
+            c,
+            "crosshair",
+            IconSize::Tiny,
+            x,
+            inner.y + 2,
+            t.c.tone(Tone::Warning),
+        );
+        x -= 8;
     }
     if s.notices > 0 {
         let n = Count::new(s.notices);
@@ -848,13 +864,14 @@ pub fn corner_chip(c: &mut Canvas, t: &Theme, ch: &Chip) {
     chip(c, t, t.m.width - w / 2, top, ch, w - 2 * t.m.chip_inset);
 }
 
-/// Search replaces the hint bar: the query, a caret, and how to leave.
-pub fn search_bar(c: &mut Canvas, t: &Theme, query: &str) {
+/// Search replaces the hint bar: the query, its caret at byte `caret`,
+/// and how to leave.
+pub fn search_bar(c: &mut Canvas, t: &Theme, query: &str, caret: usize) {
     let esc = Hint {
         key: "Esc",
         label: "cancel",
     };
-    find_bar(c, t, query, &[esc], &mut |_, _| {});
+    find_bar(c, t, query, caret, &[esc], &mut |_, _| {});
 }
 
 /// Where [`search_bar`] draws "Esc cancel", so a press there can be Esc.
@@ -880,6 +897,7 @@ pub fn find_bar(
     c: &mut Canvas,
     t: &Theme,
     query: &str,
+    cursor: usize,
     keys: &[Hint],
     mark: &mut dyn FnMut(Rect, &str),
 ) {
@@ -920,24 +938,104 @@ pub fn find_bar(
     }
     let field = Rect::new(tx, r.y + 1, keys_x - QUERY_GAP - tx, r.h - 1);
     let f = t.f.body;
-    let end = if f.measure(query) > field.w {
+    let at = if cursor < query.len() {
+        let win = caret_window(f, query, cursor, field.w - caret_room(t));
+        text_with_caret(c, t, f, field, query, win, cursor)
+    } else if f.measure(query) > field.w {
         // Typing goes on at the end, so a long query shows its tail.
         let tail = tail_fit(f, query, field.w - f.measure("\u{2026}"));
         let x = text_in(c, f, field, "\u{2026}", t.c.fg);
-        text_in(
-            c,
-            f,
-            Rect::new(x, field.y, field.right() - x, field.h),
-            tail,
-            t.c.fg,
-        )
+        let rest = Rect::new(x, field.y, field.right() - x, field.h);
+        text_in(c, f, rest, tail, t.c.fg) + t.m.caret_gap
     } else {
-        text_in(c, f, field, query, t.c.fg)
+        text_in(c, f, field, query, t.c.fg) + t.m.caret_gap
     };
     // The text's height, not a taller bar's.
     let h = r.h.min(theme::CARDPUTER.hint_h) - 7;
     let top = r.y + 1 + (r.h - 1 - h) / 2;
-    caret(c, t, end + t.m.caret_gap, top, h, true);
+    caret(c, t, at, top, h, true);
+}
+
+/// Draws the part of `s` that `win` shows in `r`, moving the rest over to
+/// make room for the caret at byte `at`. Returns the caret's x.
+fn text_with_caret(
+    c: &mut Canvas,
+    t: &Theme,
+    f: Font,
+    r: Rect,
+    s: &str,
+    win: Window,
+    at: usize,
+) -> i32 {
+    let lead = if win.lead { "\u{2026}" } else { "" };
+    let trail = if win.trail { "\u{2026}" } else { "" };
+    let at = at.clamp(win.start, win.end);
+    let x = text_in(c, f, r, &format!("{lead}{}", &s[win.start..at]), t.c.fg);
+    let after = x + caret_room(t);
+    let rest = Rect::new(after, r.y, r.right() - after, r.h);
+    text_in(c, f, rest, &format!("{}{trail}", &s[at..win.end]), t.c.fg);
+    x + t.m.caret_gap
+}
+
+/// The width a caret inside text takes: the caret and a gap each side.
+fn caret_room(t: &Theme) -> i32 {
+    2 * t.m.caret_gap + t.m.caret_w
+}
+
+/// The part of a line a field shows, `start..end` in bytes, so its caret
+/// stays in view. `lead` and `trail` say an ellipsis stands for what is
+/// cut before and after.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Window {
+    pub start: usize,
+    pub end: usize,
+    pub lead: bool,
+    pub trail: bool,
+}
+
+/// Which part of `s` fits `w` with the caret at byte `caret` in view. With
+/// the caret at the end it is the tail, as typing wants. Further in, the
+/// caret keeps a third of the width before it, to read what Backspace
+/// takes.
+pub fn caret_window(f: Font, s: &str, caret: usize, w: i32) -> Window {
+    if f.measure(s) <= w {
+        return Window {
+            start: 0,
+            end: s.len(),
+            lead: false,
+            trail: false,
+        };
+    }
+    let el = f.measure("\u{2026}");
+    let caret = caret.min(s.len());
+    let tail = s.len() - tail_fit(f, s, w - el).len();
+    let start = tail.min(caret - tail_fit(f, &s[..caret], w / 3).len());
+    let lead = start > 0;
+    let room = w - if lead { el } else { 0 };
+    let mut end = head_fit(f, s, start, room);
+    let trail = end < s.len();
+    if trail {
+        end = head_fit(f, s, start, room - el).max(caret);
+    }
+    Window {
+        start,
+        end,
+        lead,
+        trail,
+    }
+}
+
+/// Where the longest run of `s` from `start` that fits `w` ends.
+fn head_fit(f: Font, s: &str, start: usize, w: i32) -> usize {
+    let mut end = start;
+    for (i, ch) in s[start..].char_indices() {
+        let next = start + i + ch.len_utf8();
+        if f.measure(&s[start..next]) > w {
+            break;
+        }
+        end = next;
+    }
+    end
 }
 
 /// The caret where text goes, `h` tall from `top`: in the accent while
@@ -1161,15 +1259,31 @@ fn pin_mark(c: &mut Canvas, t: &Theme, right: i32, y: i32, selected: bool) {
 
 /// One home list row: badge, name, a second line when there is one, and a
 /// pin mark when pinned.
-pub fn app_row(c: &mut Canvas, t: &Theme, r: Rect, item: &AppItem, selected: bool) {
+/// Given `slide`, a name too long slides once while selected.
+pub fn app_row(
+    c: &mut Canvas,
+    t: &Theme,
+    r: Rect,
+    item: &AppItem,
+    selected: bool,
+    slide: Option<&Marquee>,
+) {
     if selected {
         selection(c, t, r);
     }
-    app_row_content(c, t, r, item, selected);
+    app_row_content(c, t, r, item, selected, slide);
 }
 
 /// A list row without its selection frame.
-pub fn app_row_content(c: &mut Canvas, t: &Theme, r: Rect, item: &AppItem, selected: bool) {
+pub fn app_row_content(
+    c: &mut Canvas,
+    t: &Theme,
+    r: Rect,
+    item: &AppItem,
+    selected: bool,
+    slide: Option<&Marquee>,
+) {
+    let slide = slide.filter(|_| selected);
     let b = t.m.badge_small;
     let br = Rect::new(r.x + 6, r.y + (r.h - b) / 2, b, b);
     badge(c, t, br, &item.visual, selected);
@@ -1187,10 +1301,11 @@ pub fn app_row_content(c: &mut Canvas, t: &Theme, r: Rect, item: &AppItem, selec
     let name = if selected { t.f.body_bold } else { t.f.body };
     let col = if selected { t.c.fg } else { soft(t) };
     if item.note.is_empty() {
-        text_in(c, name, Rect::new(x, r.y, right - x, r.h), item.label, col);
+        let lr = Rect::new(x, r.y, right - x, r.h);
+        label(c, t, name, lr, item.label, col, slide);
     } else {
         let (y1, y2) = two_lines(t, r, name);
-        name.draw_elided(c, x, y1, item.label, right - x, col);
+        label_at(c, t, name, (x, y1, right - x), item.label, col, slide);
         t.f.small
             .draw_elided(c, x, y2, item.note, right - x, t.c.muted);
     }
@@ -1318,17 +1433,31 @@ pub struct Row<'a> {
 }
 
 /// A settings row. A bar on the left marks the selection, so dense lists stay
-/// calm.
-pub fn list_row(c: &mut Canvas, t: &Theme, r: Rect, row: &Row, selected: bool) {
+/// calm. Given `slide`, a label too long slides once while selected.
+pub fn list_row(
+    c: &mut Canvas,
+    t: &Theme,
+    r: Rect,
+    row: &Row,
+    selected: bool,
+    slide: Option<&Marquee>,
+) {
     if selected {
         row_selection(c, t, r);
     }
-    row_body(c, t, r, row, selected, false, true);
+    row_body(c, t, r, row, (selected, slide), false, true);
 }
 
 /// A row whose icon stands alone in its tint, with no tile behind it: for
 /// long lists of files, where a tile on every row is noise.
-pub fn plain_row(c: &mut Canvas, t: &Theme, r: Rect, row: &Row, selected: bool) {
+pub fn plain_row(
+    c: &mut Canvas,
+    t: &Theme,
+    r: Rect,
+    row: &Row,
+    selected: bool,
+    slide: Option<&Marquee>,
+) {
     if selected {
         row_selection(c, t, r);
     }
@@ -1343,7 +1472,7 @@ pub fn plain_row(c: &mut Canvas, t: &Theme, r: Rect, row: &Row, selected: bool) 
         icon: row.icon.map(|_| ""),
         ..*row
     };
-    row_body(c, t, r, &body, selected, false, true);
+    row_body(c, t, r, &body, (selected, slide), false, true);
 }
 
 /// A selected row: `surface` standing on a 1 px foot.
@@ -1377,6 +1506,7 @@ pub fn menu_row(
     keys_w: i32,
     selected: bool,
     dim: bool,
+    slide: Option<&Marquee>,
 ) {
     if selected {
         menu_selection(c, t, r);
@@ -1389,7 +1519,7 @@ pub fn menu_row(
     }
     let gap = if keys_w > 0 { keys_w + 6 } else { 0 };
     let body = Rect::new(r.x, r.y, r.w - gap, r.h);
-    row_body(c, t, body, row, selected, dim, false);
+    row_body(c, t, body, row, (selected, slide), dim, false);
 }
 
 /// How a key pill is drawn.
@@ -1492,7 +1622,18 @@ fn icon_tile(c: &mut Canvas, t: &Theme, r: Rect, name: &str, fill: Color, ink: C
 
 /// A row's icon, label and what is on its right. With `tile`, the icon
 /// sits on a lit square of its tint, as a settings row's does.
-fn row_body(c: &mut Canvas, t: &Theme, r: Rect, row: &Row, selected: bool, dim: bool, tile: bool) {
+/// `sel`: whether the row is selected, and the marquee its label may
+/// slide in then.
+fn row_body(
+    c: &mut Canvas,
+    t: &Theme,
+    r: Rect,
+    row: &Row,
+    sel: (bool, Option<&Marquee>),
+    dim: bool,
+    tile: bool,
+) {
+    let (selected, slide) = (sel.0, sel.1.filter(|_| sel.0));
     let mut x = r.x + 9;
     if let Some(name) = row.icon {
         if tile {
@@ -1512,7 +1653,7 @@ fn row_body(c: &mut Canvas, t: &Theme, r: Rect, row: &Row, selected: bool, dim: 
     match row.trailing {
         Trailing::None => {}
         Trailing::Chevron => {
-            right = chevron(c, right, r, muted);
+            right = chevron(c, right, r, muted) - 4;
         }
         Trailing::Value(v) => {
             right = value_right(c, t.f.small, right, r, v, muted, value_max(right)) - 8;
@@ -1591,7 +1732,41 @@ fn row_body(c: &mut Canvas, t: &Theme, r: Rect, row: &Row, selected: bool, dim: 
         (false, true) => t.c.fg,
         (false, false) => soft(t),
     };
-    text_in(c, f, Rect::new(x, r.y, right - x, r.h), row.label, col);
+    label(
+        c,
+        t,
+        f,
+        Rect::new(x, r.y, right - x, r.h),
+        row.label,
+        col,
+        slide,
+    );
+}
+
+/// A row's label in `r`, cut with an ellipsis. Given a marquee, a label
+/// too long slides once to show its end.
+fn label(c: &mut Canvas, t: &Theme, f: Font, r: Rect, s: &str, col: Color, m: Option<&Marquee>) {
+    crate::lint::text(f, r, s);
+    let y = r.y + (r.h + f.cap()) / 2;
+    label_at(c, t, f, (r.x, y, r.w), s, col, m);
+}
+
+/// [`label`] from `x` on the baseline `y`, `w` wide.
+fn label_at(
+    c: &mut Canvas,
+    t: &Theme,
+    f: Font,
+    (x, y, w): (i32, i32, i32),
+    s: &str,
+    col: Color,
+    m: Option<&Marquee>,
+) {
+    let over = f.measure(s) - w;
+    let dx = match m {
+        Some(m) if over > 0 => m.offset(t, s, Rect::new(x, y, w, 0), over),
+        _ => 0,
+    };
+    f.draw_slid(c, x, y, s, w, dx, col);
 }
 
 fn chevron(c: &mut Canvas, right: i32, r: Rect, color: Color) -> i32 {
@@ -1743,14 +1918,15 @@ pub fn tile_focus(c: &mut Canvas, t: &Theme, r: Rect) {
     c.fill(Rect::new(o.right() - 2, o.y, 2, o.h), t.c.accent);
 }
 
-/// Text input. `masked` shows dots, `cursor` draws the caret at the end.
+/// Text input. `masked` shows dots. `cursor`, a byte offset into `text`,
+/// marks the field focused and draws the caret there.
 pub fn text_field(
     c: &mut Canvas,
     t: &Theme,
     r: Rect,
     text: &str,
     masked: bool,
-    cursor: bool,
+    cursor: Option<usize>,
     placeholder: &str,
 ) {
     // Over a picture, a pane; on a card or a page, a well of `bg`.
@@ -1759,39 +1935,69 @@ pub fn text_field(
     } else {
         c.round_rect(r, t.m.radius, t.c.bg);
     }
-    let edge = if cursor { t.c.accent } else { t.c.border };
+    let edge = if cursor.is_some() {
+        t.c.accent
+    } else {
+        t.c.border
+    };
     c.stroke_round_rect(r, t.m.radius, edge);
     let inner = Rect::new(r.x + 8, r.y, r.w - 16, r.h);
     let f = t.f.body;
-    let end = if text.is_empty() {
+    // Where the caret goes: after the text, or on an edge inside it.
+    let at = if text.is_empty() {
         // The caret stands before the placeholder, not on its first letter.
-        let lead = if cursor {
+        let lead = if cursor.is_some() {
             2 * t.m.caret_gap + t.m.caret_w + 1
         } else {
             0
         };
         let words = Rect::new(inner.x + lead, inner.y, inner.w - lead, inner.h);
         text_in(c, f, words, placeholder, t.c.muted);
-        inner.x
+        inner.x + t.m.caret_gap
     } else if masked {
-        // As many dots as fit: a long password doesn't run off the field.
-        let n = text.chars().count().min((inner.w / 8).max(0) as usize);
-        let mut x = inner.x;
-        for _ in 0..n {
-            c.circle(x as f32 + 3.0, (r.y + r.h / 2) as f32, 2.5, t.c.fg);
-            x += 8;
-        }
-        x
-    } else if cursor && f.measure(text) > inner.w {
+        masked_dots(c, t, inner, text, cursor)
+    } else if let Some(b) = cursor.filter(|&b| b < text.len()) {
+        let win = caret_window(f, text, b, inner.w - caret_room(t));
+        text_with_caret(c, t, f, inner, text, win, b)
+    } else if cursor.is_some() && f.measure(text) > inner.w {
         // Typing goes on at the end, so a long text shows its tail.
         let tail = tail_fit(f, text, inner.w - f.measure("\u{2026}"));
-        text_in(c, f, inner, &format!("\u{2026}{tail}"), t.c.fg)
+        text_in(c, f, inner, &format!("\u{2026}{tail}"), t.c.fg) + t.m.caret_gap
     } else {
-        text_in(c, f, inner, text, t.c.fg)
+        text_in(c, f, inner, text, t.c.fg) + t.m.caret_gap
     };
-    if cursor {
-        caret(c, t, end + t.m.caret_gap, r.y + 5, r.h - 10, true);
+    if cursor.is_some() {
+        caret(c, t, at, r.y + 5, r.h - 10, true);
     }
+}
+
+/// A password's dots, as many as fit, and the caret's x. At the end the
+/// last dots show; inside, the dots around the caret, which stands in the
+/// gap between two of them.
+fn masked_dots(c: &mut Canvas, t: &Theme, r: Rect, text: &str, cursor: Option<usize>) -> i32 {
+    const PITCH: i32 = 8;
+    let all = text.chars().count();
+    let before = cursor.map_or(all, |b| text[..b.min(text.len())].chars().count());
+    let dot = |c: &mut Canvas, x: i32| {
+        c.circle(x as f32 + 3.0, (r.y + r.h / 2) as f32, 2.5, t.c.fg);
+    };
+    if before >= all {
+        let n = all.min((r.w / PITCH).max(0) as usize);
+        let mut x = r.x;
+        for _ in 0..n {
+            dot(c, x);
+            x += PITCH;
+        }
+        return x + t.m.caret_gap;
+    }
+    let n = all.min((r.w / PITCH).max(1) as usize);
+    // Keep a third of the dots before the caret, as text does.
+    let start = (all - n).min(before.saturating_sub(n / 3));
+    for i in 0..n as i32 {
+        dot(c, r.x + PITCH * i);
+    }
+    // A dot takes 6 px of its pitch: the caret stands in the 2 px after.
+    r.x + PITCH * (before - start) as i32 - 2
 }
 
 /// The longest end of `s` that fits in `w`.
@@ -1812,7 +2018,8 @@ pub struct Field<'a> {
     pub text: &'a str,
     pub placeholder: &'a str,
     pub masked: bool,
-    pub focused: bool,
+    /// Where the caret is, in bytes, while it has focus.
+    pub cursor: Option<usize>,
     /// What is wrong with it: a red edge, and this line under it.
     pub error: Option<&'a str>,
 }
@@ -1823,7 +2030,7 @@ pub fn form_field(c: &mut Canvas, t: &Theme, r: Rect, f: &Field) -> i32 {
     let lr = Rect::new(r.x + 3, r.y, r.w - 6, t.m.field_label_h - 1);
     text_in(c, t.f.small, lr, f.label, t.c.muted);
     let fr = Rect::new(r.x, r.y + t.m.field_label_h, r.w, t.m.field_h);
-    text_field(c, t, fr, f.text, f.masked, f.focused, f.placeholder);
+    text_field(c, t, fr, f.text, f.masked, f.cursor, f.placeholder);
     let Some(why) = f.error else {
         return fr.bottom() - r.y;
     };
@@ -2229,15 +2436,15 @@ pub fn progress_bar(
     }
 }
 
-/// The boot splash, the whole screen: the mark and under it a bar, centred
-/// as one group. With a phase the bar moves; without it, it rests empty.
-/// Returns the bar, the only part that changes between frames.
+/// The boot splash, the whole screen: the mark centred and under it a bar.
+/// The firmware draws the mark alone in the same place before the kernel.
+/// With a phase the bar moves; without it, it rests empty. Returns the bar,
+/// the only part that changes between frames.
 pub fn splash(c: &mut Canvas, t: &Theme, phase: Option<u8>) -> Rect {
     let s = IconSize::Splash as i32;
     let (w, h) = (c.width(), c.height());
     let (top, bottom) = icon::icon(LOGO, IconSize::Splash).map_or((0, s), |m| m.ink_rows());
-    let group = bottom - top + t.m.splash_gap + t.m.progress_bar_h;
-    let y = (h - group) / 2 - top;
+    let y = (h - (bottom - top)) / 2 - top;
     let all = c.bounds();
     c.fill(all, t.c.bg);
     icon::draw(c, LOGO, IconSize::Splash, (w - s) / 2, y, t.c.fg);
@@ -2327,12 +2534,21 @@ pub fn disabled_row(c: &mut Canvas, t: &Theme, r: Rect, icon_name: &str, label: 
 }
 
 /// A row with a second line in Caption under its label, `app_row_h` high.
-pub fn note_row(c: &mut Canvas, t: &Theme, r: Rect, row: &Row, note: &str, selected: bool) {
+/// Given `slide`, a label too long slides once while selected.
+pub fn note_row(
+    c: &mut Canvas,
+    t: &Theme,
+    r: Rect,
+    row: &Row,
+    note: &str,
+    selected: bool,
+    slide: Option<&Marquee>,
+) {
     if selected {
         row_selection(c, t, r);
     }
     let body = Row { label: "", ..*row };
-    row_body(c, t, r, &body, selected, false, true);
+    row_body(c, t, r, &body, (selected, None), false, true);
     let x = match row.icon {
         Some(_) => r.x + 4 + t.m.row_icon + 9,
         None => r.x + 9,
@@ -2341,7 +2557,8 @@ pub fn note_row(c: &mut Canvas, t: &Theme, r: Rect, row: &Row, note: &str, selec
     let f = if selected { t.f.body_bold } else { t.f.body };
     let col = if selected { t.c.fg } else { soft(t) };
     let (y1, y2) = two_lines(t, r, f);
-    f.draw_elided(c, x, y1, row.label, right - x, col);
+    let slide = slide.filter(|_| selected);
+    label_at(c, t, f, (x, y1, right - x), row.label, col, slide);
     t.f.small.draw_elided(c, x, y2, note, right - x, t.c.muted);
 }
 
@@ -2362,6 +2579,50 @@ fn trailing_w(t: &Theme, tr: &Trailing) -> i32 {
     }
 }
 
+/// The lock's line at rest, on the note's pane: its icon and text, cut to
+/// fit, then the note, with the bell when it counts notifications.
+fn lock_line(
+    c: &mut Canvas,
+    t: &Theme,
+    y: i32,
+    (icon_name, text): (&str, &str),
+    note: Option<(Tone, &str)>,
+    bell: bool,
+) {
+    let f = t.f.small;
+    let s = IconSize::Tiny as i32;
+    let (gap, pad) = (t.m.lock_icon_gap, t.m.lock_pane_pad);
+    let note_w = note.map_or(0, |(_, n)| {
+        2 * gap + f.measure(n) + if bell { s + gap } else { 0 }
+    });
+    let room = t.m.width - 2 * (t.m.margin + pad) - s - gap - note_w;
+    let tw = f.measure(text).min(room.max(0));
+    let total = s + gap + tw + note_w;
+    let mut x = (t.m.width - total) / 2;
+    let h = t.m.field_note_h;
+    c.pane(
+        Rect::new(x - pad, y, total + 2 * pad, h + 2),
+        t.m.radius_large,
+        t.c.surface,
+    );
+    let icon_y = y + (h - s) / 2 + 1;
+    icon::draw(c, icon_name, IconSize::Tiny, x, icon_y, t.c.accent);
+    x += s + gap;
+    text_in(c, f, Rect::new(x, y + 1, tw, h), text, t.c.fg);
+    x += tw + 2 * gap;
+    if let Some((tone, n)) = note {
+        if bell {
+            icon::draw(c, "bell", IconSize::Tiny, x, icon_y, t.c.accent);
+            x += s + gap;
+        }
+        let col = match tone {
+            Tone::Info => soft(t),
+            _ => t.c.tone(tone),
+        };
+        text_in(c, f, Rect::new(x, y + 1, f.measure(n), h), n, col);
+    }
+}
+
 /// What the lock screen shows.
 pub struct Lock<'a> {
     pub clock: &'a str,
@@ -2376,6 +2637,9 @@ pub struct Lock<'a> {
     pub note: Option<(Tone, &'a str)>,
     /// The note says how many notifications wait: a bell goes before it.
     pub bell: bool,
+    /// At rest, a line of its own under the date, such as what plays: an
+    /// icon and one line of text, cut to fit. The note goes at its end.
+    pub line: Option<(&'static str, &'a str)>,
 }
 
 /// The lock screen: the time, large, the date, and how to get back in: Tab
@@ -2410,7 +2674,7 @@ pub fn lock_screen(c: &mut Canvas, t: &Theme, s: &Status, l: &Lock) {
                 field,
                 &dots,
                 true,
-                l.ready,
+                l.ready.then_some(dots.len()),
                 if l.ready { "Password" } else { "" },
             );
             if matches!(l.note, Some((Tone::Critical, _))) {
@@ -2420,7 +2684,9 @@ pub fn lock_screen(c: &mut Canvas, t: &Theme, s: &Status, l: &Lock) {
         }
         None => field.y,
     };
-    if let Some((tone, text)) = l.note {
+    if let (None, Some((icon_name, text))) = (l.field, l.line) {
+        lock_line(c, t, note_y, (icon_name, text), l.note, l.bell);
+    } else if let Some((tone, text)) = l.note {
         let col = match tone {
             Tone::Info => soft(t),
             _ => t.c.tone(tone),
@@ -2435,17 +2701,19 @@ pub fn lock_screen(c: &mut Canvas, t: &Theme, s: &Status, l: &Lock) {
             Tone::Info => None,
             _ => Some(tone.icon()),
         };
-        let total = tw + if icon_name.is_some() { s + 4 } else { 0 };
+        let gap = t.m.lock_icon_gap;
+        let total = tw + if icon_name.is_some() { s + gap } else { 0 };
         let mut x = (t.m.width - total) / 2;
         let nr = Rect::new(x, note_y, total, t.m.field_note_h);
         if at_rest {
-            let pr = Rect::new(nr.x - 9, nr.y, nr.w + 18, nr.h + 2);
+            let pad = t.m.lock_pane_pad;
+            let pr = Rect::new(nr.x - pad, nr.y, nr.w + 2 * pad, nr.h + 2);
             c.pane(pr, t.m.radius_large, t.c.surface);
         }
         if let Some(name) = icon_name {
             let ink = if l.bell { t.c.accent } else { col };
             icon::draw(c, name, IconSize::Tiny, x, nr.y + (nr.h - s) / 2 + 1, ink);
-            x += s + 4;
+            x += s + gap;
         }
         text_in(c, t.f.small, Rect::new(x, nr.y + 1, tw, nr.h), text, col);
     }
@@ -2498,11 +2766,54 @@ mod tests {
                 label: "cancel",
             };
             let mut drawn = Rect::default();
-            find_bar(&mut c, &t, "re", &[esc], &mut |r, _| drawn = r);
+            find_bar(&mut c, &t, "re", 2, &[esc], &mut |r, _| drawn = r);
             let spot = search_bar_esc(&t);
             assert_eq!((spot.x, spot.right()), (drawn.x, drawn.right()));
             assert!(spot.y <= drawn.y && spot.bottom() >= drawn.bottom());
         }
+    }
+
+    #[test]
+    fn a_masked_caret_stands_clear_of_its_dots_and_in_view() {
+        let t = Theme::default();
+        let r = Rect::new(8, 0, 120, 22);
+        let pw = "x".repeat(40);
+        let mut c = Canvas::new(160, 22);
+        let end = masked_dots(&mut c, &t, r, &pw, None);
+        assert_eq!(end, r.x + 8 * 15 + t.m.caret_gap, "the last 15 dots");
+        for at in 0..pw.len() {
+            let mut c = Canvas::new(160, 22);
+            let x = masked_dots(&mut c, &t, r, &pw, Some(at));
+            assert!(x >= r.x - 2 && x + t.m.caret_w <= r.right(), "{at}");
+            // At most a dot's soft edge under the caret, never its core.
+            for col in x..x + t.m.caret_w {
+                assert!(c.get(col, 11) != t.c.fg, "{at} at {col}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_caret_window_keeps_the_caret_in_view() {
+        let t = Theme::new(theme::MINT);
+        let f = t.f.body;
+        let s = "sunset over the harbour, long exposure.jpg";
+        for w in [60, 120, 200] {
+            let end = caret_window(f, s, s.len(), w);
+            let tail = tail_fit(f, s, w - f.measure("\u{2026}"));
+            assert_eq!((end.start, end.end), (s.len() - tail.len(), s.len()));
+            for (at, _) in s.char_indices() {
+                let win = caret_window(f, s, at, w);
+                assert!(win.start <= at && at <= win.end, "{at} in {win:?}");
+                let shown = f.measure(&s[win.start..win.end])
+                    + f.measure("\u{2026}") * (win.lead as i32 + win.trail as i32);
+                assert!(shown <= w, "{shown} > {w}");
+            }
+        }
+        let fits = caret_window(f, "abc", 1, 200);
+        assert_eq!(
+            (fits.start, fits.end, fits.lead, fits.trail),
+            (0, 3, false, false)
+        );
     }
 
     #[test]
@@ -2511,7 +2822,7 @@ mod tests {
         let mut c = Canvas::new(t.m.width, t.m.height);
         let r = Rect::new(10, 10, 200, 24);
         c.fill(c.bounds(), t.c.bg);
-        text_field(&mut c, &t, r, "", false, true, "Your password");
+        text_field(&mut c, &t, r, "", false, Some(0), "Your password");
         // The first column holding the placeholder's ink.
         let ink = (r.x + 3..r.right() - 3)
             .find(|&x| {
@@ -2529,7 +2840,7 @@ mod tests {
     fn the_find_bar_s_caret_keeps_the_text_s_height_in_a_taller_bar() {
         let tallest = |t: &Theme| {
             let mut c = Canvas::new(t.m.width, t.m.height);
-            find_bar(&mut c, t, "a", &[], &mut |_, _| {});
+            find_bar(&mut c, t, "a", 1, &[], &mut |_, _| {});
             let r = hint_rect(t);
             let mut best = 0;
             for x in 4..r.w - 4 {
@@ -2609,6 +2920,7 @@ mod tests {
             battery: Some(Battery { percent, charging }),
             net: Net::Wifi(3),
             bluetooth: true,
+            tools: false,
             notices: 0,
         };
         status_bar(&mut c, t, &s);
@@ -2635,6 +2947,7 @@ mod tests {
             battery: None,
             net: Net::None,
             bluetooth: false,
+            tools: false,
             notices: 3,
         };
         let spots = status_spots(&t, &s);

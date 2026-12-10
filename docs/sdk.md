@@ -309,6 +309,12 @@ After every event the SDK calls `draw` and compares the frame with the last
 one. Only rows that changed go over SPI. A page never asks for a redraw and
 never keeps a timer to animate an idle screen.
 
+The SDK animates one thing of its own: a name too long for the selected row
+of a list, an app list or a menu slides once to show its end, then rests on
+its ellipsis. Its wakes end with it. It runs only in front, with nothing
+over the page and `gh0st.animations` on, and starts again after a key press
+or a click.
+
 `cx.hold_screen(true)` stops frames until `cx.hold_screen(false)`, and with
 them the clock's and battery's wakes. It is for a page whose screen another
 program paints, or whose text is mid-change. Taken back, the screen is drawn
@@ -324,7 +330,7 @@ stock's launcher holds Esc the same 3 s. A mouse's middle button held is
 the same hold. Close app, the menu's last row, is the same close as a
 command, for a mouse or a touch: it asks, then every page stops as on
 SIGTERM. Under a shell that offers it, the menu has a Home row before
-Close app: the Home key as a row (`home`), and the shell pauses the app. `cx.quit()` ends the app from code.
+Close app: Fn+Tab as a row (`home`), and the shell pauses the app. `cx.quit()` ends the app from code.
 
 ## Keys
 
@@ -340,7 +346,9 @@ Close app: the Home key as a row (`home`), and the shell pauses the app. `cx.qui
 
 8 opens the app menu and Fn+H opens Help; neither reaches a page. While the
 page types, 8 types. Fn+Esc goes back as Esc does, except on a raw-key page,
-where it is the Esc key itself.
+where it is the Esc key itself. Under the shell, Fn+Tab switches apps and
+the page never gets that Tab. Home (Fn+K) and End (Fn+N) are the page's:
+they come as `Key::Other(codes::HOME)` and `Key::Other(codes::END)`.
 
 The OS acts on the brightness, volume, mute and screenshot keys itself. They
 still reach the page as `Key::Other`, so a page that shows those values can
@@ -470,10 +478,10 @@ A choice with two keys steps back on the first and forward on the second.
   for a mode the user wants to use at once.
 - **Hints.** `.hint(word)` names a command for a page that draws its own
   hint bar: `Commands::hints()` lists the live ones.
-- **Fn.** Fn with Space, Enter, Tab, R, T, Y, G or V arrives as that key with
+- **Fn.** Fn with Space, Enter, R, T, Y, G or V arrives as that key with
   Fn held: `"Fn+Space"`, `"Fn+r"`. The Fn layer changes every other key, and
   no program reads Fn, so these are free for an app's own commands even
-  while it types.
+  while it types. Fn+Tab is not: under the shell it switches apps.
 - **Disabled.** `.enabled(false)` dims the row and its keys do nothing.
 - **Raw keys.** Commands come first for raw-key pages too: `raw` gets only
   the keys no live command took.
@@ -677,9 +685,10 @@ on screen, where a digit that picks a row counts from.
 
 A long list, such as a folder's, wants `List::stopping()`: Up and Down stop
 at its ends instead of wrapping. Every list moves a screen at a time on PgUp
-and PgDn (Fn+L and Fn+M), and End goes to its last row. `.marked(true)` picks
-a row for an action on many, as files to copy: an accent wash, and a check in
-place of its icon. The page keeps which rows are marked.
+and PgDn (Fn+L and Fn+M). Home (Fn+K) goes to its first row and End (Fn+N)
+to its last. `.marked(true)` picks a row for an action on many, as files to
+copy: an accent wash, and a check in place of its icon. The page keeps
+which rows are marked.
 
 ## Text input
 
@@ -723,6 +732,14 @@ impl Page for Rename {
 ```
 
 `TextField::masked()` shows dots, for passwords.
+
+A field has a caret. Left and Right (Fn+Z, Fn+C) move it, Home (Fn+K)
+takes it to the start and End (Fn+N) to the end. Typing goes in at the
+caret. Backspace deletes before it, and so does Delete (Fn+Bksp), since Fn
+is often still held from moving. `key` returns `Edit::Moved` for these
+keys, even when the caret can't go further, so a page doesn't also act on
+Left or Right. A command the page binds runs before the field sees the
+key, so a page that binds `del` turns it off while a field has focus.
 
 ### Forms
 
@@ -822,7 +839,7 @@ impl Page for File {
 
 | Dialog | Asks |
 |---|---|
-| `Dialog::text(title, placeholder)` | One line, up to 255 bytes. A long one shows its end while typing |
+| `Dialog::text(title, placeholder)` | One line, up to 255 bytes, with a caret. A long one shows the part around the caret |
 | `Dialog::password(title)` | A password: dots, and Alt shows it |
 | `Dialog::device_password()` | The user's own password, before a root change or a secret shows. One card in every app |
 | `Dialog::confirm(title, line)` | A question to read before deciding |
@@ -840,8 +857,10 @@ still says yes and Esc no, and the red chip on 7, held, comes back as
 A long list gets type-to-search, as home has. Keep a `Search` in the page.
 Start it from a Find chip on 6 or the `s` key. While it is active the page
 is typing, and `Bars::search` puts the query in the action bar in place of
-the chips. Fn+F and Fn+X move, Enter picks, and Esc leaves search before it
-leaves the page:
+the chips. Fn+Z and Fn+C move the caret, Fn+F and Fn+X move the selection,
+Enter picks, and Esc leaves search before it leaves the page. A caret key
+comes back as `Edit::Moved`: return on it, so Left doesn't also step the
+list:
 
 ```rust
 use gh0st_app::prelude::*;
@@ -883,8 +902,10 @@ impl Page for Apps {
         if !self.search.active() && matches!(key, Key::Soft(6) | Key::Char('s')) {
             return self.search.start();
         }
-        if self.search.key(key) == Some(Edit::Changed) {
-            return self.list.select(0);
+        match self.search.key(key) {
+            Some(Edit::Changed) => return self.list.select(0),
+            Some(Edit::Moved) => return,
+            _ => {}
         }
         if let Some(Action::Open(i)) = self.list.key(key) {
             cx.toast(NAMES[self.shown()[i]]);
@@ -903,7 +924,7 @@ The same bar finds text in a page of its own, as Text and the terminal
 do. Give it the keys that step through matches with `Bars::hints`: with a
 search active they go on the bar's right in place of `Esc cancel`, as many
 as leave the query room. A page that takes raw keys types the query with
-`search.raw(&k)`.
+`search.raw(&k)`, and its caret moves the same way.
 
 `score` takes the fields to search, best first: a match in a later field
 ranks one step lower. It ranks a match at the start of a field first, then
@@ -1390,6 +1411,73 @@ runs in a helper program the app starts, a sidecar. The camera's
   `SeekBar` draws a video's time and progress, and `AskQueue` keeps one ask
   in flight so the newest view is never stuck behind a page of tiles.
 
+### Network tools
+
+An app the user grants Network tools runs Kali's network tools as jobs,
+with `CAP_NET_RAW` and `CAP_NET_ADMIN` and no root (`kali.md`). Ask for it
+in the `.desktop` file:
+
+```ini
+X-Gh0st-Permissions=nettools
+```
+
+`cx.net_tool(argv)` runs a tool on the list; `cx.net_tool_on(iface,
+monitor, argv)` makes a Wi-Fi interface ready first, in monitor mode if
+asked, and puts it back after. Lines and the exit code reach `job` as
+for `spawn`. When the helper wants the password, the SDK asks for it
+with the device's password dialog, and asks again after a wrong one. A
+refusal is one line saying why, then an exit code:
+
+| Code | Why |
+|---|---|
+| 210 | The password: wrong too often, or the dialog was cancelled |
+| 211 | No grant: Settings > Apps > Network tools is off |
+| 212 | The tool isn't on the list |
+| 213 | Kali isn't installed |
+| 214 | The interface is in use: a connection, the hotspot or another tool |
+| 215 | Anything else, said in the line |
+
+The tool starts in `cx.net_tool_folder()`, `~/.local/share/net-tools/<stem>`:
+captures land there. Closing the page hangs up, and the tool ends.
+
+```rust
+use gh0st_app::prelude::*;
+
+struct Scan {
+    hosts: Vec<String>,
+    note: String,
+}
+
+impl Page for Scan {
+    fn title(&self) -> &str {
+        "Scan"
+    }
+
+    fn key(&mut self, key: Key, cx: &mut Cx) {
+        if key == Key::Enter {
+            self.hosts.clear();
+            cx.net_tool(&["nmap", "-sn", "-oG", "-", "192.168.1.0/24"]);
+        }
+    }
+
+    fn job(&mut self, _: Job, event: JobEvent, _: &mut Cx) {
+        match event {
+            JobEvent::Line(l) if l.starts_with("Host:") => self.hosts.push(l),
+            JobEvent::Line(l) => self.note = l,
+            JobEvent::Done(Some(0)) => self.note = format!("{} up", self.hosts.len()),
+            _ => {}
+        }
+    }
+
+    fn draw(&self, ui: &mut Ui) {
+        ui.text(&self.note);
+    }
+}
+```
+
+`testing::FakeNetTools` stands in for the helper in tests: a password, a
+tool's fixed output and code, and the requests it heard.
+
 ### Running behind
 
 When the user allows it (Settings > Apps, or `X-Gh0st-Background=true` in the
@@ -1826,7 +1914,7 @@ cancel            the mouse is pulled out with its button down
 Alone on a line, `down` and `up` are the arrows, as `fn+x` and `fn+f`
 are. The named keys are `enter`, `esc`, `tab`, `backspace`, `delete`,
 `space`, `up`, `down`, `left`, `right`, `pageup`, `pagedown`, `home`,
-`fn`, `shift`, `ctrl`, `alt`, `volup`, `voldown`, `mute`, `brightup`,
+`end`, `insert`, `fn`, `shift`, `ctrl`, `alt`, `volup`, `voldown`, `mute`, `brightup`,
 `brightdown`, `print`, `help`, `minus` and `equal`; any other letter,
 digit or symbol is itself.
 
@@ -1850,8 +1938,10 @@ What a test reads and does with the `Driver`:
 | `home()` | The scratch home the driver gives the app |
 
 `d.jobs(ms)` runs the real loop until every job the page spawned has ended,
-or `ms` of wall time has passed: lines and exit codes arrive as on the
-device. `d.pump(ms)` does the same for watched fds and adopted children.
+the rest wait on a dialog, or `ms` of wall time has passed: lines and exit
+codes arrive as on the device. `d.pump(ms)` does the same for watched fds
+and adopted children. `d.net_tools(&fake)` sends the page's Network tools
+to a `testing::FakeNetTools`.
 `Driver::with(page, opts)` runs a page as `run_with` would, and
 `d.palette("Nord")` shows it in another palette. `d.lint()` after each
 step catches text that a longer word or another size pushes out:

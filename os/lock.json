@@ -123,24 +123,24 @@
       "use": "image"
     },
     {
-      "name": "libcamera0.7",
-      "version": "0.7.2+rpt20260817-1",
-      "url": "https://archive.raspberrypi.com/debian/pool/main/libc/libcamera/libcamera0.7_0.7.2+rpt20260817-1_arm64.deb",
-      "sha256": "c7dfaadcf9cd3b03fc41f0d457c88736d2638fa79d1cca11fc3637777cdae3c9",
+      "name": "libcamera0.8",
+      "version": "0.8.0+rpt20261104-1",
+      "url": "https://archive.raspberrypi.com/debian/pool/main/libc/libcamera/libcamera0.8_0.8.0+rpt20261104-1_arm64.deb",
+      "sha256": "102493a126767d59ae6c475da1fa78b5a1445a9cd0bd731de6b563b0620d2183",
       "use": "image"
     },
     {
       "name": "libcamera-dev",
-      "version": "0.7.2+rpt20260817-1",
-      "url": "https://archive.raspberrypi.com/debian/pool/main/libc/libcamera/libcamera-dev_0.7.2+rpt20260817-1_arm64.deb",
-      "sha256": "b799340d3f753563f583f705af26411b45d8426b6f13d0b734b4da0872bb3b62",
+      "version": "0.8.0+rpt20261104-1",
+      "url": "https://archive.raspberrypi.com/debian/pool/main/libc/libcamera/libcamera-dev_0.8.0+rpt20261104-1_arm64.deb",
+      "sha256": "ecd13e4a5c8b87a6db5b51c4450de67435dfbd214880615072dd7bc274a790ce",
       "use": "camera-build"
     },
     {
       "name": "libcamera-ipa",
-      "version": "0.7.2+rpt20260817-1",
-      "url": "https://archive.raspberrypi.com/debian/pool/main/libc/libcamera/libcamera-ipa_0.7.2+rpt20260817-1_arm64.deb",
-      "sha256": "0de238bc7f0a23bf4ab90604d232c88e92c0b5fa724272d555fdc570ca4d30f4",
+      "version": "0.8.0+rpt20261104-1",
+      "url": "https://archive.raspberrypi.com/debian/pool/main/libc/libcamera/libcamera-ipa_0.8.0+rpt20261104-1_arm64.deb",
+      "sha256": "b0bb6d212b0d78ed81aa07dd2c8bae137380a4cdba9c772dd6c38c8c17f690e2",
       "use": "image"
     },
     {
@@ -166,62 +166,62 @@
     },
     {
       "name": "rpicam-apps",
-      "version": "1.13.0-1",
-      "url": "https://archive.raspberrypi.com/debian/pool/main/r/rpicam-apps/rpicam-apps_1.13.0-1_all.deb",
-      "sha256": "718b081ca26dab2b690dc1065b78faea2a7ee9025a30fbe07e40440bd7213684",
+      "version": "1.15.0-1",
+      "url": "https://archive.raspberrypi.com/debian/pool/main/r/rpicam-apps/rpicam-apps_1.15.0-1_all.deb",
+      "sha256": "0bdb9349a5389bb44321fd5842b6398ef1f041f5cc617a1388c3369385fe1c90",
       "use": "repo"
     },
     {
       "name": "rpicam-apps-core",
-      "version": "1.13.0-1",
-      "url": "https://archive.raspberrypi.com/debian/pool/main/r/rpicam-apps/rpicam-apps-core_1.13.0-1_arm64.deb",
-      "sha256": "4a7f55330564b02aabd409725174b4c64354ff6f3cf396e823af92a342b8e1ea",
+      "version": "1.15.0-1",
+      "url": "https://archive.raspberrypi.com/debian/pool/main/r/rpicam-apps/rpicam-apps-core_1.15.0-1_arm64.deb",
+      "sha256": "2726c1a89806f614d0f0636197762f3486f12b8872de3a708d852f785e0a4d5d",
       "use": "repo"
     },
     {
       "name": "rpicam-apps-encoder",
-      "version": "1.13.0-1+gh0st1",
-      "url": "https://archive.raspberrypi.com/debian/pool/main/r/rpicam-apps/rpicam-apps-encoder_1.13.0-1_arm64.deb",
-      "sha256": "d93da92e5e87054d1f47dce03508dcd840c1c29867f37f70f6f85de3f79677ff",
+      "version": "1.15.0-1+gh0st1",
+      "url": "https://archive.raspberrypi.com/debian/pool/main/r/rpicam-apps/rpicam-apps-encoder_1.15.0-1_arm64.deb",
+      "sha256": "183979a75e5f2497da0d2b9482e646ef1a9546b3bc2023ef34469c2dbbf71515",
       "use": "repo",
       "control": {
-        "Version": "1.13.0-1+gh0st1",
-        "Depends": "libavcodec61 (>= 7:7.1.5), libavdevice61 (>= 7:7.1.5), libavformat61 (>= 7:7.1.5), libavutil59 (>= 7:7.1.5), libc6 (>= 2.34), libcamera0.7 (>= 0.7.2+rpt20260807), libgcc-s1 (>= 3.0), libstdc++6 (>= 13.1), libswresample5 (>= 7:7.1.5)"
+        "Version": "1.15.0-1+gh0st1",
+        "Depends": "libavcodec61 (>= 7:7.1.5), libavdevice61 (>= 7:7.1.5), libavformat61 (>= 7:7.1.5), libavutil59 (>= 7:7.1.5), libc6 (>= 2.34), libcamera0.8 (>= 0.8.0+rpt20261104), libgcc-s1 (>= 3.0), libstdc++6 (>= 13.1), libswresample5 (>= 7:7.1.5)"
       }
     },
     {
       "name": "rpicam-apps-preview",
-      "version": "1.13.0-1",
-      "url": "https://archive.raspberrypi.com/debian/pool/main/r/rpicam-apps/rpicam-apps-preview_1.13.0-1_arm64.deb",
-      "sha256": "943dd940879338100091f3020561b84bfacad3cd6e51b99a1c47516c0fba6092",
+      "version": "1.15.0-1",
+      "url": "https://archive.raspberrypi.com/debian/pool/main/r/rpicam-apps/rpicam-apps-preview_1.15.0-1_arm64.deb",
+      "sha256": "a36fec5fb35b4151d5ef6bdb5566d6b13613d8556858bd638204c46e9658b5c0",
       "use": "repo"
     },
     {
       "name": "rpicam-apps-opencv-postprocess",
-      "version": "1.13.0-1",
-      "url": "https://archive.raspberrypi.com/debian/pool/main/r/rpicam-apps/rpicam-apps-opencv-postprocess_1.13.0-1_arm64.deb",
-      "sha256": "e479b0e3b387fcc35efd3442e3cf039e04b05c0bd69d6c8ed00cca5ea6ec2db3",
+      "version": "1.15.0-1",
+      "url": "https://archive.raspberrypi.com/debian/pool/main/r/rpicam-apps/rpicam-apps-opencv-postprocess_1.15.0-1_arm64.deb",
+      "sha256": "553aa2dd254d4b5c33684f68bd501dad25857f7d39ec595b04dfefbcd3ac14ef",
       "use": "repo"
     },
     {
       "name": "librpicam-app1",
-      "version": "1.13.0-1",
-      "url": "https://archive.raspberrypi.com/debian/pool/main/r/rpicam-apps/librpicam-app1_1.13.0-1_arm64.deb",
-      "sha256": "b9a986ad459aa70f88699da5df4776fa8c33070eb59a4320c29d30d0a9b8067b",
+      "version": "1.15.0-1",
+      "url": "https://archive.raspberrypi.com/debian/pool/main/r/rpicam-apps/librpicam-app1_1.15.0-1_arm64.deb",
+      "sha256": "261b911ac40737eeedb6637d8bb00fc6c5fe7ef109e87628b2862ffb4aaf2835",
       "use": "repo"
     },
     {
       "name": "python3-libcamera",
-      "version": "0.7.2+rpt20260817-1",
-      "url": "https://archive.raspberrypi.com/debian/pool/main/libc/libcamera/python3-libcamera_0.7.2+rpt20260817-1_arm64.deb",
-      "sha256": "ab1f0b080cd18ab0c13dfda86b23517031d53436169452a5ba325d23e1e3ef7f",
+      "version": "0.8.0+rpt20261104-1",
+      "url": "https://archive.raspberrypi.com/debian/pool/main/libc/libcamera/python3-libcamera_0.8.0+rpt20261104-1_arm64.deb",
+      "sha256": "2046d5a3f79d0a4ac6d57cd9c40c9fc6477931d95e39324dff8ecc085f1780f2",
       "use": "repo"
     },
     {
       "name": "python3-picamera2",
-      "version": "0.3.37-1",
-      "url": "https://archive.raspberrypi.com/debian/pool/main/p/picamera2/python3-picamera2_0.3.37-1_all.deb",
-      "sha256": "ce409345b92f3aeac7c72d8a67ee39935ab07617afd63089e7c10a7383100953",
+      "version": "0.3.39-1",
+      "url": "https://archive.raspberrypi.com/debian/pool/main/p/picamera2/python3-picamera2_0.3.39-1_all.deb",
+      "sha256": "80422548f6ea890c3e540f2aea63e4ad217f0cc691cdfaf70474cc17777a2ae5",
       "use": "repo"
     },
     {
@@ -280,6 +280,30 @@
       "name": "m5stack-linux-dtoverlays",
       "url": "https://github.com/m5stack/m5stack-linux-dtoverlays.git",
       "commit": "a3fd3e83c0247e16e194e7e40f7fc1f5be933dd4"
+    },
+    {
+      "name": "cardputerzero-pi-gen",
+      "url": "https://github.com/CardputerZero/pi-gen.git",
+      "commit": "b484ab6674cee45c8dcf22473349cfd4850fccd7",
+      "files": {
+        "stage2/05-cardputerzero/files/start.elf": "f5baaa1f16918a4f2f8a83c5e762d6134bb8f9348855ba6ef56498ccf65378dc",
+        "stage2/05-cardputerzero/files/fixup.dat": "c70883de67d4e02919830c5084fcfe2de058ec80748cb57d5dd9bebd48fb4be5"
+      }
     }
-  ]
+  ],
+  "kali": {
+    "mirror": "https://http.kali.org/kali",
+    "suite": "kali-rolling",
+    "include": [
+      "kali-archive-keyring",
+      "kali-linux-core",
+      "ca-certificates"
+    ],
+    "keyring": {
+      "url": "https://http.kali.org/kali/pool/main/k/kali-archive-keyring/kali-archive-keyring_2025.3_all.deb",
+      "sha256": "16e36bff31c149afc2c78ac9281fa5dd18e52dbfc7fd41674b29a4b1686d877e",
+      "fingerprint": "827C8569F2518CC677FECA1AED65462EC8D5E4C5"
+    },
+    "release_url": "https://github.com/therezor/CardPuterZeroOS/releases/download"
+  }
 }

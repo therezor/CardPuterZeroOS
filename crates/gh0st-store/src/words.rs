@@ -13,15 +13,12 @@ your secrets and other apps. No account, no device ID.";
 /// Asked before installing apps named like a system package: what the
 /// install does to it. `names`: the Store apps' titles.
 pub fn shared(names: &[String]) -> (String, String) {
-    let line = "A system package has the same name. Installing replaces it, \
-and a system update may put it back over the app.";
+    let line = "A system package has the same name. Installing replaces it.";
     match names {
         [one] => (format!("Replace {one}?"), line.to_string()),
         _ => (
             format!("Replace {}?", names.join(", ")),
-            "System packages have the same names. Installing replaces them, \
-and a system update may put them back over the apps."
-                .to_string(),
+            "System packages have the same names. Installing replaces them.".to_string(),
         ),
     }
 }
@@ -81,6 +78,7 @@ pub fn outcome(o: Outcome, op: &str, title: &str) -> String {
         Outcome::Stale => "The app list is out of date. Try again later".into(),
         Outcome::Clock => "The clock is behind: set it in Settings".into(),
         Outcome::Checksum => format!("{title} didn't match the list. Nothing changed"),
+        Outcome::Changed => format!("{title} changed. Try again"),
         Outcome::Depends => format!("{title} needs a package Gh0st OS lacks"),
         Outcome::Locked => "Another install is running. Try again soon".into(),
         Outcome::Space => "Not enough space".into(),
@@ -170,6 +168,15 @@ mod tests {
             ["Service", "Network", "Camera"]
         );
         assert!(p.iter().all(|(_, t)| *t == Tone::Info));
+    }
+
+    #[test]
+    fn a_changed_app_s_toast_fits() {
+        let t = gh0st_ui::theme::Theme::default();
+        let icon = gh0st_ui::icon::IconSize::Tiny as i32;
+        let room = t.m.width - 2 * t.m.margin - (8 + icon + 5 + 8);
+        let text = outcome(Outcome::Changed, "install", "AcidZero");
+        assert!(t.f.small_bold.measure(&text) <= room, "{text}");
     }
 
     #[test]

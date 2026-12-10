@@ -80,7 +80,7 @@ last page closes the app exits, unless it runs with `closable: false`.
 - **Launch.** The shell starts the app with its end of the link and says
   `hello` first. The SDK answers with its own (`hello 5 keys sdk=1`),
   then calls `start` on the first page.
-- **`pause`.** The app leaves the front: Fn+K, the screen going dark, a
+- **`pause`.** The app leaves the front: Fn+Tab, the screen going dark, a
   lock, or another app opened over it. The SDK closes the menu and Help
   (a dialog stays for its answer), ends a press as a pointer `Cancel`,
   forgets held keys, and calls `front(false)` on every page, the first

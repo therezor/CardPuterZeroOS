@@ -31,6 +31,9 @@
 //!     gh0st-helper update-install                password
 //!     gh0st-helper update-autoremove             password
 //!     gh0st-helper isolation STEM on|off         password
+//!     gh0st-helper nettools STEM on|off          password
+//!     gh0st-helper net-tool                      a socket's, password in it
+//!     gh0st-helper net-tidy
 //!     gh0st-helper update-stop
 //!     gh0st-helper update-auto on|off            password
 //!     gh0st-helper update-channel stable|edge    password
@@ -80,6 +83,7 @@
 use crate::auth::{self, Auth};
 use gh0st_core::drives;
 use gh0st_core::hotspot::{self, Profile, Security};
+use gh0st_core::nettools;
 use gh0st_core::rfkill::{self, Radio};
 use gh0st_core::store::{self, Job, Mirror, Request};
 use gh0st_core::sysconf::{self, CpuMode};
@@ -177,6 +181,13 @@ pub enum Verb {
     StoreUpgrade(Mirror),
     /// An app in its sandbox (on), or taken out of it.
     Isolation(String, bool),
+    /// An app granted Network tools (docs/kali.md), or not.
+    NetTools(String, bool),
+    /// One Network tool, for the app on the socket on stdin. Its password
+    /// comes in its request, so it is checked there, not here.
+    NetTool,
+    /// Undoes the radio steps of Network tools whose helper died.
+    NetTidy,
     /// USB drives (`drive.rs`): a part by kernel name, a disk, or none.
     DriveMount(String),
     DriveEject(String),
@@ -208,6 +219,7 @@ impl Verb {
             | Verb::UpdateInstall
             | Verb::UpdateAutoremove
             | Verb::Isolation(..)
+            | Verb::NetTools(..)
             // They set the key that reaches the device's SSH.
             | Verb::HotspotName(_)
             | Verb::HotspotPassword
@@ -239,6 +251,10 @@ impl Verb {
             | Verb::DriveMount(_)
             | Verb::DriveEject(_)
             | Verb::DriveTidy
+            // Gated in its own request (`kali::tool`).
+            | Verb::NetTool
+            // Puts back only what a dead helper changed.
+            | Verb::NetTidy
             | Verb::Power(_)
             | Verb::UserCreate(_)
             | Verb::SetupFinish
@@ -270,6 +286,24 @@ pub(crate) fn set_unsandboxed(path: &Path, stem: &str, out: bool) -> Result<(), 
         list.push(stem.to_string());
     }
     gh0st_core::config::write_atomic(path, unsandboxed::text(&list).as_bytes())
+        .map_err(|e| format!("{}: {e}", path.display()))
+}
+
+/// Adds (`on`) or drops `stem` in root's list of apps granted Network
+/// tools.
+pub(crate) fn set_nettools(path: &Path, stem: &str, on: bool) -> Result<(), String> {
+    let dir = path.parent().ok_or("no folder")?;
+    std::fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o755)
+        .create(dir)
+        .map_err(|e| format!("{}: {e}", dir.display()))?;
+    let mut list = unsandboxed::load(path);
+    list.retain(|s| s != stem);
+    if on {
+        list.push(stem.to_string());
+    }
+    gh0st_core::config::write_atomic(path, nettools::granted_text(&list).as_bytes())
         .map_err(|e| format!("{}: {e}", path.display()))
 }
 
@@ -324,6 +358,9 @@ pub fn parse(args: &[String]) -> Option<Verb> {
         ["update-install"] => Verb::UpdateInstall,
         ["update-autoremove"] => Verb::UpdateAutoremove,
         ["isolation", s, o] if unsandboxed::is_stem(s) => Verb::Isolation(s.to_string(), on(o)?),
+        ["nettools", s, o] if unsandboxed::is_stem(s) => Verb::NetTools(s.to_string(), on(o)?),
+        ["net-tool"] => Verb::NetTool,
+        ["net-tidy"] => Verb::NetTidy,
         ["update-stop"] => Verb::UpdateStop,
         ["update-auto", s] => Verb::UpdateAuto(on(s)?),
         ["update-channel", "stable"] => Verb::UpdateChannel(false),
@@ -1108,7 +1145,22 @@ fn act(v: Verb) -> Result<(), String> {
                 logging_conf(level).as_bytes(),
             )
             .map_err(|e| format!("{LOGGING_CONF}: {e}"))?;
-            run(&["systemctl", "restart", "systemd-journald"])
+            run(&["systemctl", "restart", "systemd-journald"])?;
+            if level != "off" {
+                // With logs off at boot, tmpfiles found no journal folder to
+                // give the systemd-journal group, and nothing asked journald
+                // to move to /var. Both wait for a reboot otherwise.
+                let _ = run(&[
+                    "systemd-tmpfiles",
+                    "--create",
+                    "--prefix",
+                    "/run/log/journal",
+                    "--prefix",
+                    "/var/log/journal",
+                ]);
+                let _ = run(&["journalctl", "--flush"]);
+            }
+            Ok(())
         }
         Verb::Ssh(on) => {
             // The boot link without Debian's SysV sync (a Perl run, 2.6 s
@@ -1244,6 +1296,12 @@ fn act(v: Verb) -> Result<(), String> {
             "gh0st-update-install.service",
         ]),
         Verb::Isolation(stem, on) => set_unsandboxed(Path::new(unsandboxed::LIST), &stem, !on),
+        Verb::NetTools(stem, on) => set_nettools(Path::new(nettools::GRANTED), &stem, on),
+        Verb::NetTool => Ok(()),
+        Verb::NetTidy => {
+            crate::kali::tool::tidy();
+            Ok(())
+        }
         Verb::UpdateAutoremove => run(&[
             "systemctl",
             "start",
@@ -1380,7 +1438,7 @@ pub fn main(args: &[String]) -> i32 {
              dhcp-hostname on|off | \
              ip6-privacy on|off | dns auto|SERVERS | rfkill bluetooth|wlan on|off | usb-power on|off | usb-hid hold | app-keyboard | bt-classic on|off | \
              wifi-powersave on|off | hotspot on|off | hotspot name NAME | hotspot password | \
-             hotspot security wpa3|mixed | power off|reboot | update-check | update-install | update-autoremove | isolation STEM on|off | \
+             hotspot security wpa3|mixed | power off|reboot | update-check | update-install | update-autoremove | isolation STEM on|off | nettools STEM on|off | net-tool | net-tidy | \
              update-stop | update-auto on|off | update-channel stable|edge | apt-clean | \
              store-refresh | store-install [--mirror auto|github|china] PKG... | \
              store-remove PKG | store-upgrade [--mirror auto|github|china] | \
@@ -1394,6 +1452,7 @@ pub fn main(args: &[String]) -> i32 {
         Verb::DriveMount(n) => return crate::drive::mount(n),
         Verb::DriveEject(n) => return crate::drive::eject(n),
         Verb::DriveTidy => return crate::drive::tidy(),
+        Verb::NetTool => return crate::kali::tool::serve(),
         _ => {}
     }
     if v.setup_only() && !in_setup() {
@@ -1451,6 +1510,39 @@ mod tests {
         assert_eq!(parse(&args("bt-classic off")), Some(Verb::BtClassic(false)));
         assert!(!Verb::BtClassic(true).gated());
         assert_eq!(parse(&args("bt-classic")), None);
+    }
+
+    #[test]
+    fn network_tools_grant_takes_the_password() {
+        assert_eq!(
+            parse(&args("nettools scanner on")),
+            Some(Verb::NetTools("scanner".into(), true))
+        );
+        assert!(Verb::NetTools("scanner".into(), false).gated());
+        assert_eq!(parse(&args("nettools ../x on")), None);
+        assert_eq!(parse(&args("nettools scanner yes")), None);
+        // The tool's own request carries its password.
+        assert_eq!(parse(&args("net-tool")), Some(Verb::NetTool));
+        assert!(!Verb::NetTool.gated());
+        assert_eq!(parse(&args("net-tool nmap")), None);
+        assert!(!Verb::NetTidy.gated());
+    }
+
+    #[test]
+    fn network_tools_list_adds_and_drops() {
+        let d = std::env::temp_dir().join(format!("gh0st-nettools-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        let list = d.join("gh0st/nettools");
+        // Off root the list never counts (it must be root's), so each
+        // write starts from empty.
+        set_nettools(&list, "scanner", true).unwrap();
+        let text = std::fs::read_to_string(&list).unwrap();
+        assert!(text.starts_with('#'));
+        assert_eq!(unsandboxed::parse(&text), ["scanner"]);
+        set_nettools(&list, "scanner", false).unwrap();
+        let text = std::fs::read_to_string(&list).unwrap();
+        assert!(unsandboxed::parse(&text).is_empty());
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]

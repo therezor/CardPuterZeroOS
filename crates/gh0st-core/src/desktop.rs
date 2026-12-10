@@ -46,7 +46,7 @@ pub struct DesktopEntry {
 }
 
 /// What an app may declare in `X-Gh0st-Permissions`, by the grant's name.
-pub const PERMISSIONS: [&str; 4] = ["network", "camera", "mic", "keyboard"];
+pub const PERMISSIONS: [&str; 5] = ["network", "camera", "mic", "keyboard", "nettools"];
 
 /// At most this many `MimeType=` entries are kept.
 pub const MAX_MIME_TYPES: usize = 64;

@@ -141,7 +141,7 @@ p=$(count "paused Probe")
 r=$(count "resumed Probe")
 # The shell reads config.json when it takes the screen back: home does.
 setdark 2
-say "home" "wait 300" "enter"
+say "fn+tab" "wait 300" "enter"
 waitcount "resumed Probe" $((r + 1))
 # Read when the dark takes the screen: no second dark.
 setdark 0

@@ -91,6 +91,7 @@ pub fn encode(k: &RawKey, modes: &Modes, alt_esc: bool, out: &mut Vec<u8>) {
         code::DOWN => cursor_key(out, m, modes.app_cursor, b'B'),
         code::RIGHT => cursor_key(out, m, modes.app_cursor, b'C'),
         code::LEFT => cursor_key(out, m, modes.app_cursor, b'D'),
+        code::HOME => cursor_key(out, m, modes.app_cursor, b'H'),
         END => cursor_key(out, m, modes.app_cursor, b'F'),
         INSERT => tilde(out, m, 2),
         code::DELETE => tilde(out, m, 3),
@@ -202,6 +203,25 @@ mod tests {
     }
 
     #[test]
+    fn home_is_fn_k_and_follows_the_cursor_mode() {
+        let mut m = Modes::default();
+        assert_eq!(send(key(code::HOME, None), &m), b"\x1b[H");
+        let shift = RawKey {
+            shift: true,
+            ..key(code::HOME, None)
+        };
+        assert_eq!(send(shift, &m), b"\x1b[1;2H");
+        m.app_cursor = true;
+        assert_eq!(send(key(code::HOME, None), &m), b"\x1bOH");
+        // The device sends it with Fn still down; Fn adds nothing.
+        let held = RawKey {
+            fn_: true,
+            ..key(code::HOME, None)
+        };
+        assert_eq!(send(held, &m), b"\x1bOH");
+    }
+
+    #[test]
     fn function_and_editing_keys() {
         let m = Modes::default();
         assert_eq!(send(key(F1, None), &m), b"\x1bOP");
@@ -218,7 +238,7 @@ mod tests {
     #[test]
     fn os_keys_and_releases_send_nothing() {
         let m = Modes::default();
-        assert!(send(key(code::HOME, None), &m).is_empty());
+        assert!(send(key(code::HELP, None), &m).is_empty());
         assert!(send(key(code::VOLUMEUP, None), &m).is_empty());
         let up = RawKey {
             state: KeyState::Release,

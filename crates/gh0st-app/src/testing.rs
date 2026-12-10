@@ -37,7 +37,7 @@ use std::path::Path;
 /// own bars around a page's body. What it marks for a pointer is dropped.
 pub fn draw<R>(c: &mut Canvas, t: &Theme, area: Rect, f: impl FnOnce(&mut Ui) -> R) -> R {
     let mut hits = crate::hit::HitMap::default();
-    let out = f(&mut Ui::new(c, t, &mut hits, area));
+    let out = f(&mut Ui::new(c, t, &mut hits, area, None));
     c.set_clip(c.bounds());
     out
 }
@@ -273,8 +273,9 @@ impl Driver {
     }
 
     /// Runs the real loop over jobs from [`Cx::spawn`](crate::Cx::spawn)
-    /// until none is left, or `ms` of wall time: their lines and exit codes
-    /// reach the page as on the device.
+    /// and [`Cx::net_tool`](crate::Cx::net_tool) until none is left, the
+    /// rest wait on a dialog, or `ms` of wall time: their lines and exit
+    /// codes reach the page as on the device.
     pub fn jobs(&mut self, ms: u64) -> &mut Driver {
         let end = gh0st_core::rt::now_ms() + ms;
         while self.rt.has_jobs() {
@@ -283,6 +284,9 @@ impl Driver {
                 break;
             }
             let jobs = self.rt.job_fds();
+            if jobs.is_empty() && self.rt.s.asking && !self.rt.has_news() {
+                break;
+            }
             let mut fds: Vec<_> = jobs
                 .iter()
                 .map(|&(_, fd)| gh0st_core::rt::pollfd(fd))
@@ -300,7 +304,14 @@ impl Driver {
         self
     }
 
-    /// Another app comes in front, as Fn+K does: no keys, no frames.
+    /// Network tools from [`Cx::net_tool`](crate::Cx::net_tool) go to
+    /// `fake` instead of root's helper.
+    pub fn net_tools(&mut self, fake: &FakeNetTools) -> &mut Driver {
+        self.rt.s.net_tools = fake.path.clone();
+        self
+    }
+
+    /// Another app comes in front, as Fn+Tab does: no keys, no frames.
     pub fn pause(&mut self) -> &mut Driver {
         self.rt.pause_input(self.now);
         self
@@ -618,5 +629,161 @@ impl Driver {
             out.push(m.join(" "));
         }
         out
+    }
+}
+
+/// A stand-in for root's Network tools helper, for tests on a host: it
+/// asks for a password, keeps it for later runs as the helper's grace
+/// does, and answers each listed tool with fixed output and an exit code.
+/// Hand it to [`Driver::net_tools`].
+///
+/// ```
+/// use gh0st_app::testing::FakeNetTools;
+///
+/// let fake = FakeNetTools::new("1234")
+///     .tool("nmap", "Host is up\n", 0)
+///     .start()
+///     .expect("a socket in the temp folder");
+/// assert!(fake.calls().is_empty());
+/// ```
+pub struct FakeNetTools {
+    path: std::path::PathBuf,
+    password: String,
+    granted: bool,
+    grace: bool,
+    tools: Vec<(String, String, i32)>,
+    calls: std::sync::Arc<std::sync::Mutex<Vec<NetToolCall>>>,
+    stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
+}
+
+/// One request [`FakeNetTools`] heard.
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct NetToolCall {
+    /// The tool, then its arguments.
+    pub argv: Vec<String>,
+    pub iface: Option<String>,
+    pub monitor: bool,
+    /// It carried a password.
+    pub password: bool,
+}
+
+impl FakeNetTools {
+    pub fn new(password: &str) -> FakeNetTools {
+        static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+        let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        FakeNetTools {
+            path: std::env::temp_dir().join(format!("gh0st-nettools-{}-{n}", std::process::id())),
+            password: password.into(),
+            granted: true,
+            grace: false,
+            tools: Vec::new(),
+            calls: Default::default(),
+            stop: Default::default(),
+        }
+    }
+
+    /// `name` prints `output` and exits with `code`.
+    pub fn tool(mut self, name: &str, output: &str, code: i32) -> FakeNetTools {
+        self.tools.push((name.into(), output.into(), code));
+        self
+    }
+
+    /// The user hasn't granted the app Network tools.
+    pub fn without_grant(mut self) -> FakeNetTools {
+        self.granted = false;
+        self
+    }
+
+    /// It holds a password given before: no run asks for one.
+    pub fn grace(mut self) -> FakeNetTools {
+        self.grace = true;
+        self
+    }
+
+    /// Its socket: `GH0ST_NETTOOLS` points an app under `--sim` at it.
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
+    /// Listens, on a thread of its own, until dropped.
+    pub fn start(self) -> std::io::Result<FakeNetTools> {
+        use gh0st_core::nettools::{Frame, Refusal, Request};
+        use std::io::{Read, Write};
+        let _ = std::fs::remove_file(&self.path);
+        let l = std::os::unix::net::UnixListener::bind(&self.path)?;
+        let (password, granted, grace) = (self.password.clone(), self.granted, self.grace);
+        let tools = self.tools.clone();
+        let (calls, stop) = (self.calls.clone(), self.stop.clone());
+        std::thread::spawn(move || {
+            let mut grace = grace;
+            for c in l.incoming() {
+                if stop.load(std::sync::atomic::Ordering::Relaxed) {
+                    break;
+                }
+                let Ok(mut c) = c else { continue };
+                let mut got = Vec::new();
+                let mut buf = [0u8; 4096];
+                let req = loop {
+                    match c.read(&mut buf) {
+                        Ok(0) | Err(_) => break None,
+                        Ok(n) => got.extend_from_slice(&buf[..n]),
+                    }
+                    match Request::decode(&got) {
+                        Ok(Some(r)) => break Some(r),
+                        Ok(None) => {}
+                        Err(_) => break None,
+                    }
+                };
+                let Some(req) = req else { continue };
+                if let Ok(mut v) = calls.lock() {
+                    v.push(NetToolCall {
+                        argv: req.argv.clone(),
+                        iface: req.iface.clone(),
+                        monitor: req.monitor,
+                        password: !req.password.is_empty(),
+                    });
+                }
+                let tool = req
+                    .argv
+                    .first()
+                    .and_then(|n| tools.iter().find(|t| &t.0 == n));
+                let frames = if !granted {
+                    vec![Frame::Refused(Refusal::NoGrant)]
+                } else if req.password.is_empty() && !grace {
+                    vec![Frame::Refused(Refusal::Password)]
+                } else if !req.password.is_empty() && req.password != password.as_bytes() {
+                    vec![Frame::Refused(Refusal::Wrong)]
+                } else if let Some((_, out, code)) = tool {
+                    grace = true;
+                    vec![
+                        Frame::Started,
+                        Frame::Output(out.as_bytes().to_vec()),
+                        Frame::Exit(*code),
+                    ]
+                } else {
+                    grace = true;
+                    vec![Frame::Refused(Refusal::NotListed)]
+                };
+                for f in frames {
+                    let _ = c.write_all(&f.encode());
+                }
+            }
+        });
+        Ok(self)
+    }
+
+    /// What it heard so far, in order.
+    pub fn calls(&self) -> Vec<NetToolCall> {
+        self.calls.lock().map(|v| v.clone()).unwrap_or_default()
+    }
+}
+
+impl Drop for FakeNetTools {
+    fn drop(&mut self) {
+        self.stop.store(true, std::sync::atomic::Ordering::Relaxed);
+        // Wakes the thread's accept.
+        let _ = std::os::unix::net::UnixStream::connect(&self.path);
+        let _ = std::fs::remove_file(&self.path);
     }
 }

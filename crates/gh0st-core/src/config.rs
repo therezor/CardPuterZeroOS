@@ -58,9 +58,10 @@ pub const GRANTS: [&str; 6] = ["isolate", "network", "camera", "mic", "input", "
 
 /// A key that changes what runs, what locks, or what an app may reach.
 pub fn is_secure(k: &str) -> bool {
-    const KEYS: [&str; 7] = [
+    const KEYS: [&str; 8] = [
         key::LOCK_PASSWORD,
         key::LOCK_AFTER,
+        key::LOCK_MEDIA,
         key::TERMINAL,
         key::STORE_MIRROR,
         key::RECENT_REMEMBER,
@@ -140,6 +141,8 @@ pub mod key {
     pub const LOCK_PASSWORD: &str = "gh0st.lock.password";
     /// Seconds dark before the lock; -1 locks only by hand.
     pub const LOCK_AFTER: &str = "gh0st.lock.after";
+    /// The lock screen says what plays, title and artist. Off: nothing.
+    pub const LOCK_MEDIA: &str = "gh0st.lock.media";
     /// Seconds dark before Wi-Fi goes off; absent or negative is never.
     pub const DARK_WIFI_OFF: &str = "gh0st.dark.wifi_off";
     /// The terminal home opens. Set by hand; none is the built-in one.
@@ -322,6 +325,10 @@ impl Config {
 
     pub fn lock_password(&self) -> bool {
         self.get_bool(key::LOCK_PASSWORD).unwrap_or(true)
+    }
+
+    pub fn lock_media(&self) -> bool {
+        self.get_bool(key::LOCK_MEDIA).unwrap_or(true)
     }
 
     pub fn lock_after_secs(&self) -> i64 {
