@@ -75,6 +75,8 @@ pub enum Setting {
     /// Where sound plays.
     Output,
     Layout,
+    /// Home's order for what isn't pinned.
+    Sort,
     Palette,
     /// The picture behind home and the lock.
     Wallpaper,

@@ -14,7 +14,7 @@ use crate::model::{
 use crate::model::{bt, net, output};
 use gh0st_app::prelude::*;
 use gh0st_app::{codes, cycle, system};
-use gh0st_core::apps::{self, Dirs, Layout};
+use gh0st_core::apps::{self, Dirs, Layout, Sort};
 use gh0st_core::backlight::Backlight;
 use gh0st_core::config::{self, Config, key};
 use gh0st_core::hotspot;
@@ -402,6 +402,7 @@ impl Settings {
             .and_then(|bl| bl.get().map(|r| bl.percent(r)));
         s.dark_secs = config.dark_secs();
         s.layout = Layout::of(&config);
+        s.sort = Sort::of(&config);
         // The SDK switches the theme only after this key is handled, so the
         // file, not the theme, has the palette just picked.
         s.palette = config
@@ -661,6 +662,10 @@ impl Settings {
             Setting::Layout => {
                 let l = self.state.layout.step(if d < 0 { -1 } else { 1 });
                 cx.settings().set_str(key::HOME_LAYOUT, l.config_name());
+            }
+            Setting::Sort => {
+                let o = self.state.sort.step(if d < 0 { -1 } else { 1 });
+                cx.settings().set_str(key::HOME_SORT, o.config_name());
             }
             Setting::Palette => {
                 let all = palettes(cx);

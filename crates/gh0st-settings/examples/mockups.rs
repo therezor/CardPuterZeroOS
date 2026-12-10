@@ -4,7 +4,7 @@
 //!     cargo run -p gh0st-settings --example mockups
 
 use gh0st_app::testing;
-use gh0st_core::apps::Layout;
+use gh0st_core::apps::{Layout, Sort};
 use gh0st_core::hotspot::Security;
 use gh0st_core::sysconf::{self, GpuMem};
 use gh0st_settings::model::pages::{
@@ -130,6 +130,7 @@ fn sample_state() -> State {
         ],
         output: "bluez_output.41_42_A1_00_12_9F.1".into(),
         layout: Layout::Grid,
+        sort: Sort::Default,
         palette: "Mint",
         palettes: theme::PALETTES
             .iter()
