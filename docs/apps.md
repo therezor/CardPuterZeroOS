@@ -361,13 +361,16 @@ of one. The body is `key=value` lines:
 | `action.<id>` | A chip in the notifications, up to three: its label. Picked, the app hears `action <tag> <id>` on its link, and stays where it is |
 | `default` | The action Enter runs, before the file or the app opens |
 | `via` | `bus`: posted through D-Bus. Its actions go back to the poster as signals |
+| `until` | What ends a notice that states something still true. `poster`: the poster removes the file once it isn't. `shell`: Gh0st starts after `time`, a boot included. `boot`: the device boots after `time`. Left out, the notice is news the user clears |
 
 The shell toasts a new notice over whatever is in front, keeps it in the
 notifications (5 in the switcher, or home's menu), lights a bell in its top
 bar, and puts the count, or how many notices the app has, on its tile.
-Clearing an app's notice deletes its file; clearing a system one hides it
-until it is posted again with a new `time`. While locked, the lock screen
-says only how many there are.
+Enter clears a notice, unless it has `until`. A notice whose `shell` or
+`boot` has come is gone at once, though its file stays until its poster
+removes it. Clearing an app's notice deletes its file; clearing a system
+one hides it until it is posted again with a new `time`. While locked, the
+lock screen says only how many there are.
 
 ## Session services
 

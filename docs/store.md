@@ -50,8 +50,9 @@ Store app: reads those files and watches them with inotify
   when the user asks, before each install, and with the daily update
   check when that is on.
   Every engine run then posts one notice, "3 app updates" with the first
-  two names, that opens the Store, or removes it when none are left. The
-  same news keeps its time, so a dismissed notice stays dismissed.
+  two names, that opens the Store, or removes it when none are left. Enter
+  leaves it (`until=poster`). The same news keeps its time, so a dismissed
+  notice stays dismissed.
 - **apt installs.** `apt-get install ./app.deb` resolves dependencies from
   our sources. A deb is deleted once installed.
 

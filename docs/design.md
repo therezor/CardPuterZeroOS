@@ -559,7 +559,8 @@ opens them; the top bar says how many.
 A notice arrives as a toast over whatever is in front, with its app's
 picture and name. It then waits in the notifications, opened from the
 switcher's 5 or home's menu: newest first, each with its app, title, a line
-under it and its age. Enter opens the app and clears the notice. 8 Clear
+under it and its age. Enter opens the app and clears the notice, unless
+what it says is still true, as "12 updates ready". 8 Clear
 clears the selected one, as Del does. 4 held clears them all, as in the
 switcher. The lock screen shows only how many, and chimes with no toast.
 

@@ -22,7 +22,8 @@
 //! escaped as on the shell link), up to three actions the notifications
 //! panel shows as chips (`action.<id>=<label>`), and the action Enter runs
 //! (`default=<id>`). `via=bus` marks one posted through D-Bus: its actions
-//! go back to the poster as signals.
+//! go back to the poster as signals. `until=` says what ends a notice that
+//! states something still true ([`Until`]).
 
 use std::path::{Path, PathBuf};
 
@@ -67,6 +68,40 @@ impl Tone {
     }
 }
 
+/// What ends a notice, besides the user clearing it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Until {
+    /// An event: the user clears it, and Enter does.
+    #[default]
+    User,
+    /// True until its poster removes the file.
+    Poster,
+    /// True until Gh0st starts after its time. A boot counts.
+    Shell,
+    /// True until the device boots after its time.
+    Boot,
+}
+
+impl Until {
+    fn parse(s: &str) -> Until {
+        match s {
+            "poster" => Until::Poster,
+            "shell" => Until::Shell,
+            "boot" => Until::Boot,
+            _ => Until::User,
+        }
+    }
+
+    fn word(self) -> Option<&'static str> {
+        match self {
+            Until::User => None,
+            Until::Poster => Some("poster"),
+            Until::Shell => Some("shell"),
+            Until::Boot => Some("boot"),
+        }
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Notice {
     /// The poster: a desktop file stem or a program name.
@@ -91,6 +126,7 @@ pub struct Notice {
     pub default: String,
     /// Posted through D-Bus: actions go back to the poster on the bus.
     pub via_bus: bool,
+    pub until: Until,
     /// The file it came from, when a sandboxed app posted it in its own
     /// folder: the name in it is the app's word, not the shell's.
     pub from: Option<PathBuf>,
@@ -139,6 +175,7 @@ impl Notice {
                 "file" if v.starts_with('/') => n.file = Some(crate::link::path_of(v)),
                 "default" if valid_name(v) => n.default = v.into(),
                 "via" => n.via_bus = v == "bus",
+                "until" => n.until = Until::parse(v),
                 k => {
                     if let Some(id) = k.strip_prefix("action.")
                         && valid_name(id)
@@ -183,7 +220,25 @@ impl Notice {
         if self.via_bus {
             s.push_str("via=bus\n");
         }
+        if let Some(w) = self.until.word() {
+            s.push_str(&format!("until={w}\n"));
+        }
         s
+    }
+
+    /// It states something still true, so Enter leaves it.
+    pub fn stays(&self) -> bool {
+        self.until != Until::User
+    }
+
+    /// What it states ended with a boot at `boot`, or a shell started at
+    /// `shell`, both in epoch seconds.
+    pub fn over(&self, boot: u64, shell: u64) -> bool {
+        match self.until {
+            Until::User | Until::Poster => false,
+            Until::Shell => boot.max(shell) > self.time,
+            Until::Boot => boot > self.time,
+        }
     }
 
     /// The label of action `id`.
@@ -530,5 +585,46 @@ mod tests {
         let n = Notice::parse("a.b", text, false).unwrap();
         assert_eq!(n.actions.len(), 3);
         assert!(n.action("Bad").is_none());
+    }
+
+    #[test]
+    fn until_round_trips_and_an_unknown_end_is_an_event() {
+        for until in [Until::User, Until::Poster, Until::Shell, Until::Boot] {
+            let n = Notice {
+                app: "a".into(),
+                tag: "b".into(),
+                title: "t".into(),
+                until,
+                ..Notice::default()
+            };
+            assert_eq!(Notice::parse("a.b", &n.text(), false).unwrap().until, until);
+        }
+        assert!(!Notice::default().text().contains("until"));
+        let n = Notice::parse("a.b", "title=t\nuntil=later", false).unwrap();
+        assert_eq!(n.until, Until::User);
+        assert!(!n.stays());
+    }
+
+    #[test]
+    fn a_notice_ends_with_the_restart_it_waits_for() {
+        let at = |until| Notice {
+            time: 100,
+            until,
+            ..Notice::default()
+        };
+        // Booted and the shell started before it: still true.
+        for u in [Until::User, Until::Poster, Until::Shell, Until::Boot] {
+            assert!(!at(u).over(50, 60));
+        }
+        // Gh0st started again after it.
+        assert!(at(Until::Shell).over(50, 150));
+        assert!(!at(Until::Boot).over(50, 150));
+        // The device booted after it.
+        assert!(at(Until::Shell).over(150, 0));
+        assert!(at(Until::Boot).over(150, 160));
+        // Only its poster or the user ends the rest.
+        assert!(!at(Until::Poster).over(150, 160));
+        assert!(!at(Until::User).over(150, 160));
+        assert!(at(Until::Poster).stays());
     }
 }

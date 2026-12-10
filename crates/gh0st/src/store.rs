@@ -5,7 +5,7 @@
 //! is in docs/store.md.
 
 use crate::update::{self, Reporter, STOP, apt};
-use gh0st_core::notify::{self, Notice};
+use gh0st_core::notify::{self, Notice, Until};
 use gh0st_core::registry;
 use gh0st_core::store::{self, App, Catalog, Icons, Job, Mirror, Outcome, Pinned, Request, State};
 use gh0st_core::update::{Outcome as UpOutcome, Phase};
@@ -177,6 +177,7 @@ fn post_notice() {
         body: names(&ups.iter().map(|a| a.title.as_str()).collect::<Vec<_>>()),
         count: ups.len() as u32,
         time: update::now(),
+        until: Until::Poster,
         ..Notice::default()
     };
     let old = notify::read_dir(&dir, true)

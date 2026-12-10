@@ -10,7 +10,7 @@ mod migrate;
 mod unused;
 
 use gh0st_core::battery;
-use gh0st_core::notify::{self, Notice};
+use gh0st_core::notify::{self, Notice, Until};
 use gh0st_core::update::{
     self, Group, MIN_BATTERY, Outcome, Package, Phase, Progress, Restart, State, UNUSED_ITEM,
     Unused,
@@ -25,9 +25,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 /// The Updates app's desktop stem: what the notice opens.
 const APP: &str = "update";
-/// The notice's poster and tag.
+/// The notices' poster, and their tags: updates ready, a restart owed.
 const POSTER: &str = "gh0st-update";
 const TAG: &str = "updates";
+const RESTART_TAG: &str = "restart";
 /// Lists older than this are fetched again before an install: Debian
 /// removes superseded debs.
 const LISTS_FRESH_SECS: u64 = 3600;
@@ -238,6 +239,8 @@ fn check(auto: bool) -> i32 {
         st.why = why;
         set_pending(matches!(outcome, Outcome::Offline | Outcome::Metered));
         save(&st);
+        // A restart may have finished even with no network.
+        post_notices(&notify::system_dir(), &st);
         return 0;
     }
     match refresh(&mut st, &mut rep) {
@@ -253,7 +256,7 @@ fn check(auto: bool) -> i32 {
     st.checked = now();
     set_pending(st.outcome == Outcome::Offline);
     save(&st);
-    post_notice(&st);
+    post_notices(&notify::system_dir(), &st);
     // The daily check refreshes the Store's list too, under this lock.
     if auto && st.outcome != Outcome::Offline {
         crate::store::daily();
@@ -537,6 +540,7 @@ fn autoremove() -> i32 {
         }
     };
     let mut st = State::load();
+    clear_done_restart(&mut st);
     let mut rep = Reporter::new(true);
     let seen: Vec<String> = st.unused.iter().map(|u| u.name.clone()).collect();
     let gone: Vec<String> = simulate_autoremove()
@@ -559,6 +563,7 @@ fn autoremove() -> i32 {
         }
     }
     save(&st);
+    post_notices(&notify::system_dir(), &st);
     0
 }
 
@@ -641,6 +646,8 @@ fn install() -> i32 {
         }
     };
     let mut st = State::load();
+    // A restart already done is not owed again by this install.
+    clear_done_restart(&mut st);
     let mut rep = Reporter::new(true);
     let result = install_steps(&mut st, &mut rep);
     match result {
@@ -654,7 +661,7 @@ fn install() -> i32 {
         }
     }
     save(&st);
-    post_notice(&st);
+    post_notices(&notify::system_dir(), &st);
     0
 }
 
@@ -1213,24 +1220,15 @@ fn clear_done_restart(st: &mut State) {
     }
 }
 
-/// The notice: updates ready, a restart owed, or none.
-fn post_notice(st: &State) {
-    let dir = notify::system_dir();
+/// The notices in `dir`: updates ready, and a restart owed. Each is
+/// removed once it is no longer true.
+fn post_notices(dir: &Path, st: &State) {
     let n = st.packages.len();
-    let notice = if st.restart != Restart::None {
-        Some(Notice {
-            title: "Restart to finish updating".into(),
-            body: match st.restart {
-                Restart::Device => "The new kernel and system start then".into(),
-                _ => "Gh0st restarts. Open apps close".into(),
-            },
-            tone: notify::Tone::Warning,
-            ..Notice::default()
-        })
-    } else if n > 0 {
-        // Still true after a failed run: the list is what the last good
-        // check found.
-        Some(Notice {
+    // Still true after a failed run: the list is what the last good check
+    // found.
+    let ready = (n > 0).then(|| {
+        let mut ready = Notice {
+            tag: TAG.into(),
             title: if n == 1 {
                 "1 update ready".into()
             } else {
@@ -1238,31 +1236,50 @@ fn post_notice(st: &State) {
             },
             body: summary(st),
             count: n as u32,
+            time: now(),
+            until: Until::Poster,
             ..Notice::default()
-        })
-    } else {
-        None
-    };
-    match notice {
-        Some(mut n) => {
-            n.app = POSTER.into();
-            n.tag = TAG.into();
-            n.open = APP.into();
-            n.time = now();
-            // The same news again keeps its time, so a dismissed notice
-            // stays dismissed until something changes.
-            let old = notify::read_dir(&dir, true)
-                .into_iter()
-                .find(|o| o.app == POSTER && o.tag == TAG);
-            if let Some(o) = old.filter(|o| o.title == n.title && o.body == n.body) {
-                n.time = o.time;
-            }
-            if let Err(e) = notify::post(&dir, &n) {
-                eprintln!("gh0st update: notice: {e}");
-            }
+        };
+        // The same news again keeps its time, so a dismissed notice stays
+        // dismissed until something changes.
+        let old = notify::read_dir(dir, true)
+            .into_iter()
+            .find(|o| o.app == POSTER && o.tag == TAG);
+        if let Some(o) = old.filter(|o| o.title == ready.title && o.body == ready.body) {
+            ready.time = o.time;
         }
-        None => {
-            let _ = notify::remove(&dir, POSTER, TAG);
+        ready
+    });
+    let restart = (st.restart != Restart::None).then(|| Notice {
+        tag: RESTART_TAG.into(),
+        title: "Restart to finish updating".into(),
+        body: match st.restart {
+            Restart::Device => "The new kernel and system start then".into(),
+            _ => "Gh0st restarts. Open apps close".into(),
+        },
+        tone: notify::Tone::Warning,
+        // The install's time, as `update::restart_done` counts: the shell
+        // hides it once the device or Gh0st starts after the install, even
+        // before the engine runs again.
+        time: st.installed,
+        until: match st.restart {
+            Restart::Device => Until::Boot,
+            _ => Until::Shell,
+        },
+        ..Notice::default()
+    });
+    for (tag, notice) in [(TAG, ready), (RESTART_TAG, restart)] {
+        match notice {
+            Some(mut n) => {
+                n.app = POSTER.into();
+                n.open = APP.into();
+                if let Err(e) = notify::post(dir, &n) {
+                    eprintln!("gh0st update: notice: {e}");
+                }
+            }
+            None => {
+                let _ = notify::remove(dir, POSTER, tag);
+            }
         }
     }
 }
@@ -1513,5 +1530,48 @@ mod tests {
         );
         assert_eq!(rep.p.n, 3, "never past the total");
         std::mem::forget(rep);
+    }
+
+    #[test]
+    fn updates_and_a_restart_are_two_notices_that_end_on_their_own() {
+        let dir = std::env::temp_dir().join(format!("gh0st-update-notices-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let read = |tag: &str| {
+            notify::read_dir(&dir, true)
+                .into_iter()
+                .find(|n| n.tag == tag)
+        };
+        let mut st = State {
+            packages: vec![pkg("tzdata", Group::System, 300_000)],
+            ..State::default()
+        };
+        post_notices(&dir, &st);
+        let ready = read(TAG).unwrap();
+        assert_eq!(ready.title, "1 update ready");
+        assert_eq!(ready.until, Until::Poster);
+        assert_eq!(ready.open, APP);
+        assert!(read(RESTART_TAG).is_none());
+
+        // An install of gh0st that left one held back.
+        st.installed = 1_796_904_448;
+        st.restart = Restart::Shell;
+        post_notices(&dir, &st);
+        let restart = read(RESTART_TAG).unwrap();
+        assert_eq!(restart.time, st.installed, "the install's time");
+        assert_eq!(restart.until, Until::Shell);
+        assert!(restart.over(0, st.installed + 1), "Gh0st started after it");
+        assert!(!restart.over(0, st.installed - 1));
+        assert_eq!(read(TAG).unwrap().time, ready.time, "the same news");
+
+        st.restart = Restart::Device;
+        post_notices(&dir, &st);
+        assert_eq!(read(RESTART_TAG).unwrap().until, Until::Boot);
+
+        // All done: both go.
+        st.packages.clear();
+        st.restart = Restart::None;
+        post_notices(&dir, &st);
+        assert!(notify::read_dir(&dir, true).is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

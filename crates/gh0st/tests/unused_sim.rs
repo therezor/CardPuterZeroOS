@@ -243,6 +243,11 @@ fn remove_unused_takes_what_the_check_showed_and_lists_what_is_left() {
     );
     assert!(left.contains("libc\n"), "not shown, so not removed: {left}");
     assert_eq!(names(&st), ["libc"], "the next run shows it");
+    assert_eq!(st.packages.len(), 1, "tzdata still waits");
+    assert!(
+        sim.dir.join("notify/gh0st-update.updates").exists(),
+        "the notice follows the list it made"
+    );
     assert_eq!(st.unused[0].size, 2048 * 1024);
     assert_eq!(st.unused[0].summary, "the libc library");
     assert!(

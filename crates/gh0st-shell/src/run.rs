@@ -477,6 +477,9 @@ struct Shell {
     /// Ids and times already seen, so only a new post toasts.
     notices_known: Vec<(String, u64)>,
     dismissed: Dismissed,
+    /// When this shell started, on the monotonic clock: a notice that
+    /// waits for Gh0st to start again ends once it is older.
+    started_ms: u64,
     panel: Panel,
     /// Where Esc on the notifications goes: Home or the switcher.
     panel_back: Screen,
@@ -768,6 +771,7 @@ impl Shell {
             notices: Vec::new(),
             notices_known: Vec::new(),
             dismissed: Dismissed::load(&notify::dismissed_path()),
+            started_ms: rt::now_ms(),
             panel: Panel::default(),
             panel_back: Screen::Home,
             toast_notice: None,
@@ -3870,6 +3874,11 @@ impl Shell {
         let mut all = notify::read_dir(&notify::system_dir(), true);
         all.extend(notify::read_dir(&notify::user_dir(), false));
         all.extend(notify::read_app_dirs(&notify::user_dir()));
+        // The clock may jump after the shell starts: count back from now.
+        let up = rt::now_ms().saturating_sub(self.started_ms) / 1000;
+        let shell = notify::now_secs().saturating_sub(up);
+        let boot = gh0st_core::update::boot_time();
+        all.retain(|n| !n.over(boot, shell));
         self.dismissed.keep_only(&all);
         all.retain(|n| !(n.system && self.dismissed.has(n)));
         all.sort_by_key(|n| std::cmp::Reverse(n.time));
@@ -4000,6 +4009,14 @@ impl Shell {
         self.sync_notices();
     }
 
+    /// Enter opened notice `n`: an event is done with, news still true
+    /// stays.
+    fn opened_notice(&mut self, n: &Notice) {
+        if !n.stays() {
+            self.drop_notice(n);
+        }
+    }
+
     /// Action `id` of notice `n`: to its poster on the bus, or to its app
     /// over the link if it runs. Nothing comes to the front for it.
     fn notice_action(&mut self, n: &Notice, id: &str) -> bool {
@@ -4022,7 +4039,8 @@ impl Shell {
     }
 
     /// Enter on a notice: its default action runs, then its file opens in
-    /// its app, or its app comes up.
+    /// its app, or its app comes up. It clears the notice, unless what the
+    /// notice says is still true.
     fn open_notice(&mut self) {
         let Some(n) = self.panel.selected().map(|r| r.notice.clone()) else {
             return;
@@ -4031,7 +4049,7 @@ impl Shell {
             self.notice_action(&n, &n.default.clone());
         }
         if let Some(f) = n.file.clone() {
-            self.drop_notice(&n);
+            self.opened_notice(&n);
             self.open_file(None, f);
             return;
         }
@@ -4039,11 +4057,11 @@ impl Shell {
             if n.default.is_empty() {
                 self.toast("No app opens this");
             } else {
-                self.drop_notice(&n);
+                self.opened_notice(&n);
             }
             return;
         };
-        self.drop_notice(&n);
+        self.opened_notice(&n);
         match self.tasks.get(&app.file).map(|t| t.state) {
             Some(tasks::State::Closing { .. }) => {
                 self.toast(format!("{} is closing", app.entry.name))

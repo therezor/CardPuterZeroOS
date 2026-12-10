@@ -498,7 +498,14 @@ pub fn restart_done(st: &State) -> bool {
 }
 
 /// `btime` from /proc/stat: when the device booted, in epoch seconds.
+/// `$GH0ST_BOOT_TIME` stands in for it in the sims.
 pub fn boot_time() -> u64 {
+    if let Some(t) = std::env::var("GH0ST_BOOT_TIME")
+        .ok()
+        .and_then(|v| v.parse().ok())
+    {
+        return t;
+    }
     std::fs::read_to_string("/proc/stat")
         .unwrap_or_default()
         .lines()

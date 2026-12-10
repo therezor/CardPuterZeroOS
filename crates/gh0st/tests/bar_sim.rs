@@ -466,16 +466,9 @@ fn a_chip_is_its_key_and_a_card_click_brings_its_app_back() {
     assert!(pause.is_some() && resume > pause, "{said:?}\n{shell}");
 }
 
-#[test]
-fn the_bell_opens_the_notifications() {
+/// The middle of the top bar's bell on home, with notices waiting.
+fn bell(t: &gh0st_ui::theme::Theme) -> (i32, i32) {
     use gh0st_ui::widgets::{self, BarSpot, Net, Status};
-    let s = Sim::new("bell");
-    s.app("a", "A", "", "", &["exit".into()]);
-    s.app("b", "B", "", "", &["exit".into()]);
-    let dir = s.dir.join("home/.local/state/gh0st/notify");
-    std::fs::create_dir_all(&dir).unwrap();
-    std::fs::write(dir.join("b.hello"), "title=Hi\ntime=1\n").unwrap();
-    let t = theme();
     let status = Status {
         dock: &[],
         front: Some(0),
@@ -492,11 +485,24 @@ fn the_bell_opens_the_notifications() {
         tools: false,
         notices: 1,
     };
-    let (r, _) = widgets::status_spots(&t, &status)
+    let (r, _) = widgets::status_spots(t, &status)
         .into_iter()
         .find(|s| s.1 == BarSpot::Notices)
         .unwrap();
-    let (x, y) = (r.x + r.w / 2, r.h / 2);
+    (r.x + r.w / 2, r.h / 2)
+}
+
+#[test]
+fn the_bell_opens_the_notifications() {
+    use gh0st_ui::widgets;
+    let s = Sim::new("bell");
+    s.app("a", "A", "", "", &["exit".into()]);
+    s.app("b", "B", "", "", &["exit".into()]);
+    let dir = s.dir.join("home/.local/state/gh0st/notify");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("b.hello"), "title=Hi\ntime=1\n").unwrap();
+    let t = theme();
+    let (x, y) = bell(&t);
     // Enter on the notice opens B; on home it would open A.
     let (log, shell) = s.run(&format!(
         "wait 600\nclick {x} {y}\nwait 300\nenter\nwait 800\n"
@@ -524,6 +530,39 @@ fn the_bell_opens_the_notifications() {
         assert!(log.contains("a argv"), "back at {bx}: {log}\n{shell}");
         assert!(!log.contains("b argv"), "{log}");
     }
+}
+
+#[test]
+fn a_notice_ends_with_the_restart_it_waits_for_and_news_still_true_survives_enter() {
+    let s = Sim::new("until");
+    s.app("a", "A", "", "", &["exit".into()]);
+    s.app("b", "B", "", "", &["exit".into()]);
+    s.app("c", "C", "", "", &["exit".into()]);
+    let dir = s.dir.join("home/.local/state/gh0st/notify");
+    std::fs::create_dir_all(&dir).unwrap();
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
+    // Newest, but from before this shell started: over.
+    let restart = format!("title=Restart\ntime={}\nuntil=shell\n", now - 10);
+    std::fs::write(dir.join("c.restart"), &restart).unwrap();
+    let ready = format!("title=3 ready\ntime={}\nuntil=poster\n", now - 100);
+    std::fs::write(dir.join("b.ready"), &ready).unwrap();
+    let (x, y) = bell(&theme());
+    let (log, shell) = s.run(&format!(
+        "wait 600\nclick {x} {y}\nwait 300\nenter\nwait 800\n"
+    ));
+    assert!(
+        log.contains("b argv"),
+        "the restart is not listed: {log}\n{shell}"
+    );
+    assert!(!log.contains("c argv"), "{log}");
+    assert_eq!(
+        std::fs::read_to_string(dir.join("b.ready")).unwrap(),
+        ready,
+        "Enter leaves news still true"
+    );
 }
 
 /// Home with `n` apps, a00 up, each exiting at once.

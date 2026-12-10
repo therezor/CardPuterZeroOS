@@ -82,7 +82,7 @@ Only systemd runs them, as root.
    (Debian-Security) or System. It also gets a restart: the device for the
    kernel set, `libc6`, `systemd`, `libsystemd0`, `udev` and `dbus`, Gh0st
    for `gh0st`. Other packages, `gh0st-term` included, need none.
-9. Writes the state and posts, replaces or removes the notice.
+9. Writes the state and posts, replaces or removes the notices.
 10. The daily run then refreshes the Store's app list under the same lock,
    and the Store posts its own notice, "3 app updates" (`docs/store.md`).
 
@@ -270,6 +270,18 @@ The shell watches both folders with inotify. A new notice:
 The panel opens from 5 in the switcher and from the home menu. Enter opens
 the notice's app. 8 Clear clears one. Holding 4 clears all, as in the
 switcher.
+
+The engine keeps two notices, each only while it is true. Every check,
+install and removal of unused packages posts or removes them:
+
+- "12 updates ready", `until=poster`: gone once nothing is listed.
+- "Restart to finish updating", with the install's time and `until=shell`,
+  or `until=boot` when the device must restart. The shell drops it as soon
+  as Gh0st or the device starts after the install, before the engine runs
+  again.
+
+Enter on either opens Updates and leaves the notice. 8 hides it until it
+changes: a new count, or a new install.
 
 ## Our apt repo
 
