@@ -270,6 +270,53 @@ fn a_click_on_a_side_card_of_the_row_opens_it_though_the_row_centres_it() {
 }
 
 #[test]
+fn choosing_home_sort_saves_the_preference() {
+    let s = Sim::new("homesort");
+    s.app("a", "Alpha", "", "", &["exit".into()]);
+    s.run("wait 600\n8\nwait 100\ndown down\nup down\ndown down\nup down\ndown down\nup down\nenter\nwait 200\n");
+    let config =
+        std::fs::read_to_string(s.dir.join("home/.config/cardputerzero/config.json")).unwrap();
+    assert!(config.contains("\"home_sort\": \"name\""), "{config}");
+}
+
+#[test]
+fn recently_installed_puts_newly_seen_apps_first() {
+    let s = Sim::with("recentinstall", "\"home_sort\": \"installed\", ");
+    for i in 0..3 {
+        s.app(&format!("a{i}"), &format!("A{i}"), "", "", &["exit".into()]);
+    }
+    let state = s.dir.join("home/.local/state/gh0st");
+    std::fs::create_dir_all(&state).unwrap();
+    std::fs::write(
+        state.join("home-seen"),
+        "0\ta0.desktop\n0\ta2.desktop\n1\ta1.desktop\n",
+    )
+    .unwrap();
+    let (log, _) = s.run("wait 600\nenter\nwait 800\n");
+    assert!(log.contains("a1 argv"), "{log}");
+}
+
+#[test]
+fn an_app_hidden_at_the_first_scan_is_not_new_once_shown() {
+    let s = Sim::new("seenhidden");
+    for i in 0..3 {
+        s.app(&format!("a{i}"), &format!("A{i}"), "", "", &["exit".into()]);
+    }
+    let config = s.dir.join("home/.config/cardputerzero/config.json");
+    let shown = |on: u8| {
+        let key = gh0st_core::apps::stock_key("a2.desktop");
+        let gh0st = "\"gh0st\": {\"home_sort\": \"installed\", \"lock\": {\"password\": false}}";
+        std::fs::write(&config, format!("{{\"{key}\": {on}, {gh0st}}}")).unwrap();
+    };
+    shown(0);
+    s.run("wait 600\n");
+    shown(1);
+    // All three came in the first scan, so home keeps its own order.
+    let (log, _) = s.run("wait 600\nenter\nwait 800\n");
+    assert!(log.contains("a0 argv"), "{log}");
+}
+
+#[test]
 fn the_wheel_runs_down_home_s_menu_in_the_row_and_stops_at_its_end() {
     let s = Sim::with("rowmenu", "\"home_layout\": \"row\", ");
     for i in 0..4 {

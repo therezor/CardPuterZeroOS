@@ -10,7 +10,7 @@
 use crate::folder_card::{self, FolderCard};
 use crate::gesture::MediaGesture;
 use crate::hold::{HeldKey, LOCK_HOLD_MS, TabHold};
-use crate::home::{self, Entry, Home, Icon, Layout, Mode, Picture, Size};
+use crate::home::{self, Entry, Home, Icon, Layout, Mode, Picture, Size, Sort};
 use crate::lock::{self, Lock};
 use crate::mouse::{self, Cursor, Press};
 use crate::notices::{self, Panel};
@@ -682,7 +682,11 @@ impl Shell {
 
         let mut s = Shell {
             canvas: Canvas::new(t.m.width, t.m.height),
-            home: Home::new(Vec::new(), &[], layout, &t),
+            home: {
+                let mut home = Home::new(Vec::new(), &[], layout, &t);
+                home.set_sort(Sort::of(&config));
+                home
+            },
             switcher: Switcher::new(&t),
             tasks: Tasks::default(),
             back: Back::Home,
@@ -1991,6 +1995,7 @@ impl Shell {
         self.config = Config::load(&config::default_path());
         self.t.c = theme::named(self.config.palette_name());
         self.home.set_layout(Layout::of(&self.config));
+        self.home.set_sort(Sort::of(&self.config));
         self.terminal = terminal_of(&self.config);
         self.dark_ms = self.config.dark_ms();
         self.lock_password = self.config.lock_password();
@@ -2047,12 +2052,28 @@ impl Shell {
 
     fn rescan(&mut self) {
         let terminal_ok = desktop_first_token_runs(&self.terminal);
-        self.apps = apps::scan(&self.dirs, &self.config);
-        self.apps.retain(|a| !a.entry.terminal || terminal_ok);
-        self.openers = apps::openers(&self.dirs, &self.config);
-        self.openers.retain(|a| !a.entry.terminal || terminal_ok);
-        let apps = std::mem::take(&mut self.apps);
-        let entries = apps.iter().map(|a| self.entry_for(a)).collect();
+        let runs = |a: &App| !a.entry.terminal || terminal_ok;
+        // One read for home, the openers and the seen file. The seen file
+        // takes hidden apps too: one shown later is not a new install.
+        let all = apps::scan_all(&self.dirs, &self.config, gh0st_core::desktop::is_executable);
+        let seen = apps::record_seen(&apps::seen_path(), all.iter().map(|a| a.file.as_str()))
+            .unwrap_or_else(|e| {
+                eprintln!("gh0st shell: recording apps: {e}");
+                HashMap::new()
+            });
+        self.openers = all
+            .iter()
+            .filter(|a| a.opens_files() && runs(a))
+            .cloned()
+            .collect();
+        let apps: Vec<App> = all.into_iter().filter(|a| a.listed() && runs(a)).collect();
+        let entries = apps
+            .iter()
+            .map(|a| Entry {
+                seen: seen.get(&a.file).copied().unwrap_or(0),
+                ..self.entry_for(a)
+            })
+            .collect();
         self.apps = apps;
         let live: Vec<&PathBuf> = self
             .apps
@@ -2100,6 +2121,7 @@ impl Shell {
             count: self.count_for(a),
             folder: apps::folder(&self.config, &a.file),
             is_folder: false,
+            seen: 0,
         }
     }
 
@@ -5589,6 +5611,7 @@ impl Shell {
                         "o",
                     ),
                     MenuAct::Layout => ("Layout".into(), self.home.layout().label().into(), "l"),
+                    MenuAct::Sort => ("Sort".into(), self.home.sort().label().into(), ""),
                     MenuAct::Find => ("Find".into(), String::new(), "s"),
                     MenuAct::Notices => (
                         "Notifications".into(),
@@ -5654,6 +5677,11 @@ impl Shell {
                 None
             }
             Some(keys::Nav::Right) if here == MenuAct::Layout => Some(MenuAct::Layout),
+            Some(keys::Nav::Left) if here == MenuAct::Sort => {
+                self.step_sort(-1);
+                None
+            }
+            Some(keys::Nav::Right) if here == MenuAct::Sort => Some(MenuAct::Sort),
             Some(keys::Nav::Left) if here == MenuAct::Folder => {
                 self.step_folder(-1);
                 None
@@ -5685,7 +5713,7 @@ impl Shell {
         // A setting changes in place, the folder's name on a card over the
         // menu; an action closes the menu first.
         let target = self.home_menu.as_ref().and_then(|m| m.target.clone());
-        if act != MenuAct::Layout && act != MenuAct::Folder {
+        if act != MenuAct::Layout && act != MenuAct::Folder && act != MenuAct::Sort {
             self.home_menu = None;
         }
         match act {
@@ -5702,6 +5730,7 @@ impl Shell {
                 self.open_folder_card();
             }
             MenuAct::Layout => self.step_layout(1),
+            MenuAct::Sort => self.step_sort(1),
             MenuAct::Find => self.home.start_search(),
             MenuAct::Notices => self.open_notices(Screen::Home),
             MenuAct::Lock => self.lock_now(rt::now_ms()),
@@ -5799,6 +5828,14 @@ impl Shell {
         let l = self.home.layout().step(d);
         self.save_config(|c| c.set_str(config::key::HOME_LAYOUT, l.config_name()));
         self.home.set_layout(l);
+        self.dirty = true;
+    }
+
+    /// The next sort (`d` 1) or the one before: Default, Name, Installed.
+    fn step_sort(&mut self, d: i32) {
+        let sort = self.home.sort().step(d);
+        self.save_config(|c| c.set_str(config::key::HOME_SORT, sort.config_name()));
+        self.home.set_sort(sort);
         self.dirty = true;
     }
 
@@ -7406,6 +7443,7 @@ enum MenuAct {
     Pin,
     Folder,
     Layout,
+    Sort,
     Find,
     /// Switch apps left the menu for this: it has 4 and Fn+Tab.
     Notices,
@@ -7415,10 +7453,11 @@ enum MenuAct {
 
 impl MenuAct {
     /// The rows, top to bottom.
-    const ALL: [MenuAct; 7] = [
+    const ALL: [MenuAct; 8] = [
         MenuAct::Pin,
         MenuAct::Folder,
         MenuAct::Layout,
+        MenuAct::Sort,
         MenuAct::Find,
         MenuAct::Notices,
         MenuAct::Lock,
@@ -7474,7 +7513,8 @@ fn menu_view(rows: &[MenuLine]) -> Vec<home::MenuRow<'_>> {
     rows.iter()
         .map(|r| home::MenuRow {
             label: &r.label,
-            choice: matches!(r.act, MenuAct::Layout | MenuAct::Folder).then_some(r.value.as_str()),
+            choice: matches!(r.act, MenuAct::Layout | MenuAct::Folder | MenuAct::Sort)
+                .then_some(r.value.as_str()),
             count: (r.act == MenuAct::Notices && !r.value.is_empty()).then_some(r.value.as_str()),
             keys: r.keys,
             dim: r.dim,

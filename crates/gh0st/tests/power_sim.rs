@@ -95,8 +95,8 @@ fn esc_held_out_of_search_opens_nothing() {
 /// Power in home's menu opens the same dialog, and Esc closes it.
 #[test]
 fn the_menu_opens_the_dialog_and_esc_closes_it() {
-    // 8 opens the menu; Power is its last row, the seventh.
-    let rows = "down down\nup down\n".repeat(6);
+    // 8 opens the menu; Power is its last row, the eighth.
+    let rows = "down down\nup down\n".repeat(7);
     let keys = format!(
         "wait 500\n8\nwait 100\n{rows}enter\nwait 200\nesc\nwait 200\ndown 6\nwait 900\nup 6\nwait 300\n"
     );

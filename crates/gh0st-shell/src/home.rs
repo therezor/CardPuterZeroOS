@@ -1,5 +1,7 @@
 //! The home screen: every app as a grid of tiles, a list of rows, or one
 //! row of cards as stock's slider, the user's pick (`gh0st.home_layout`).
+//! What isn't pinned keeps the default order, or sorts by name or newest
+//! install first (`gh0st.home_sort`).
 //! Nav mode moves and opens. Search mode, entered with S, filters as you
 //! type.
 //!
@@ -29,7 +31,7 @@ use std::cell::OnceCell;
 use std::path::PathBuf;
 use std::rc::Rc;
 
-pub use gh0st_core::apps::Layout;
+pub use gh0st_core::apps::{Layout, Sort};
 
 /// A row of home's menu.
 pub struct MenuRow<'a> {
@@ -262,6 +264,9 @@ pub struct Entry {
     /// A folder's tile, made by home from its apps. Its `id` and `name` are
     /// the folder's name.
     pub is_folder: bool,
+    /// The scan that first saw the app, newest highest, for
+    /// [`Sort::Installed`]. A folder's tile takes its newest app's.
+    pub seen: u64,
 }
 
 const GLIDE_MS: u64 = 80;
@@ -372,6 +377,7 @@ type Anim = motion::Anim<Motion>;
 
 pub struct Home {
     layout: Layout,
+    sort: Sort,
     mode: Mode,
     query: LineEdit,
     entries: Vec<Entry>,
@@ -400,6 +406,7 @@ impl Home {
     pub fn new(entries: Vec<Entry>, pins: &[String], layout: Layout, t: &Theme) -> Home {
         let mut h = Home {
             layout,
+            sort: Sort::Default,
             mode: Mode::Nav,
             query: LineEdit::new(),
             entries: with_folders(entries, art_sizes(t)),
@@ -417,6 +424,23 @@ impl Home {
         };
         h.refilter();
         h
+    }
+
+    pub fn sort(&self) -> Sort {
+        self.sort
+    }
+
+    /// Orders the level again, keeping what is selected.
+    pub fn set_sort(&mut self, sort: Sort) {
+        if self.sort == sort {
+            return;
+        }
+        let selected = self.shown.get(self.selected).copied();
+        self.sort = sort;
+        self.refilter();
+        if let Some(pos) = selected.and_then(|entry| self.shown.iter().position(|&i| i == entry)) {
+            self.select(pos);
+        }
     }
 
     /// The folder open, if one is.
@@ -868,7 +892,8 @@ impl Home {
     }
 
     /// One level's items: home's folders and apps in none, or a folder's
-    /// apps. Pins lead, in pin order; the rest keep the order they came in.
+    /// apps. Pins lead, in pin order; the rest follow the sort, and keep the
+    /// order they came in where it ties.
     fn level(&self, folder: &str) -> Vec<usize> {
         let mut items: Vec<usize> = (0..self.entries.len())
             .filter(|&i| {
@@ -876,6 +901,11 @@ impl Home {
                 (e.is_folder && folder.is_empty()) || (!e.is_folder && e.folder == folder)
             })
             .collect();
+        match self.sort {
+            Sort::Default => {}
+            Sort::Name => items.sort_by_cached_key(|&i| self.entries[i].name.to_lowercase()),
+            Sort::Installed => items.sort_by_key(|&i| std::cmp::Reverse(self.entries[i].seen)),
+        }
         items.sort_by_cached_key(|&i| self.pin(&self.entries[i]).unwrap_or(usize::MAX));
         items
     }
@@ -1196,6 +1226,7 @@ fn with_folders(apps: Vec<Entry>, art: (i32, i32)) -> Vec<Entry> {
             count: folder_count(&apps, &e.folder),
             folder: String::new(),
             is_folder: true,
+            seen: inside.iter().map(|a| a.seen).max().unwrap_or(0),
         });
     }
     // Tiles are in first-app order, so the next one waits for its first app.
@@ -1351,9 +1382,80 @@ mod tests {
                 count: 0,
                 folder: String::new(),
                 is_folder: false,
+                seen: 0,
             })
             .collect();
         Home::new(entries, &[], layout, &Theme::default())
+    }
+
+    #[test]
+    fn sort_by_name_keeps_pins_first_and_covers_folders() {
+        let mut h = foldered(Layout::Grid);
+        h.pins = vec!["store".into(), "terminal".into()];
+        h.set_sort(Sort::Name);
+        let ordered = names(&h);
+        assert_eq!(&ordered[..2], &["Store", "Terminal"]);
+        let mut rest = ordered[2..].to_vec();
+        rest.sort_by_key(|s| s.to_lowercase());
+        assert_eq!(&ordered[2..], rest.as_slice());
+        h.set_sort(Sort::Default);
+        assert_eq!(&names(&h)[..2], &["Store", "Terminal"]);
+    }
+
+    /// Settings and Music came in a later scan, Music the latest.
+    fn installed() -> Home {
+        let mut entries = foldered_entries();
+        for e in &mut entries {
+            e.seen = match e.id.as_str() {
+                "settings" => 1,
+                "music" => 2,
+                _ => 0,
+            };
+        }
+        let mut h = Home::new(entries, &["store".into()], Layout::Grid, &Theme::default());
+        h.set_sort(Sort::Installed);
+        h
+    }
+
+    #[test]
+    fn installed_puts_the_newest_first_after_the_pins_and_folders_follow_their_newest() {
+        let mut h = installed();
+        // Media holds Music, the newest; the rest tie and keep their order.
+        assert_eq!(
+            names(&h),
+            [
+                "Store",
+                "Media",
+                "Settings",
+                "Terminal",
+                "SSH",
+                "Files",
+                "Notes",
+                "Keyboard Guide"
+            ]
+        );
+        let media = h
+            .shown
+            .iter()
+            .position(|&i| h.entries[i].is_folder)
+            .unwrap();
+        h.select(media);
+        h.enter_folder(0);
+        assert_eq!(names(&h), ["Music", "Camera", "Recorder"]);
+    }
+
+    #[test]
+    fn a_new_sort_orders_home_without_a_rescan_and_keeps_the_selection() {
+        let mut h = installed();
+        let ssh = h
+            .shown
+            .iter()
+            .position(|&i| h.entries[i].id == "ssh")
+            .unwrap();
+        h.select(ssh);
+        h.set_sort(Sort::Default);
+        assert_eq!(names(&h)[..3], ["Store", "Terminal", "Settings"]);
+        assert_eq!(h.selected().map(|e| e.id.as_str()), Some("ssh"));
     }
 
     /// TEN with Camera, Music and Recorder in "Media".
@@ -1375,6 +1477,7 @@ mod tests {
                     String::new()
                 },
                 is_folder: false,
+                seen: 0,
             })
             .collect()
     }
@@ -1511,6 +1614,7 @@ mod tests {
                 count: 0,
                 folder: String::new(),
                 is_folder: false,
+                seen: 0,
             })
             .collect();
         h.replace_entries(none, &[]);

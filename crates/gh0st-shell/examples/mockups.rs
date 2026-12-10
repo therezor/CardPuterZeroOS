@@ -40,6 +40,7 @@ fn entries(t: &Theme, stock: Option<&Path>) -> Vec<Entry> {
         count: 0,
         folder: String::new(),
         is_folder: false,
+        seen: 0,
     };
     vec![
         e(
@@ -440,6 +441,7 @@ fn home_menu(t: &Theme, stock: Option<&Path>, sel: usize, card: Option<&str>) ->
         row("Pin Store", None, None, "p"),
         row("Folder", Some("None"), None, "o"),
         row("Layout", Some("Grid"), None, "l"),
+        row("Sort", Some("Default"), None, ""),
         row("Find", None, None, "s"),
         row("Notifications", None, Some("2"), ""),
         row("Lock", None, None, "Tab"),
@@ -699,7 +701,7 @@ fn scenes(palette: theme::Palette, stock: Option<&Path>, all: bool) -> Vec<(&'st
                     "lock-playing-notices",
                     lock_playing(&t, true, "Midnight City", "M83", 2),
                 ),
-                ("home-menu-lock", home_menu(&t, stock, 5, None)),
+                ("home-menu-lock", home_menu(&t, stock, 6, None)),
                 ("home-menu-folder", home_menu(&t, stock, 1, None)),
                 ("home-folder-card", home_menu(&t, stock, 1, Some("Tools"))),
                 ("home-power", power(&t, false)),
