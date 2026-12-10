@@ -28,9 +28,8 @@ Pine, Solarized, Tokyo Night, or [your own](docs/design.md#custom-colour-schemes
 app with the memory it uses. Go back to one where you left it, or close it.
 
 🔍 **Find any app in a keystroke.** Press S and type. Pin favourites with P.
-Group apps in folders. Show home as a grid, a list or a row. Sort unpinned apps
-by name, desktop file update time, or recently detected installs; pins remain first.
-Existing apps have an unknown install order.
+Group apps in folders. Show home as a grid, a list or a row, sorted by name
+or newest install first.
 
 🔒 **A real lock screen.** Your password, the time large over your wallpaper,
 and how many notifications wait, but never what they say. Keys pressed in a

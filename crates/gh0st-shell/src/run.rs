@@ -7125,10 +7125,10 @@ mod tests {
 /// What a row of home's menu does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum MenuAct {
-    Sort,
     Pin,
     Folder,
     Layout,
+    Sort,
     Find,
     /// Switch apps left the menu for this: it has 4 and Fn+K.
     Notices,

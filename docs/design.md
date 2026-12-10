@@ -495,7 +495,7 @@ menu, then the page.
 
 ![Home](design/36-home.png)
 
-Home: 4 Apps, 6 Find, 8 the home menu (pin, folder, layout, find,
+Home: 4 Apps, 6 Find, 8 the home menu (pin, folder, layout, sort, find,
 notifications, lock, power). The menu scrolls where its rows don't fit,
 with a bar in the right margin, as an app's does. Pin and Folder act on
 what was selected when it opened. Enter opens the app. A tile carries a
@@ -524,6 +524,12 @@ card. Left and Right slide it one card, Up and Down jump three, and 1, 2, 3
 open the left, middle and right card. It scrolls without end, as stock's
 does: past the last app comes the first. With too few apps to fill both
 sides, an app never shows twice.
+
+Sort in the menu orders what isn't pinned, on home and in each folder.
+Default is stock's order, then the rest oldest first. Name goes by letter.
+Installed puts the newest install first, and a folder where its newest app
+would be. Home learns the order as it finds each app, so the apps it found
+at its first start tie and keep the default order. Pins stay first.
 
 Esc held 0.7 s on home, or Power in the menu, asks "Restart?". 6 Restart
 is a held chip, as All in the switcher: every app closes first. A tap says

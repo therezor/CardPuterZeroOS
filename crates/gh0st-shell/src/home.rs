@@ -1,5 +1,7 @@
 //! The home screen: every app as a grid of tiles, a list of rows, or one
 //! row of cards as stock's slider, the user's pick (`gh0st.home_layout`).
+//! What isn't pinned keeps the default order, or sorts by name or newest
+//! install first (`gh0st.home_sort`).
 //! Nav mode moves and opens. Search mode, entered with S, filters as you
 //! type.
 //!
