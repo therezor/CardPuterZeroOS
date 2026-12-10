@@ -2001,19 +2001,21 @@ impl Shell {
 
     fn rescan(&mut self) {
         let terminal_ok = desktop_first_token_runs(&self.terminal);
-        self.apps = apps::scan(&self.dirs, &self.config);
-        self.apps.retain(|a| !a.entry.terminal || terminal_ok);
-        let seen_path = apps::pins_path().with_file_name("home-seen");
-        let seen = match record_seen(&seen_path, self.apps.iter().map(|a| a.file.as_str())) {
-            Ok(seen) => seen,
-            Err(e) => {
+        let runs = |a: &App| !a.entry.terminal || terminal_ok;
+        // One read for home, the openers and the seen file. The seen file
+        // takes hidden apps too: one shown later is not a new install.
+        let all = apps::scan_all(&self.dirs, &self.config, gh0st_core::desktop::is_executable);
+        let seen = apps::record_seen(&apps::seen_path(), all.iter().map(|a| a.file.as_str()))
+            .unwrap_or_else(|e| {
                 eprintln!("gh0st shell: recording apps: {e}");
                 HashMap::new()
-            }
-        };
-        self.openers = apps::openers(&self.dirs, &self.config);
-        self.openers.retain(|a| !a.entry.terminal || terminal_ok);
-        let apps = std::mem::take(&mut self.apps);
+            });
+        self.openers = all
+            .iter()
+            .filter(|a| a.opens_files() && runs(a))
+            .cloned()
+            .collect();
+        let apps: Vec<App> = all.into_iter().filter(|a| a.listed() && runs(a)).collect();
         let entries = apps
             .iter()
             .map(|a| Entry {
@@ -7017,26 +7019,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn recently_installed_tracks_new_apps_without_reordering_updates() {
-        let dir = std::env::temp_dir().join(format!("gh0st-seen-test-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        let path = dir.join("home-seen");
-        let initial = record_seen(&path, ["old-a.desktop", "old-b.desktop"].into_iter()).unwrap();
-        assert_eq!(initial["old-a.desktop"], 0);
-        assert_eq!(initial["old-b.desktop"], 0);
-        let added = record_seen(&path, ["old-a.desktop", "new.desktop"].into_iter()).unwrap();
-        assert_eq!(added["new.desktop"], 1);
-        let saved = std::fs::read(&path).unwrap();
-        let again = record_seen(&path, ["new.desktop", "old-b.desktop"].into_iter()).unwrap();
-        assert_eq!(again["new.desktop"], 1);
-        assert_eq!(again["old-b.desktop"], 0);
-        assert_eq!(std::fs::read(&path).unwrap(), saved);
-        let later = record_seen(&path, ["latest.desktop"].into_iter()).unwrap();
-        assert_eq!(later["latest.desktop"], 2);
-        let _ = std::fs::remove_dir_all(dir);
-    }
-
-    #[test]
     fn an_apps_lock_locks_once_over_the_app_or_at_once() {
         assert_eq!(lock_asked(false, false, false, true), LockAsk::None);
         assert_eq!(
@@ -7138,48 +7120,6 @@ mod tests {
         assert_eq!(parse_volume(warned), Some((60, false)));
         assert_eq!(parse_volume("nope"), None);
     }
-}
-
-/// Keep first-observed batches; the initial set has unknown installation order.
-/// Updates do not change a known app's position. Missing entries are retained,
-/// so hiding an app and showing it again does not make it look newly installed.
-fn record_seen<'a>(
-    path: &Path,
-    files: impl Iterator<Item = &'a str>,
-) -> std::io::Result<HashMap<String, u64>> {
-    let (old, initial) = match std::fs::read_to_string(path) {
-        Ok(data) => (data, false),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => (String::new(), true),
-        Err(e) => return Err(e),
-    };
-    let mut seen: HashMap<String, u64> = old
-        .lines()
-        .filter_map(|line| {
-            let (rank, name) = line.split_once('\t')?;
-            Some((name.to_owned(), rank.parse().ok()?))
-        })
-        .collect();
-    let rank = if initial {
-        0
-    } else {
-        seen.values().copied().max().unwrap_or(0).saturating_add(1)
-    };
-    let mut out = old;
-    let mut changed = initial;
-    for name in files {
-        if !seen.contains_key(name) {
-            seen.insert(name.to_owned(), rank);
-            out.push_str(&format!("{rank}\t{name}\n"));
-            changed = true;
-        }
-    }
-    if changed {
-        if let Some(dir) = path.parent() {
-            std::fs::create_dir_all(dir)?;
-        }
-        config::write_atomic(path, out.as_bytes())?;
-    }
-    Ok(seen)
 }
 
 /// What a row of home's menu does.

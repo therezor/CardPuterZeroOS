@@ -4,6 +4,7 @@
 
 use crate::config::Config;
 use crate::desktop::{self, DesktopEntry};
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 /// Stock caps the list at 128 desktop apps.
@@ -184,6 +185,50 @@ pub fn save_pins(pins: &[String]) -> std::io::Result<()> {
     crate::config::write_atomic(&path, (pins.join("\n") + "\n").as_bytes())
 }
 
+/// Where home keeps the scan that first saw each installed app, for its
+/// Installed sort: `<scan>\t<file>` lines.
+pub fn seen_path() -> PathBuf {
+    pins_path().with_file_name("home-seen")
+}
+
+/// Each app in `files` with the scan that first saw it. An app the file
+/// doesn't know yet gets a scan newer than any before; the apps there when
+/// the file starts share scan 0, as their install order is unknown. Apps
+/// no longer in `files` are dropped, so the file names only what is
+/// installed and a reinstall counts as new. Written only when it changes.
+pub fn record_seen<'a>(
+    path: &Path,
+    files: impl IntoIterator<Item = &'a str>,
+) -> std::io::Result<HashMap<String, u64>> {
+    let old = match std::fs::read_to_string(path) {
+        Ok(s) => s,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(e) => return Err(e),
+    };
+    let known: HashMap<&str, u64> = old
+        .lines()
+        .filter_map(|l| {
+            let (scan, file) = l.split_once('\t')?;
+            Some((file, scan.parse().ok()?))
+        })
+        .collect();
+    let next = known.values().max().map_or(0, |m| m.saturating_add(1));
+    let seen: HashMap<String, u64> = files
+        .into_iter()
+        .map(|f| (f.to_owned(), known.get(f).copied().unwrap_or(next)))
+        .collect();
+    let mut lines: Vec<(u64, &str)> = seen.iter().map(|(f, &n)| (n, f.as_str())).collect();
+    lines.sort_unstable();
+    let new: String = lines.iter().map(|(n, f)| format!("{n}\t{f}\n")).collect();
+    if new != old {
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir)?;
+        }
+        crate::config::write_atomic(path, new.as_bytes())?;
+    }
+    Ok(seen)
+}
+
 /// Pins `file`, or unpins it if pinned, in the file as it is now. Returns the
 /// new pins and whether `file` is pinned.
 pub fn toggle_pin(file: &str) -> std::io::Result<(Vec<String>, bool)> {
@@ -248,6 +293,11 @@ impl App {
     /// The desktop file stem: `text` for `text.desktop`.
     pub fn id(&self) -> &str {
         self.file.strip_suffix(".desktop").unwrap_or(&self.file)
+    }
+
+    /// On home: shown in Settings > Apps, and not `NoDisplay`.
+    pub fn listed(&self) -> bool {
+        self.shown && !self.entry.no_display
     }
 
     /// Takes files: a field code in `Exec` and at least one `MimeType`.
@@ -444,7 +494,7 @@ fn order_of(label: &str) -> Option<usize> {
 /// built in.
 pub fn scan(dirs: &Dirs, config: &Config) -> Vec<App> {
     let mut apps = scan_all(dirs, config, desktop::is_executable);
-    apps.retain(|a| a.shown && !a.entry.no_display);
+    apps.retain(App::listed);
     apps
 }
 
@@ -454,7 +504,7 @@ pub fn scan_with(
     executable: impl Fn(&Path) -> bool + Copy,
 ) -> Vec<App> {
     let mut apps = scan_all(dirs, config, executable);
-    apps.retain(|a| a.shown && !a.entry.no_display);
+    apps.retain(App::listed);
     apps
 }
 
@@ -576,6 +626,49 @@ mod tests {
         for l in [Layout::Grid, Layout::List, Layout::Row] {
             assert_eq!(Layout::from_config(l.config_name()), Some(l));
         }
+    }
+
+    fn seen_file(tag: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("gh0st-seen-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        dir.join("home-seen")
+    }
+
+    #[test]
+    fn the_seen_file_makes_new_apps_newer_and_forgets_removed_ones() {
+        let path = seen_file("new");
+        let first = record_seen(&path, ["b.desktop", "a.desktop"]).unwrap();
+        assert_eq!((first["a.desktop"], first["b.desktop"]), (0, 0));
+        let read = || std::fs::read_to_string(&path).unwrap();
+        assert_eq!(read(), "0\ta.desktop\n0\tb.desktop\n");
+        let added = record_seen(&path, ["a.desktop", "b.desktop", "c.desktop"]).unwrap();
+        assert_eq!((added["b.desktop"], added["c.desktop"]), (0, 1));
+        // Removed, then installed again: as new as any.
+        record_seen(&path, ["a.desktop", "c.desktop"]).unwrap();
+        assert_eq!(read(), "0\ta.desktop\n1\tc.desktop\n");
+        let back = record_seen(&path, ["c.desktop", "b.desktop", "a.desktop"]).unwrap();
+        assert_eq!((back["a.desktop"], back["b.desktop"]), (0, 2));
+        let _ = std::fs::remove_dir_all(path.parent().unwrap());
+    }
+
+    #[test]
+    fn the_seen_file_is_written_only_when_it_changes() {
+        let path = seen_file("same");
+        // No apps yet: no file, so the first apps found still share scan 0.
+        record_seen(&path, []).unwrap();
+        assert!(!path.exists());
+        record_seen(&path, ["a.desktop", "b.desktop"]).unwrap();
+        let old = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1000);
+        std::fs::File::options()
+            .write(true)
+            .open(&path)
+            .unwrap()
+            .set_modified(old)
+            .unwrap();
+        record_seen(&path, ["b.desktop", "a.desktop"]).unwrap();
+        let mtime = std::fs::metadata(&path).unwrap().modified().unwrap();
+        assert_eq!(mtime, old);
+        let _ = std::fs::remove_dir_all(path.parent().unwrap());
     }
 
     #[test]

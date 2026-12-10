@@ -296,6 +296,26 @@ fn recently_installed_puts_newly_seen_apps_first() {
 }
 
 #[test]
+fn an_app_hidden_at_the_first_scan_is_not_new_once_shown() {
+    let s = Sim::new("seenhidden");
+    for i in 0..3 {
+        s.app(&format!("a{i}"), &format!("A{i}"), "", "", &["exit".into()]);
+    }
+    let config = s.dir.join("home/.config/cardputerzero/config.json");
+    let shown = |on: u8| {
+        let key = gh0st_core::apps::stock_key("a2.desktop");
+        let gh0st = "\"gh0st\": {\"home_sort\": \"installed\", \"lock\": {\"password\": false}}";
+        std::fs::write(&config, format!("{{\"{key}\": {on}, {gh0st}}}")).unwrap();
+    };
+    shown(0);
+    s.run("wait 600\n");
+    shown(1);
+    // All three came in the first scan, so home keeps its own order.
+    let (log, _) = s.run("wait 600\nenter\nwait 800\n");
+    assert!(log.contains("a0 argv"), "{log}");
+}
+
+#[test]
 fn the_wheel_runs_down_home_s_menu_in_the_row_and_stops_at_its_end() {
     let s = Sim::with("rowmenu", "\"home_layout\": \"row\", ");
     for i in 0..4 {
