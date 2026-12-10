@@ -78,6 +78,7 @@ pub fn outcome(o: Outcome, op: &str, title: &str) -> String {
         Outcome::Stale => "The app list is out of date. Try again later".into(),
         Outcome::Clock => "The clock is behind: set it in Settings".into(),
         Outcome::Checksum => format!("{title} didn't match the list. Nothing changed"),
+        Outcome::Changed => format!("{title} changed. Try again"),
         Outcome::Depends => format!("{title} needs a package Gh0st OS lacks"),
         Outcome::Locked => "Another install is running. Try again soon".into(),
         Outcome::Space => "Not enough space".into(),
@@ -167,6 +168,15 @@ mod tests {
             ["Service", "Network", "Camera"]
         );
         assert!(p.iter().all(|(_, t)| *t == Tone::Info));
+    }
+
+    #[test]
+    fn a_changed_app_s_toast_fits() {
+        let t = gh0st_ui::theme::Theme::default();
+        let icon = gh0st_ui::icon::IconSize::Tiny as i32;
+        let room = t.m.width - 2 * t.m.margin - (8 + icon + 5 + 8);
+        let text = outcome(Outcome::Changed, "install", "AcidZero");
+        assert!(t.f.small_bold.measure(&text) <= room, "{text}");
     }
 
     #[test]

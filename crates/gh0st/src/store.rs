@@ -17,8 +17,6 @@ use std::sync::atomic::Ordering;
 
 /// Lists older than this are fetched again before an install.
 const LISTS_FRESH_SECS: u64 = 86_400;
-/// A catalog older than this is built again before an install.
-const CATALOG_FRESH_SECS: u64 = 86_400;
 /// A catalog this old is not installed from: one the device can't refresh
 /// can't hide updates for long.
 const CATALOG_VALID_SECS: u64 = 30 * 86_400;
@@ -522,23 +520,20 @@ fn curl_result(code: Option<i32>) -> Result<(), Failure> {
 
 // ------------------------------------------------------------ install
 
-/// The catalog an install may use: refreshed when a day old. A failed
-/// refresh is fine while the one on disk is still valid.
+/// The catalog an install may use, refreshed first: M5 deletes an app's
+/// deb once it publishes the next version. A failed refresh is fine while
+/// the one on disk is still valid.
 fn catalog_for_install(st: &mut State, mirror: Mirror) -> Result<Catalog, Failure> {
     let now = update::now();
-    let c = Catalog::load();
-    if c.is_none() || now.saturating_sub(st.refreshed) > CATALOG_FRESH_SECS {
-        let mut rep = Reporter::at(store::progress_path(), true);
-        rep.keep_item = true;
-        rep.p.item = st.packages.first().cloned().unwrap_or_default();
-        let r = refresh(st, &mut rep, mirror);
-        drop(rep);
-        let c = Catalog::load();
-        if let Err(e) = r
-            && c.as_ref().is_none_or(|c| c.expires <= now)
-        {
-            return Err(e);
-        }
+    let mut rep = Reporter::at(store::progress_path(), true);
+    rep.keep_item = true;
+    rep.p.item = st.packages.first().cloned().unwrap_or_default();
+    let r = refresh(st, &mut rep, mirror);
+    drop(rep);
+    if let Err(e) = r
+        && Catalog::load().is_none_or(|c| c.expires <= now)
+    {
+        return Err(e);
     }
     let c = Catalog::load().ok_or((Outcome::Failed, "No app list".into()))?;
     if c.expires <= now {
@@ -560,7 +555,11 @@ fn install_job(st: &mut State, pkgs: &[String], mirror: Mirror) -> Result<(), Fa
             // The list moved on since the user looked: what they agreed to
             // may not be what would install.
             Some(a) if seen.is_some_and(|v| v != a.version) => {
-                return fail(st, format!("{} changed. Open it again", a.title));
+                st.failed = p.to_string();
+                return Err((
+                    Outcome::Changed,
+                    format!("{} is now {}", a.title, a.version),
+                ));
             }
             Some(a) => apps.push(a.clone()),
             None => return fail(st, format!("{p} isn't in the app list")),
