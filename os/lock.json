@@ -116,6 +116,13 @@
       "use": "image"
     },
     {
+      "name": "fonts-nunito-sans",
+      "version": "1.0",
+      "url": "https://archive.raspberrypi.com/debian/pool/main/f/fonts-nunito-sans/fonts-nunito-sans_1.0_all.deb",
+      "sha256": "3bf5a80dd44e1392613406c67514043ae4332714d0043bec91452b5756389945",
+      "use": "image"
+    },
+    {
       "name": "libgpiolib0",
       "version": "20260626-1",
       "url": "https://archive.raspberrypi.com/debian/pool/main/r/raspi-utils/libgpiolib0_20260626-1_arm64.deb",

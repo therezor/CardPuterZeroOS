@@ -70,3 +70,20 @@ gh0st-media             pictures, video and music, and their helper
 gh0st-desktop           the HDMI desktop: sway and light GTK apps, idle until opened
 ffmpeg                  ffmpeg and ffprobe, for the terminal and Store apps
 m5cardputerzero-recorder stock Recorder app
+# Stock's fonts. Store apps load them by path: M5's app template opens
+# /usr/share/fonts/opentype/noto/NotoSansCJK-{Regular,Medium}.ttc.
+fonts-noto-cjk          Noto Sans CJK Regular and Bold, as on stock
+fonts-noto-cjk-extra    the other CJK weights, as on stock; the template's bold is Medium
+fonts-noto-mono         Noto Mono, as on stock
+fonts-dejavu-core       DejaVu Sans and Serif, as on stock
+fonts-dejavu-extra      DejaVu's other weights, as on stock
+fonts-dejavu-mono       DejaVu Sans Mono, as on stock
+fonts-liberation        Liberation, as on stock
+fonts-liberation2       Liberation 2, as on stock
+fonts-liberation-sans-narrow Liberation Sans Narrow, as on stock
+fonts-freefont-ttf      FreeFont, as on stock
+fonts-droid-fallback    Droid Sans Fallback, as on stock
+fonts-cantarell         Cantarell, as on stock
+fonts-gfs-didot-classic GFS Didot Classic, as on stock
+fonts-urw-base35        the PostScript base 35, as on stock
+fonts-nunito-sans       Nunito Sans, as on stock (Raspberry Pi's, pinned in lock.json)

@@ -206,6 +206,13 @@ if [ -z "$missing" ]; then ok "every command in exec.list resolves"; else bad "m
 nf=$(chroot "$tree" sh -c 'for f in /usr/share/APPLaunch/bin/*; do ldd "$f" | sed "s|^|$f: |"; done' | grep 'not found')
 if [ -z "$nf" ]; then ok "stock app libraries resolve"; else bad "unresolved libraries: $nf"; fi
 
+# M5's app template opens these by path, with no fallback on some screens.
+missing=
+for f in NotoSansCJK-Regular.ttc NotoSansCJK-Medium.ttc; do
+    [ -f "$tree/usr/share/fonts/opentype/noto/$f" ] || missing="$missing $f"
+done
+if [ -z "$missing" ]; then ok "the app template's fonts are present"; else bad "missing fonts:$missing"; fi
+
 # Drivers match the kernel.
 kver=$(jq -r .kernel.release "$LOCK")
 wrong=

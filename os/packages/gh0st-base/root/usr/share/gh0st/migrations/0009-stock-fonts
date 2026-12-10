@@ -1,0 +1,6 @@
+# Stock's fonts, which Store apps load by path (docs/image-build.md).
+install fonts-noto-cjk fonts-noto-cjk-extra fonts-noto-mono
+install fonts-dejavu-core fonts-dejavu-extra fonts-dejavu-mono
+install fonts-liberation fonts-liberation2 fonts-liberation-sans-narrow
+install fonts-freefont-ttf fonts-droid-fallback fonts-cantarell
+install fonts-gfs-didot-classic fonts-urw-base35 fonts-nunito-sans

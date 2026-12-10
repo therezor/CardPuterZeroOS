@@ -151,6 +151,16 @@ without its mixer restore: gh0st-base masks `alsa-restore.service`,
 A device flashed before them gets them from the migration
 `0005-app-tools`.
 
+**Fonts.** Stock's fonts, at stock's paths: Noto Sans CJK (all weights),
+Noto Mono, DejaVu, Liberation, FreeFont, Droid Sans Fallback, Cantarell,
+GFS Didot Classic, the URW base 35 and Raspberry Pi's Nunito Sans. Store
+apps open them by file name. M5's app template loads
+`/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc` and `-Medium.ttc`,
+and a screen without a fallback hangs when they are missing. The check
+looks for those two. The shell's outline fallback (`gh0st-ui`) maps the
+Regular face too, so CJK app names draw. A device flashed before them gets
+them from the migration `0009-stock-fonts`.
+
 **ffmpeg.** `ffmpeg` and `ffprobe` are in the image for the terminal and
 Store apps. Media's helper links ffmpeg's libraries to decode, and Camera's
 for sound and playback. Debian's ffmpeg is a desktop build: its device
@@ -284,6 +294,7 @@ forwarding. The device's password may be short, and it is sudo's too.
 - Every command in `exec.list` resolves. Our binaries are static, so no
   package metadata says what they run.
 - Stock app and AppStore libraries resolve (`ldd`).
+- The app template's Noto Sans CJK fonts are where it opens them.
 - No `use: repo` package is installed.
 - Every libcamera entry in `lock.json` has one version.
 - Driver vermagic matches the kernel; depmod finds no unknown symbols.
