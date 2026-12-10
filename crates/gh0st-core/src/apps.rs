@@ -103,6 +103,58 @@ impl Layout {
     }
 }
 
+/// How home orders what isn't pinned: `gh0st.home_sort` in config.json.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Sort {
+    /// Stock's order, then the rest as [`scan`] lists them.
+    #[default]
+    Default,
+    Name,
+    /// Newest install first, by when home first saw each app.
+    Installed,
+}
+
+impl Sort {
+    /// `gh0st.home_sort`, or the default.
+    pub fn of(c: &crate::config::Config) -> Sort {
+        c.get_str(crate::config::key::HOME_SORT)
+            .and_then(Sort::from_config)
+            .unwrap_or_default()
+    }
+
+    pub fn from_config(s: &str) -> Option<Sort> {
+        match s {
+            "default" => Some(Sort::Default),
+            "name" => Some(Sort::Name),
+            "installed" => Some(Sort::Installed),
+            _ => None,
+        }
+    }
+
+    pub fn config_name(self) -> &'static str {
+        match self {
+            Sort::Default => "default",
+            Sort::Name => "name",
+            Sort::Installed => "installed",
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Sort::Default => "Default",
+            Sort::Name => "Name",
+            Sort::Installed => "Installed",
+        }
+    }
+
+    /// The next sort (`d` 1) or the one before (-1): Default, Name, Installed.
+    pub fn step(self, d: i32) -> Sort {
+        const ALL: [Sort; 3] = [Sort::Default, Sort::Name, Sort::Installed];
+        let i = ALL.iter().position(|&s| s == self).unwrap_or(0) as i32;
+        ALL[(i + d).rem_euclid(ALL.len() as i32) as usize]
+    }
+}
+
 /// Where the pins live, one per line: an app's `.desktop` file name, or
 /// `folder:<name>` for a home folder.
 pub fn pins_path() -> std::path::PathBuf {
@@ -178,11 +230,6 @@ pub struct App {
 }
 
 impl App {
-    /// Desktop file modification time, if available. Updates can change it.
-    pub fn modified(&self) -> Option<u64> {
-        (self.mtime != u64::MAX).then_some(self.mtime)
-    }
-
     /// True when `name` means this app: its desktop file stem (`update`)
     /// or the program its `Exec` runs (`gh0st-update`). Notices and the
     /// shell link name apps either way.
@@ -529,6 +576,17 @@ mod tests {
         for l in [Layout::Grid, Layout::List, Layout::Row] {
             assert_eq!(Layout::from_config(l.config_name()), Some(l));
         }
+    }
+
+    #[test]
+    fn sorts_step_through_all_three_and_round_trip() {
+        assert_eq!(Sort::Default.step(1), Sort::Name);
+        assert_eq!(Sort::Installed.step(1), Sort::Default);
+        assert_eq!(Sort::Default.step(-1), Sort::Installed);
+        for s in [Sort::Default, Sort::Name, Sort::Installed] {
+            assert_eq!(Sort::from_config(s.config_name()), Some(s));
+        }
+        assert_eq!(Sort::from_config("recent"), None);
     }
 
     struct Tree(PathBuf);

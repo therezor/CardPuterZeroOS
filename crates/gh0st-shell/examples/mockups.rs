@@ -38,6 +38,7 @@ fn entries(t: &Theme, stock: Option<&Path>) -> Vec<Entry> {
         count: 0,
         folder: String::new(),
         is_folder: false,
+        seen: 0,
     };
     vec![
         e(

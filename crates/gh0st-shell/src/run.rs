@@ -9,7 +9,7 @@
 
 use crate::folder_card::{self, FolderCard};
 use crate::hold::{HeldKey, LOCK_HOLD_MS, TabHold};
-use crate::home::{self, Entry, Home, Icon, Layout, Mode, Picture, Size};
+use crate::home::{self, Entry, Home, Icon, Layout, Mode, Picture, Size, Sort};
 use crate::lock::{self, Lock};
 use crate::mouse::{self, Cursor, Press};
 use crate::notices::{self, Panel};
@@ -653,9 +653,7 @@ impl Shell {
             canvas: Canvas::new(t.m.width, t.m.height),
             home: {
                 let mut home = Home::new(Vec::new(), &[], layout, &t);
-                home.set_sort(home::Sort::from_config(
-                    config.get_str(config::key::HOME_SORT).unwrap_or(""),
-                ));
+                home.set_sort(Sort::of(&config));
                 home
             },
             switcher: Switcher::new(&t),
@@ -1947,9 +1945,7 @@ impl Shell {
         self.config = Config::load(&config::default_path());
         self.t.c = theme::named(self.config.palette_name());
         self.home.set_layout(Layout::of(&self.config));
-        self.home.set_sort(home::Sort::from_config(
-            self.config.get_str(config::key::HOME_SORT).unwrap_or(""),
-        ));
+        self.home.set_sort(Sort::of(&self.config));
         self.terminal = terminal_of(&self.config);
         self.dark_ms = self.config.dark_ms();
         self.lock_password = self.config.lock_password();
@@ -2015,17 +2011,16 @@ impl Shell {
                 HashMap::new()
             }
         };
-        match home::Sort::from_config(self.config.get_str(config::key::HOME_SORT).unwrap_or("")) {
-            home::Sort::Recent => self.apps.sort_by_key(|a| std::cmp::Reverse(a.modified())),
-            home::Sort::Installed => self
-                .apps
-                .sort_by_key(|a| std::cmp::Reverse(seen.get(&a.file).copied().unwrap_or(0))),
-            _ => {}
-        }
         self.openers = apps::openers(&self.dirs, &self.config);
         self.openers.retain(|a| !a.entry.terminal || terminal_ok);
         let apps = std::mem::take(&mut self.apps);
-        let entries = apps.iter().map(|a| self.entry_for(a)).collect();
+        let entries = apps
+            .iter()
+            .map(|a| Entry {
+                seen: seen.get(&a.file).copied().unwrap_or(0),
+                ..self.entry_for(a)
+            })
+            .collect();
         self.apps = apps;
         let live: Vec<&PathBuf> = self
             .apps
@@ -2073,6 +2068,7 @@ impl Shell {
             count: self.count_for(a),
             folder: apps::folder(&self.config, &a.file),
             is_folder: false,
+            seen: 0,
         }
     }
 
@@ -5330,15 +5326,7 @@ impl Shell {
                         "o",
                     ),
                     MenuAct::Layout => ("Layout".into(), self.home.layout().label().into(), "l"),
-                    MenuAct::Sort => (
-                        "Sort".into(),
-                        home::Sort::from_config(
-                            self.config.get_str(config::key::HOME_SORT).unwrap_or(""),
-                        )
-                        .label()
-                        .into(),
-                        "",
-                    ),
+                    MenuAct::Sort => ("Sort".into(), self.home.sort().label().into(), ""),
                     MenuAct::Find => ("Find".into(), String::new(), "s"),
                     MenuAct::Notices => (
                         "Notifications".into(),
@@ -5558,15 +5546,12 @@ impl Shell {
         self.dirty = true;
     }
 
+    /// The next sort (`d` 1) or the one before: Default, Name, Installed.
     fn step_sort(&mut self, d: i32) {
-        let sort =
-            home::Sort::from_config(self.config.get_str(config::key::HOME_SORT).unwrap_or(""))
-                .step(d);
+        let sort = self.home.sort().step(d);
         self.save_config(|c| c.set_str(config::key::HOME_SORT, sort.config_name()));
-        self.home.set_sort(home::Sort::from_config(
-            self.config.get_str(config::key::HOME_SORT).unwrap_or(""),
-        ));
-        self.rescan();
+        self.home.set_sort(sort);
+        self.dirty = true;
     }
 
     fn search_key(&mut self, k: Key) {
