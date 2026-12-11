@@ -365,7 +365,8 @@ needs the `gh0st-base` of its own build.
   the user's programs can join it.
 - An app outside a sandbox whose child runs `/usr/bin/sudo` by its path
   gets the real sudo, which has no terminal and fails, unless a sudoers
-  rule lets it skip the password. Gh0st OS ships none. pkexec and doas
+  rule lets it skip the password. Gh0st OS ships none, but a Store app
+  may: the Cap apps let the `gpio` group run their programs so. pkexec and doas
   fail everywhere.
 
 ## Tests

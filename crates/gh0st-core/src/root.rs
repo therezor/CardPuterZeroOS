@@ -62,14 +62,33 @@ pub fn blocked(stem: &str) -> bool {
 
 /// An app's command outside a sandbox, with a leading `sudo` made ours:
 /// the real one, given a passwordless rule, would skip the password and
-/// the block list. A child that names `/usr/bin/sudo` itself still finds
-/// the real one.
+/// the block list. A third-party app's `Exec` comes as `sh -c LINE`, so the
+/// line's first word counts too. A child that names `/usr/bin/sudo` itself
+/// still finds the real one.
 pub fn own_sudo(argv: &mut [std::ffi::OsString]) {
+    use std::os::unix::ffi::OsStrExt;
+    const SUDOS: [&str; 3] = ["sudo", "/usr/bin/sudo", "/bin/sudo"];
+    let ours = format!("{SHIM_DIR}/sudo");
     if let Some(first) = argv.first_mut()
-        && [&b"sudo"[..], b"/usr/bin/sudo", b"/bin/sudo"]
-            .contains(&std::os::unix::ffi::OsStrExt::as_bytes(first.as_os_str()))
+        && SUDOS.iter().any(|s| s.as_bytes() == first.as_bytes())
     {
-        *first = format!("{SHIM_DIR}/sudo").into();
+        *first = ours.clone().into();
+        return;
+    }
+    let Some(at) = argv.iter().position(|a| a == "-c") else {
+        return;
+    };
+    let Some(line) = argv
+        .get_mut(at + 1)
+        .and_then(|l| l.to_str().map(String::from))
+    else {
+        return;
+    };
+    let body = line.trim_start();
+    let lead = &line[..line.len() - body.len()];
+    let word = body.split_whitespace().next().unwrap_or_default();
+    if SUDOS.contains(&word) {
+        argv[at + 1] = format!("{lead}{ours}{}", &body[word.len()..]).into();
     }
 }
 
@@ -874,6 +893,17 @@ mod tests {
         assert_eq!(b[0], "/opt/x", "only a leading one");
         let mut c: Vec<std::ffi::OsString> = Vec::new();
         own_sudo(&mut c);
+        // A third-party app's Exec, through sh as the launcher runs it.
+        let mut d: Vec<std::ffi::OsString> = ["/bin/sh", "-c", "/usr/bin/sudo -n -- /opt/x"]
+            .map(Into::into)
+            .into();
+        own_sudo(&mut d);
+        assert_eq!(d[2], format!("{SHIM_DIR}/sudo -n -- /opt/x").as_str());
+        let mut e: Vec<std::ffi::OsString> = ["/bin/sh", "-c", "/opt/sudo-ish sudo"]
+            .map(Into::into)
+            .into();
+        own_sudo(&mut e);
+        assert_eq!(e[2], "/opt/sudo-ish sudo", "only the line's first word");
     }
 
     #[test]
