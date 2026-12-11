@@ -28,15 +28,20 @@ fn files(dir: &Path, ext: &str, out: &mut Vec<PathBuf>) {
 
 /// The code of each `src/` file, up to its tests.
 fn sources() -> Vec<(String, String)> {
+    let root = root();
     let mut v = Vec::new();
-    files(&root().join("crates"), "rs", &mut v);
+    files(&root.join("crates"), "rs", &mut v);
     v.into_iter()
-        .filter(|p| p.components().any(|c| c.as_os_str() == "src"))
-        .map(|p| {
-            let text = std::fs::read_to_string(&p).unwrap();
+        .filter_map(|p| {
+            // Relative to the workspace first: read absolutely, a clone under a
+            // folder named src hands every file to the scan as a source file.
+            let rel = p.strip_prefix(&root).ok()?.to_owned();
+            (rel.components().nth(2)?.as_os_str() == "src").then_some(rel)
+        })
+        .map(|rel| {
+            let text = std::fs::read_to_string(root.join(&rel)).unwrap();
             let code = text.split("#[cfg(test)]").next().unwrap_or("").to_string();
-            let name = p.strip_prefix(root()).unwrap_or(&p).display().to_string();
-            (name, code)
+            (rel.display().to_string(), code)
         })
         .collect()
 }
