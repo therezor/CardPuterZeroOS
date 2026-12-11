@@ -192,6 +192,14 @@ enum Overlay {
     },
 }
 
+#[derive(Default)]
+struct ShellTextInput {
+    offered: bool,
+    next: u32,
+    field: Option<std::num::NonZeroU32>,
+    sent: Option<std::num::NonZeroU32>,
+}
+
 /// Work keys wait for, from [`Cx::busy`].
 struct Busy {
     text: String,
@@ -272,6 +280,7 @@ pub(crate) struct Runtime {
     /// The shell types into the app (`key` messages): it reads no keyboard
     /// of its own.
     pub shell_keys: bool,
+    shell_text: ShellTextInput,
     /// The `bar` message sent last, so an unchanged bar sends nothing.
     bar_sent: Option<Vec<String>>,
     /// Files the app was started with, for [`Page::opened`] after start.
@@ -289,7 +298,7 @@ pub(crate) struct Runtime {
     pub(crate) pick_log: Vec<(u64, usize, crate::portal::PickSpec)>,
     /// The app menu or Help, while one is open.
     overlay: Overlay,
-    ime: crate::ime::Ime,
+    ime: gh0st_ui::ime::Ime,
     /// Keys whose press the menu or a command took: their repeats and
     /// releases don't reach the page.
     taken: Vec<u16>,
@@ -372,6 +381,7 @@ impl Runtime {
             shell_bar: false,
             shell_home: false,
             shell_keys: false,
+            shell_text: ShellTextInput::default(),
             bar_sent: None,
             files: Vec::new(),
             open_log: Vec::new(),
@@ -380,7 +390,7 @@ impl Runtime {
             portal_offline: false,
             pick_log: Vec::new(),
             overlay: Overlay::None,
-            ime: crate::ime::Ime::default(),
+            ime: gh0st_ui::ime::Ime::default(),
             taken: Vec::new(),
             menu_last: None,
             toast: None,
@@ -788,6 +798,7 @@ impl Runtime {
                     self.busy = None;
                     self.s.asking = true;
                     self.ime.clear();
+                    self.shell_text.field = None;
                     self.overlay = Overlay::Dialog {
                         id,
                         owner,
@@ -1424,6 +1435,15 @@ impl Runtime {
         self.shell_v = m.get(1).and_then(|v| v.parse().ok()).unwrap_or(1);
         self.shell_home = m.iter().skip(2).any(|w| w == gh0st_core::link::OFFERS_HOME);
         self.shell_keys = m.iter().skip(2).any(|w| w == gh0st_core::link::OFFERS_KEYS);
+        let shell_text = self.shell_keys
+            && m.iter()
+                .skip(2)
+                .any(|w| w == gh0st_core::link::OFFERS_TEXT_INPUT);
+        if self.shell_text.offered != shell_text {
+            self.shell_text.offered = shell_text;
+            self.shell_text.field = None;
+            self.shell_text.sent = None;
+        }
         let offered =
             self.shell_v >= 4 && m.iter().skip(2).any(|w| w == gh0st_core::link::OFFERS_BAR);
         if offered != self.shell_bar {
@@ -1454,9 +1474,53 @@ impl Runtime {
         self.link = None;
         self.shell_home = false;
         self.shell_keys = false;
+        self.shell_text = ShellTextInput::default();
         if std::mem::take(&mut self.shell_bar) {
             let h24 = self.h24();
             self.bar.refresh(h24, now);
+            self.dirty = true;
+        }
+    }
+
+    /// A library-owned dialog knows whether its field is secret. Keep any
+    /// page's own input implementation independent of that decision.
+    fn shell_text_dialog(&self) -> bool {
+        self.shell_text.offered
+            && !self.paused
+            && !self.busy.as_ref().is_some_and(|b| b.shown)
+            && self.pinyin_available()
+            && matches!(&self.overlay, Overlay::Dialog { d, .. }
+                if d.field.as_ref().is_some_and(|field| !field.secret))
+    }
+
+    pub fn sync_text_focus(&mut self) {
+        if self.shell_text_dialog() {
+            if self.shell_text.field.is_none() {
+                self.shell_text.next = self.shell_text.next.wrapping_add(1).max(1);
+                self.shell_text.field = std::num::NonZeroU32::new(self.shell_text.next);
+            }
+        } else {
+            self.shell_text.field = None;
+        }
+        if self.shell_text.sent != self.shell_text.field {
+            let id = self.shell_text.field.map_or(0, std::num::NonZeroU32::get);
+            if self
+                .link
+                .as_ref()
+                .is_some_and(|l| l.send(&["text-focus", &id.to_string()]))
+            {
+                self.shell_text.sent = self.shell_text.field;
+            }
+        }
+    }
+
+    pub fn link_text_commit(&mut self, m: &[String]) {
+        if let Some((field, text)) = gh0st_core::link::text_commit_of(m)
+            && self.shell_text.field == Some(field)
+            && self.shell_text_dialog()
+            && let Overlay::Dialog { d, .. } = &mut self.overlay
+        {
+            d.paste(text);
             self.dirty = true;
         }
     }
@@ -1777,6 +1841,7 @@ impl Runtime {
             return;
         };
         self.s.asking = false;
+        self.shell_text.field = None;
         let answer = match how {
             Answered::Yes => Answer::Yes(d.take_text()),
             // A half-typed password goes too, zeroed in place.
@@ -1841,6 +1906,7 @@ impl Runtime {
         let wrong = std::mem::take(&mut self.tool_wrong);
         self.busy = None;
         self.s.asking = true;
+        self.shell_text.field = None;
         self.overlay = Overlay::Dialog {
             id: 0,
             owner: TOOL_OWNER,
@@ -2017,11 +2083,14 @@ impl Runtime {
     }
 
     fn handle_pinyin(&mut self, top: usize, raw: &gh0st_core::keys::Key, now: u64) -> bool {
-        use crate::ime::Input;
         use gh0st_core::i18n::tr;
+        use gh0st_ui::ime::Input;
 
         if !self.pinyin_available() {
             self.ime.disable();
+            return false;
+        }
+        if self.shell_text_dialog() {
             return false;
         }
         if !self.accepts_pinyin(top) {
@@ -2036,7 +2105,7 @@ impl Runtime {
                 .settings
                 .get_bool(gh0st_core::config::key::PINYIN_LEARN)
                 .unwrap_or(true);
-        match self.ime.key(raw, &self.s.home, learns) {
+        match self.ime.key(raw, learns.then_some(self.s.home.as_path())) {
             Input::Pass => return false,
             Input::Handled => (),
             Input::Toggled(label) => {
@@ -2599,7 +2668,11 @@ impl Runtime {
         let full = self.canvas.bounds();
         self.canvas.set_clip(full);
         let top = self.stack.len() - 1;
-        let input_mode = if !busy && self.pinyin_available() && self.accepts_pinyin(top) {
+        let input_mode = if !busy
+            && !self.shell_text_dialog()
+            && self.pinyin_available()
+            && self.accepts_pinyin(top)
+        {
             self.ime
                 .set_scheme(crate::PinyinScheme::of(self.s.settings.config()));
             self.ime.draw(&mut self.canvas, &t, area);
@@ -3530,6 +3603,7 @@ mod tests {
                 Bars::top()
                     .chip(5, Chip::new("pencil", "Name"))
                     .chip(6, Chip::new("trash-2", "Erase").danger())
+                    .chip(7, Chip::new("pencil", "Text"))
             }
             fn key(&mut self, key: Key, cx: &mut Cx) {
                 match key {
@@ -3537,6 +3611,7 @@ mod tests {
                     Key::Soft(6) => {
                         cx.ask(2, Dialog::confirm("Erase?", "Gone.").yes("erase").hold())
                     }
+                    Key::Soft(7) => cx.ask(3, Dialog::text("Text", "name").yes("save")),
                     _ => {}
                 }
             }
@@ -3575,6 +3650,65 @@ mod tests {
             let (mut d, log) = asker();
             d.keys("5\ntype abc").pause().resume().keys("enter");
             assert_eq!(*log.borrow(), ["1 Yes(\"abc\")"]);
+        }
+
+        #[test]
+        fn only_the_current_public_dialog_accepts_a_shell_commit() {
+            use crate::runtime::Runtime;
+            use gh0st_core::keys::code as keys_code;
+            use gh0st_core::link::Link;
+            let log = Log::default();
+            let config = std::env::temp_dir()
+                .join(format!("gh0st-dialog-text-link-{}", std::process::id()))
+                .join("config.json");
+            let mut rt = Runtime::new(
+                Box::new(Asker { log: log.clone() }),
+                Some(config),
+                (320, 170),
+            );
+            let (shell, app) = Link::pair().unwrap();
+            rt.link = Some(Link::from_fd(app).unwrap());
+            let fields = |w: &[&str]| w.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+            let read_focus = || -> Vec<String> {
+                loop {
+                    let packet = shell.recv().expect("focus message");
+                    if packet[0] == "text-focus" {
+                        return packet;
+                    }
+                }
+            };
+            let key = |rt: &mut Runtime, ch, now| {
+                rt.tap(gh0st_core::keys::code_for_char(ch).unwrap(), now);
+            };
+            rt.off_device();
+            rt.hello(&fields(&["hello", "5", "keys", "text-input-v1"]));
+            rt.start(0);
+            key(&mut rt, '7', 10);
+            rt.sync_text_focus();
+            assert_eq!(read_focus(), ["text-focus", "1"]);
+            rt.link_text_commit(&fields(&["text-commit", "1", "你好"]));
+            rt.tap(keys_code::ENTER, 20);
+            assert_eq!(*log.borrow(), ["3 Yes(\"你好\")"]);
+
+            key(&mut rt, '7', 30);
+            rt.sync_text_focus();
+            assert_eq!(read_focus(), ["text-focus", "2"]);
+            rt.link_text_commit(&fields(&["text-commit", "1", "旧输入"]));
+            for ch in "new".chars() {
+                key(&mut rt, ch, 40);
+            }
+            rt.tap(keys_code::ENTER, 50);
+            assert_eq!(log.borrow()[1], "3 Yes(\"new\")");
+
+            key(&mut rt, '5', 60);
+            rt.sync_text_focus();
+            assert_eq!(read_focus(), ["text-focus", "0"]);
+            rt.link_text_commit(&fields(&["text-commit", "2", "泄漏"]));
+            for ch in "direct".chars() {
+                key(&mut rt, ch, 70);
+            }
+            rt.tap(keys_code::ENTER, 80);
+            assert_eq!(log.borrow()[2], "1 Yes(\"direct\")");
         }
     }
 

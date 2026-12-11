@@ -212,7 +212,8 @@ App to shell:
 
 | Message | Meaning |
 |---|---|
-| `hello` `5` [`keys`] [`sdk=1`] | The app speaks the link, at that version. Without it the shell treats the app as stock. `keys`: it reads no keyboard and takes the shell's `key` messages, if the shell offered them. `sdk=1`: it was built on SDK v1 |
+| `hello` `5` [`keys`] [`text-input-v1`] [`sdk=1`] | The app speaks the link, at that version. Without it the shell treats the app as stock. `keys` accepts the shell's key packets. `text-input-v1` accepts text commits and also needs `keys`. `sdk=1` identifies SDK v1 |
+| `text-focus` id | Current editor generation as an unsigned 32-bit decimal number. Use a new positive id when a Unicode field takes focus. Use `0` when editing ends or for a password, shortcut, or ASCII-only field |
 | `bar` `1` icon title context status tone tabs front [back] | Version 4, when the shell offered `bar`: what the top bar shows, sent again when it changes. `icon` a Lucide name, `status` one word or empty, `tone` `info`, `ok`, `warning` or `critical`, `tabs` how many sessions and `front` the one in front. `back` is `1` on a page with a step to go back: the bar then leads with a back arrow in the icon's place, and a press on it or on the title comes as `pointer back`. Left out, it is `0`. The shell lays the bar over rows 0 to 17 while the app is in front |
 | `bar` `0` | The page shows no top bar now: the shell takes its bar off |
 | `paused` | The answer to `pause`: the app draws nothing and reads no keys now |
@@ -235,8 +236,9 @@ Shell to app:
 
 | Message | Meaning |
 |---|---|
-| `hello` `5` [`bar`] [`pointer`] [`home`] [`keys`] | The protocol version, sent first, as the app starts: for an app's `X-Gh0st-SDK` major, what that SDK speaks. `bar`: the shell draws the top bar, if the app sends `bar`. `pointer`: the shell reads a mouse or a touchscreen, and sends `pointer`. `home`: the shell takes `home`. `keys`: the shell types into the app, if its `hello` says `keys` too |
+| `hello` `5` [`bar`] [`pointer`] [`home`] [`keys`] [`text-input-v1`] | The protocol version, sent first, as the app starts: for an app's `X-Gh0st-SDK` major, what that SDK speaks. `bar`: the shell draws the top bar, if the app sends `bar`. `pointer`: the shell reads a mouse or a touchscreen, and sends `pointer`. `home`: the shell takes `home`. `keys`: the shell types into the app, if its `hello` says `keys` too. `text-input-v1`: it can compose text for the active field after the app negotiates the extension |
 | `key` code value | A key of the device's keyboard, as evdev gives it: 1 down, 0 up, 2 a repeat. Only to an app that answered `keys`, while it is in front |
+| `text-commit` id text | Insert UTF-8 into the field with this exact generation if it still has focus. The text contains no control characters. Continue handling ordinary `key` packets normally |
 | `pointer` kind x y [n] | Version 5: the shell's mouse or a touch on the app's page, in screen pixels. `kind` is `press`, `release`, `move`, `wheel` (n notches, positive down), `cancel`, `menu` (the right button: the page's menu, on what is under it) or `back` (the middle or a side button: tap Esc). A press from a touchscreen ends in `touch`. A move comes only while the button is down. A release or a cancel goes to the app that had the press, wherever the pointer is. A cancel ends a press with no click: the mouse was pulled out, or the shell took it back |
 | `open` path | Open this file: another app opened it here. The app is in front |
 | `action` tag id | Action `id` of this app's notice `tag` was picked in the notifications |

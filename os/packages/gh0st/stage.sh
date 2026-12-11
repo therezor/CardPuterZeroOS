@@ -20,6 +20,8 @@ ln -s gh0st "$dest/usr/bin/gh0st-shell"
 # not a symlink, which pkexec refuses.
 install -d "$dest/usr/libexec"
 ln "$dest/usr/bin/gh0st" "$dest/usr/libexec/gh0st-helper"
+install -D -m 644 "$pk/input/gh0st_text_input.py" \
+    "$dest/usr/lib/python3/dist-packages/gh0st_text_input.py"
 install -D -m 644 -t "$dest/usr/share/gh0st/applications" \
     "$pk/applications/settings.desktop" "$pk/applications/store.desktop" \
     "$pk/applications/update.desktop" "$pk/applications/keyring.desktop" \

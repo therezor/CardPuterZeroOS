@@ -66,16 +66,23 @@ others are ignored. A declaration is a request, never a grant:
 
 ## Input methods
 
+The Shell offers its own text-input service to sandboxed third-party
+apps with Shell-managed keyboard input. **Input methods** in
+Settings > Apps controls the offer at each launch. It defaults on
+for the built-in service, and an app must announce a compatible
+Unicode field before it receives text. Keys and commits use only
+that app's private link while it is in front.
+See the [text-input extension](apps.md#messages).
+
 A Store input method, such as voice typing or pinyin, types into other
 apps through a bridge: a library loaded into them with `LD_PRELOAD`. It
 names the library in a drop-in for the stock launcher's unit,
 `~/.config/systemd/user/APPLaunch.service.d/*.conf`, as on stock. The shell
 reads those drop-ins at each launch (`sandbox::bridges`).
 
-- A bridge reads every key the app gets, so it loads only into an app the
-  user switches **Input methods** on for, in Settings > Apps > the app.
-  The switch shows once an input method is installed, for apps that
-  aren't ours and aren't exempt. It is off for every app until then.
+- An installed Store bridge takes precedence and loads only into an app
+  for which the user explicitly enables **Input methods**. The built-in
+  service saves its choice separately from the Store bridge grant.
 - Only a library in a folder of its own under `/usr/lib`, both owned by
   root and writable by no one else, counts.
 - With the switch on, the sandbox gets `LD_PRELOAD` and the bridge's

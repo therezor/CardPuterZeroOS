@@ -156,9 +156,8 @@ pub struct AppRow {
     pub isolation: gh0st_core::apps::Isolation,
     /// Why it runs outside its sandbox whatever the user picks.
     pub exempt: Option<gh0st_core::apps::Exempt>,
-    /// An input method is installed and this app can take its bridge: not
-    /// ours, not exempt.
-    pub input_methods: bool,
+    /// The applicable input switch and its current value.
+    pub input_methods: Option<(&'static str, bool)>,
     /// One of ours: it takes keys from the shell, so it has no switch for
     /// the device's keyboard.
     pub ours: bool,
@@ -225,6 +224,14 @@ fn isolation_rows(a: &AppRow) -> Vec<Item> {
             Act::Set(Setting::AppNetTools(f())),
         ));
     }
+    if let Some((_, enabled)) = a.input_methods {
+        rows.push(Item::new(
+            "keyboard",
+            gh0st_core::i18n::tr("Input methods"),
+            Value::Toggle(enabled),
+            Act::Set(Setting::AppInput(f())),
+        ));
+    }
     // In a sandbox or not: the helper checks the block list either way.
     if !a.ours {
         rows.push(Item::new(
@@ -232,15 +239,6 @@ fn isolation_rows(a: &AppRow) -> Vec<Item> {
             tr("Root access"),
             Value::Toggle(iso.grants.root),
             Act::Set(Setting::AppRoot(f())),
-        ));
-    }
-    // In a sandbox or not: the bridge loads either way.
-    if a.input_methods {
-        rows.push(Item::new(
-            "keyboard",
-            gh0st_core::i18n::tr("Input methods"),
-            Value::Toggle(iso.grants.input),
-            Act::Set(Setting::AppInput(f())),
         ));
     }
     rows
@@ -2993,18 +2991,23 @@ mod tests {
         s.apps[0].isolation.sandbox = false;
         assert!(labels(&s).ends_with(&["Isolation", "Root access"].map(String::from)));
         // With an input method installed, its row shows in a sandbox or not.
-        s.apps[0].input_methods = true;
-        assert!(labels(&s).ends_with(&["Root access", "Input methods"].map(String::from)));
+        s.apps[0].input_methods = Some(("input", true));
+        assert!(labels(&s).ends_with(&["Input methods", "Root access"].map(String::from)));
+        let page = build(&id, &s);
+        assert_eq!(
+            page.item(page.len() - 2).unwrap().value,
+            Value::Toggle(true)
+        );
         s.apps[0].isolation.sandbox = true;
         assert!(
             labels(&s)
-                .ends_with(&["Direct keyboard", "Root access", "Input methods"].map(String::from))
+                .ends_with(&["Direct keyboard", "Input methods", "Root access"].map(String::from))
         );
         // Ours take keys from the shell, and never want root: no switches.
         s.apps[0].ours = true;
         assert!(labels(&s).ends_with(&["Microphone", "Input methods"].map(String::from)));
         s.apps[0].ours = false;
-        s.apps[0].input_methods = false;
+        s.apps[0].input_methods = None;
         s.apps[0].isolation.sandbox = false;
         // Root access's switch, outside a sandbox too: it reads the grant,
         // which is on unless the user blocked the app.

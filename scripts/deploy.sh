@@ -44,6 +44,7 @@ if [ "${1:-}" = rollback ]; then
         /usr/share/polkit-1/actions/org.gh0st.policy \
         /usr/share/polkit-1/actions/org.cpzero.gh0st.policy \
         /usr/libexec/gh0st-helper /etc/udev/rules.d/61-gh0st-cpu.rules \
+        /usr/lib/python3/dist-packages/gh0st_text_input.py \
         /etc/rpi/swap.conf.d/90-gh0st-swap.conf /etc/sysctl.d/90-gh0st-swap.conf \
         /etc/systemd/zram-generator.conf.d/90-gh0st-swap-size.conf \
         /etc/systemd/zram-generator.conf.d/90-gh0st-swap-compression.conf \
@@ -115,6 +116,7 @@ scp -q "$out/gh0st" "$out/gh0st-settings" "$out/gh0st-term" "$out/gh0st-update" 
     "$root/packaging/applications/update.desktop" \
     "$root/packaging/systemd/APPLaunch.service.d/gh0st.conf" "$host:/tmp/"
 scp -q "$root/packaging/systemd/fb_load.service.d/gh0st.conf" "$host:/tmp/fb_load-gh0st.conf"
+scp -q "$root/packaging/input/gh0st_text_input.py" "$host:/tmp/gh0st_text_input.py"
 scp -q "$root/packaging/systemd/user@1000.service.d/gh0st.conf" "$host:/tmp/user1000-gh0st.conf"
 scp -q "$root/packaging/polkit/50-gh0st.rules" "$root/packaging/polkit/org.gh0st.policy" "$host:/tmp/"
 # The update engine's units, folders and network trigger (docs/updates.md).
@@ -171,6 +173,7 @@ remote 'set -e
     # root-owned binary and not a symlink pkexec would refuse.
     sudo install -d /usr/libexec
     sudo ln -f /usr/bin/gh0st /usr/libexec/gh0st-helper
+    sudo install -D -m 644 /tmp/gh0st_text_input.py /usr/lib/python3/dist-packages/gh0st_text_input.py
     sudo install -d /usr/share/gh0st/applications /etc/systemd/user/APPLaunch.service.d
     sudo install -m 644 /tmp/store.desktop /tmp/settings.desktop /tmp/terminal.desktop \
         /tmp/update.desktop /tmp/keyring.desktop /tmp/files.desktop /tmp/text.desktop \

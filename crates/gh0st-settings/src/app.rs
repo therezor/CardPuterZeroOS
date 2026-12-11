@@ -462,24 +462,35 @@ impl Settings {
             apps::scan_all(&Dirs::from_env(), &config, desktop::is_executable)
                 .into_iter()
                 .filter(|a| a.file != "settings.desktop" && !a.entry.no_display)
-                .map(|a| AppRow {
-                    isolation: apps::isolation(&config, &a, out(&a)),
-                    exempt: apps::exempt(&a, out(&a)),
-                    input_methods: bridges
-                        && !a.ours
-                        && apps::exempt(&a, out(&a)) != Some(apps::Exempt::BuiltIn),
-                    ours: a.ours,
-                    nettools: a.entry.permissions.contains(&"nettools"),
-                    icon: config
-                        .get_str(&apps::app_key(&a.file, "icon"))
-                        .unwrap_or("")
-                        .to_string(),
-                    background: apps::runs_behind(&config, &a.file, a.entry.background),
-                    pinned: pins.contains(&a.file),
-                    folder: apps::folder(&config, &a.file),
-                    name: a.display_name().to_string(),
-                    file: a.file,
-                    shown: a.shown,
+                .map(|a| {
+                    let isolation = apps::isolation(&config, &a, out(&a));
+                    let input_methods = if bridges && !a.ours {
+                        Some(("input", isolation.grants.input))
+                    } else if !a.ours && isolation.sandbox && !isolation.grants.keyboard {
+                        Some((
+                            gh0st_core::pinyin::SHELL_INPUT_SETTING,
+                            gh0st_core::pinyin::shell_input_enabled(&config, &a.file),
+                        ))
+                    } else {
+                        None
+                    };
+                    AppRow {
+                        isolation,
+                        exempt: apps::exempt(&a, out(&a)),
+                        input_methods,
+                        ours: a.ours,
+                        nettools: a.entry.permissions.contains(&"nettools"),
+                        icon: config
+                            .get_str(&apps::app_key(&a.file, "icon"))
+                            .unwrap_or("")
+                            .to_string(),
+                        background: apps::runs_behind(&config, &a.file, a.entry.background),
+                        pinned: pins.contains(&a.file),
+                        folder: apps::folder(&config, &a.file),
+                        name: a.display_name().to_string(),
+                        file: a.file,
+                        shown: a.shown,
+                    }
                 })
                 .collect();
         // Pins first in their order, as home shows them.
@@ -788,8 +799,11 @@ impl Settings {
                 cx.toast("Counts from the next time it opens");
             }
             Setting::AppInput(file) => {
-                let on = !self.app(file).is_some_and(|a| a.isolation.grants.input);
-                cx.settings().set_bool(&apps::app_key(file, "input"), on);
+                let Some((leaf, enabled)) = self.app(file).and_then(|a| a.input_methods) else {
+                    return;
+                };
+                let on = !enabled;
+                cx.settings().set_bool(&apps::app_key(file, leaf), on);
                 cx.toast(if on {
                     "Input methods from its next open"
                 } else {

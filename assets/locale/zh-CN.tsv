@@ -347,6 +347,7 @@ ui	Couldn't connect	无法连接
 ui	Couldn't copy that	无法复制
 ui	Couldn't finish	未能完成设置
 ui	Couldn't get the app list	无法获取应用列表
+ui	Couldn't insert text	无法插入文字
 ui	Couldn't install {title}	无法安装 {title}
 ui	Couldn't load the screenshot	无法载入截图
 ui	Couldn't open that	无法打开此项

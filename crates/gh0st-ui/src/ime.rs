@@ -3,11 +3,10 @@ mod ranking;
 mod sentence;
 mod typo;
 
+use crate::{Canvas, Rect, Theme, widgets};
 use gh0st_core::config::{Config, key};
 use gh0st_core::i18n::tr;
 use gh0st_core::keys::{Key, Nav, State, code};
-use gh0st_ui::widgets;
-use gh0st_ui::{Canvas, Rect, Theme};
 use std::ops::Range;
 use std::path::Path;
 use std::sync::OnceLock;
@@ -67,7 +66,7 @@ impl PinyinScheme {
 }
 
 #[derive(Default)]
-pub(crate) struct Ime {
+pub struct Ime {
     enabled: bool,
     scheme: PinyinScheme,
     spelling: String,
@@ -79,7 +78,7 @@ pub(crate) struct Ime {
     corrected: bool,
 }
 
-pub(crate) enum Input {
+pub enum Input {
     Pass,
     Handled,
     Toggled(&'static str),
@@ -331,14 +330,6 @@ impl Ime {
         self.corrected = false;
     }
 
-    fn load_profile(&mut self, home: &Path, learns: bool) {
-        self.history = if learns {
-            history::History::load(home)
-        } else {
-            history::History::default()
-        };
-    }
-
     fn update_candidates(&mut self) {
         self.candidates.clear();
         self.page = 0;
@@ -410,7 +401,7 @@ impl Ime {
         format!("{}/{}", self.scheme.code(), self.spelling.replace('\'', ""))
     }
 
-    pub fn key(&mut self, key: &Key, home: &Path, learns: bool) -> Input {
+    pub fn key(&mut self, key: &Key, history_home: Option<&Path>) -> Input {
         if key.state == State::Release || gh0st_core::keys::is_modifier(key.code) {
             return Input::Pass;
         }
@@ -462,7 +453,7 @@ impl Ime {
         {
             if self.spelling.len() < MAX_CODE {
                 if self.spelling.is_empty() {
-                    self.load_profile(home, learns);
+                    self.history = history_home.map(history::History::load).unwrap_or_default();
                     self.predicting = false;
                 }
                 self.spelling.push(c);
@@ -494,9 +485,9 @@ impl Ime {
                     self.page += 1;
                 }
             }
-            (code::ENTER | code::SPACE, _, _) => return self.commit(0, true, home, learns),
+            (code::ENTER | code::SPACE, _, _) => return self.commit(0, true, history_home),
             (_, None, Some(n @ '1'..='5')) if !key.fn_ => {
-                return self.commit(usize::from(n as u8 - b'1'), false, home, learns);
+                return self.commit(usize::from(n as u8 - b'1'), false, history_home);
             }
             _ => {
                 if self.predicting {
@@ -510,10 +501,12 @@ impl Ime {
         Input::Handled
     }
 
-    fn commit(&mut self, index: usize, use_spelling: bool, home: &Path, learns: bool) -> Input {
+    fn commit(&mut self, index: usize, use_spelling: bool, history_home: Option<&Path>) -> Input {
         let choice = self.candidates.get(self.page * PER_PAGE + index).cloned();
         if let Some(choice) = choice {
-            if learns && !self.predicting {
+            if let Some(home) = history_home
+                && !self.predicting
+            {
                 let _ = history::record(home, &self.history_code(), &choice);
             }
             self.clear_composition();
@@ -528,9 +521,9 @@ impl Ime {
         }
     }
 
-    pub fn draw(&self, c: &mut Canvas, t: &Theme, area: Rect) {
+    pub fn draw(&self, c: &mut Canvas, t: &Theme, area: Rect) -> Rect {
         if !self.composing() {
-            return;
+            return Rect::new(0, 0, 0, 0);
         }
         let width = area.w - 16;
         let start = self.page * PER_PAGE;
@@ -592,5 +585,6 @@ impl Ime {
             };
             widgets::text_in(c, t.f.small, r, &format!("{} {word}", i + 1), t.c.fg);
         }
+        panel
     }
 }

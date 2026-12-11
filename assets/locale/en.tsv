@@ -346,6 +346,7 @@ ui	Couldn't connect	Couldn't connect
 ui	Couldn't copy that	Couldn't copy that
 ui	Couldn't finish	Couldn't finish
 ui	Couldn't get the app list	Couldn't get the app list
+ui	Couldn't insert text	Couldn't insert text
 ui	Couldn't install {title}	Couldn't install {title}
 ui	Couldn't load the screenshot	Couldn't load the screenshot
 ui	Couldn't open that	Couldn't open that

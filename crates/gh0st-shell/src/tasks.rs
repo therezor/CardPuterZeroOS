@@ -30,6 +30,14 @@ pub enum State {
     },
 }
 
+/// The optional text-input extension, offered at launch. The app owns the
+/// focus generation and uses a fresh one whenever it changes fields.
+#[derive(Default)]
+pub struct TextInput {
+    pub negotiated: bool,
+    pub focus: Option<std::num::NonZeroU32>,
+}
+
 pub struct Task {
     /// The app's `.desktop` file name.
     pub id: String,
@@ -98,6 +106,7 @@ pub struct Task {
     /// It answered `hello` with `keys`: it reads no keyboard, and the shell
     /// types into it over the link.
     pub takes_keys: bool,
+    pub text_input: Option<TextInput>,
     /// Its own keyboard (uinput), the only input device its sandbox shows:
     /// the shell types into it while the app is in front.
     pub keyboard: Option<std::os::fd::OwnedFd>,
@@ -122,6 +131,13 @@ impl Task {
     /// holds that while it is in front.
     pub fn typed_into(&self) -> bool {
         self.takes_keys || self.keyboard.is_some()
+    }
+
+    pub fn text_target(&self) -> Option<std::num::NonZeroU32> {
+        self.text_input
+            .as_ref()
+            .filter(|input| input.negotiated && self.takes_keys)
+            .and_then(|input| input.focus)
     }
 
     /// Types a key into it, over the link or into its own keyboard.
@@ -361,6 +377,7 @@ mod tests {
             takes_mouse: false,
             takes_media_keys: false,
             takes_keys: false,
+            text_input: None,
             keyboard: None,
         }
     }
@@ -451,5 +468,21 @@ mod tests {
         assert!(app.recv().is_some_and(|m| m == ["resume"]));
         t.tell_resume();
         assert!(app.recv().is_none(), "once");
+    }
+
+    #[test]
+    fn text_fields_require_negotiation_and_shell_keys() {
+        let mut t = task("an-editor.desktop", 999_998, 0);
+        let field = std::num::NonZeroU32::new(34).unwrap();
+        t.text_input = Some(TextInput {
+            negotiated: false,
+            focus: Some(field),
+        });
+        t.takes_keys = true;
+        assert_eq!(t.text_target(), None);
+        t.text_input.as_mut().unwrap().negotiated = true;
+        assert_eq!(t.text_target(), Some(field));
+        t.takes_keys = false;
+        assert_eq!(t.text_target(), None);
     }
 }

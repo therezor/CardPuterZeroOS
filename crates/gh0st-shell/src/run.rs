@@ -275,6 +275,27 @@ enum Input {
     Script(Script),
 }
 
+#[derive(Default)]
+struct AppPinyin {
+    engine: gh0st_ui::ime::Ime,
+    target: Option<(i32, std::num::NonZeroU32)>,
+    captured: Vec<u16>,
+    popup: bool,
+}
+
+impl AppPinyin {
+    /// A key consumed on press belongs to the input method until release.
+    fn absorbed(&mut self, code: u16, value: i32) -> bool {
+        let Some(index) = self.captured.iter().position(|key| *key == code) else {
+            return false;
+        };
+        if value == 0 {
+            self.captured.swap_remove(index);
+        }
+        true
+    }
+}
+
 impl Input {
     fn fd(&self) -> RawFd {
         match self {
@@ -351,6 +372,7 @@ impl Input {
 }
 
 struct Shell {
+    pinyin: AppPinyin,
     t: Theme,
     canvas: Canvas,
     /// Home's and the lock's picture, baked; none when it is off.
@@ -708,6 +730,7 @@ impl Shell {
         };
 
         let mut s = Shell {
+            pinyin: AppPinyin::default(),
             canvas: Canvas::new(t.m.width, t.m.height),
             home: {
                 let mut home = Home::new(Vec::new(), &[], layout, &t);
@@ -2602,16 +2625,26 @@ impl Shell {
                     0 => self.held.retain(|&h| h != c),
                     _ => {}
                 }
-                if c == code::ESC && v != 2 {
-                    self.esc_down = v == 1;
-                }
                 // Fn+Tab switches apps: that Tab is the shell's alone, from
                 // its press to its release, even if Fn comes up first.
                 if c == code::TAB && v == 1 {
                     self.tab_os = self.app_front() && self.kb.fn_held(now);
                 }
                 let os_tab = c == code::TAB && self.tab_os;
-                // Over an app the shell only listens: Tab reaches the app too.
+                let key = self.kb.event(c, v, now);
+                let consumed = self.pinyin.absorbed(c, v)
+                    || (!os_tab && key.as_ref().is_some_and(|k| self.app_pinyin_key(k, now)));
+                if consumed {
+                    if v == 1 {
+                        self.last_input = now;
+                        self.undim();
+                    }
+                    continue;
+                }
+                if c == code::ESC && v != 2 {
+                    self.esc_down = v == 1;
+                }
+                // Outside composition, Tab reaches the app too.
                 if self.app_front() && !os_tab {
                     self.tab_hold.key(c, v, now, self.held.len() == 1);
                     // One the shell types into gets every key, as it would
@@ -2623,7 +2656,7 @@ impl Shell {
                 if os_tab && v == 0 {
                     self.tab_os = false;
                 }
-                if let Some(k) = self.kb.event(c, v, now) {
+                if let Some(k) = key {
                     self.on_key(k, now);
                 }
             }
@@ -2731,6 +2764,7 @@ impl Shell {
         self.return_to
             .retain(|(_, opener)| !gone.iter().any(|t| t.id == *opener));
         if gone.iter().any(|t| t.state == tasks::State::Front) {
+            self.reset_app_pinyin();
             if matches!(self.pending, Some(Pending::Pause | Pending::Lock)) {
                 self.pending = None;
             }
@@ -3138,8 +3172,11 @@ impl Shell {
                     // keeping it up means repainting. The apps draw their own.
                     self.spare = Some(o.hide(self.display.as_mut()));
                     self.bar_refused = true;
-                    let hellos: Vec<Vec<String>> =
-                        self.tasks.iter().map(|t| self.hello(t.speaks())).collect();
+                    let hellos: Vec<_> = self
+                        .tasks
+                        .iter()
+                        .map(|t| self.hello(t.speaks(), t.text_input.is_some()))
+                        .collect();
                     for (t, m) in self.tasks.iter_mut().zip(hellos) {
                         t.bar = None;
                         if let Some(l) = &t.link {
@@ -3158,7 +3195,7 @@ impl Shell {
     /// the driver holds it, so elsewhere the app draws its own and nothing
     /// repaints; the pointer where the shell reads one; and that it takes
     /// `home`.
-    fn hello(&self, s: link::Speak) -> Vec<String> {
+    fn hello(&self, s: link::Speak, text_input: bool) -> Vec<String> {
         let mut m = vec!["hello".to_string(), s.link.to_string()];
         if s.bar && self.display.holds_overlays() && !self.bar_refused {
             m.push(link::OFFERS_BAR.into());
@@ -3171,6 +3208,9 @@ impl Shell {
         }
         if s.keys {
             m.push(link::OFFERS_KEYS.into());
+        }
+        if text_input {
+            m.push(link::OFFERS_TEXT_INPUT.into());
         }
         m
     }
@@ -3215,6 +3255,7 @@ impl Shell {
 
     /// A toast over an app, changed in place if one is up.
     fn set_popup(&mut self, paint: impl Fn(&mut Canvas) -> Rect) {
+        self.pinyin.popup = false;
         if let Some(p) = &mut self.popup {
             p.update(self.display.as_mut(), paint);
             return;
@@ -3231,6 +3272,110 @@ impl Shell {
             let bottom = t.m.height - t.m.hint_h;
             widgets::toast(c, &t, bottom, gh0st_ui::theme::Tone::Info, text, None)
         });
+    }
+
+    fn reset_app_pinyin(&mut self) {
+        self.pinyin.target = None;
+        self.pinyin.engine.disable();
+        self.hide_pinyin_popup();
+    }
+
+    fn hide_pinyin_popup(&mut self) {
+        if std::mem::take(&mut self.pinyin.popup)
+            && let Some(p) = self.popup.take()
+        {
+            self.spare = Some(p.hide(self.display.as_mut()));
+        }
+    }
+
+    fn pinyin_area(&self) -> Rect {
+        let m = self.t.m;
+        Rect::new(0, 0, m.width, m.height - m.hint_h)
+    }
+
+    fn show_pinyin_popup(&mut self) {
+        self.toast = None;
+        self.toast_notice = None;
+        self.level = None;
+        let theme = self.t;
+        let area = self.pinyin_area();
+        if let Some(popup) = &mut self.popup {
+            popup.update(self.display.as_mut(), |canvas| {
+                self.pinyin.engine.draw(canvas, &theme, area)
+            });
+        } else {
+            let under = self.canvas_for_overlay();
+            let popup = Overlay::show(self.display.as_mut(), overlay::POPUP, under, |canvas| {
+                self.pinyin.engine.draw(canvas, &theme, area)
+            });
+            self.log_overlay("Pinyin candidates", &popup);
+            self.popup = Some(popup);
+        }
+        self.pinyin.popup = true;
+    }
+
+    /// A sandboxed editor accepts UTF-8 over its private link while a
+    /// Unicode field is in focus.
+    fn app_pinyin_key(&mut self, key: &Key, now: u64) -> bool {
+        use gh0st_core::input_methods::InputMethod;
+        use gh0st_ui::ime::{Input, PinyinScheme};
+
+        let front = self
+            .tasks
+            .front()
+            .and_then(|t| Some((t.pgid, t.text_target()?)));
+        let Some(target) = front.filter(|_| {
+            self.screen == Screen::Home
+                && self.pending.is_none()
+                && self.bye.is_none()
+                && !self.lock_holds()
+                && InputMethod::ChinesePinyin.enabled(&self.config)
+        }) else {
+            if self.pinyin.target.is_some() {
+                self.reset_app_pinyin();
+            }
+            return false;
+        };
+        if self.pinyin.target != Some(target) {
+            self.reset_app_pinyin();
+            self.pinyin.target = Some(target);
+        }
+        self.pinyin
+            .engine
+            .set_scheme(PinyinScheme::of(&self.config));
+        // A sandboxed third-party editor shares neither its text nor its
+        // selection history with the shell.
+        let result = self.pinyin.engine.key(key, None);
+        if self.pinyin.engine.composing() {
+            if !matches!(result, Input::Pass) {
+                self.show_pinyin_popup();
+            }
+        } else {
+            self.hide_pinyin_popup();
+        }
+        match result {
+            Input::Pass => return false,
+            Input::Handled => {}
+            Input::Toggled(label) => self.toast(label),
+            Input::Unavailable => self.toast("Pinyin unavailable"),
+            Input::LimitReached => {}
+            Input::Commit(text) => {
+                let sent = self
+                    .tasks
+                    .front()
+                    .and_then(|t| t.link.as_ref())
+                    .is_some_and(|link| link.send(&["text-commit", &target.1.to_string(), &text]));
+                if !sent {
+                    self.reset_app_pinyin();
+                    self.toast("Couldn't insert text");
+                }
+            }
+        }
+        if key.state == State::Press {
+            self.pinyin.captured.push(key.code);
+        }
+        self.last_input = now;
+        true
     }
 
     /// When the screen goes dark if no key comes first. Never while an
@@ -3837,7 +3982,22 @@ impl Shell {
                         t.takes_keys = s.keys
                             && t.link_v >= 5
                             && m.iter().skip(2).any(|w| w == link::OFFERS_KEYS);
+                        if let Some(input) = &mut t.text_input {
+                            input.negotiated = t.takes_keys
+                                && m.iter().skip(2).any(|w| w == link::OFFERS_TEXT_INPUT);
+                            if !input.negotiated {
+                                input.focus = None;
+                            }
+                        }
                         regrab = true;
+                    }
+                    Some("text-focus") => {
+                        if let Some(input) = &mut t.text_input
+                            && input.negotiated
+                            && let Some(focus) = link::text_focus_of(&m)
+                        {
+                            input.focus = focus;
+                        }
                     }
                     Some("toast") => toasts.extend(m.get(1).cloned()),
                     Some("bar") if t.speaks().bar => t.bar = link::Bar::parse(&m).flatten(),
@@ -3883,6 +4043,7 @@ impl Shell {
             // socket that will only ever say so.
             if t.link.as_ref().is_some_and(|l| l.closed()) {
                 t.link = None;
+                t.text_input = None;
                 t.awake = false;
                 t.takes_mouse = false;
                 t.takes_media_keys = false;
@@ -3893,6 +4054,15 @@ impl Shell {
         // It types through the shell now, or reads the keyboard again.
         if regrab {
             self.sync_grab();
+        }
+        if let Some((editor, target)) = self.pinyin.target
+            && editor == pgid
+            && !self
+                .tasks
+                .front()
+                .is_some_and(|t| t.pgid == editor && t.text_target() == Some(target))
+        {
+            self.reset_app_pinyin();
         }
         // In use until now: the Lock after count starts again from here.
         if released && self.dark_since.is_some() && !self.apps_locked {
@@ -4561,9 +4731,15 @@ impl Shell {
         self.dirty = true;
     }
 
-    /// Saves what the panel shows. Over an app, without the shell's overlays.
+    /// Saves the app and its current text composition.
     fn screenshot(&mut self) -> std::io::Result<PathBuf> {
-        save_screenshot(&self.grab())
+        let mut shot = self.grab();
+        if self.pinyin.popup {
+            self.pinyin
+                .engine
+                .draw(&mut shot, &self.t, self.pinyin_area());
+        }
+        save_screenshot(&shot)
     }
 
     /// What the panel shows. Over an app, without the shell's overlays.
@@ -6277,6 +6453,7 @@ impl Shell {
         iso.grants.keyboard |= once;
         let sandboxed = self.on_device && iso.sandbox;
         let mut keyboard = None;
+        let mut text_input = None;
         let argv = if sandboxed {
             let user = notify::user_dir();
             let own = sandbox::notice_dir(&user, &stem);
@@ -6289,6 +6466,12 @@ impl Shell {
                 .map(PathBuf::from)
                 .unwrap_or_default();
             let host = sandbox::Host::read(&home, &runtime);
+            let shell_input = !iso.grants.keyboard
+                && host.bridges.is_empty()
+                && gh0st_core::pinyin::shell_input_enabled(&fresh, &app.file);
+            if shell_input && !app.ours {
+                text_input = Some(tasks::TextInput::default());
+            }
             // Its own keyboard, the only input device it sees: no app in a
             // sandbox reads or types into another's keys. Fail closed, as
             // for the sandbox: without one it would see the device's.
@@ -6401,7 +6584,7 @@ impl Shell {
         // The app holds its own copy now.
         drop(app_end);
         if let Some(l) = &link {
-            let m = self.hello(speaks);
+            let m = self.hello(speaks, text_input.is_some());
             l.send(&m.iter().map(String::as_str).collect::<Vec<_>>());
         }
         let pgid = match spawned {
@@ -6456,6 +6639,7 @@ impl Shell {
             takes_mouse: false,
             takes_media_keys: false,
             takes_keys: false,
+            text_input,
             keyboard,
         });
         self.esc = EscHold::default();
@@ -6527,6 +6711,7 @@ impl Shell {
     }
 
     fn stop_front(&mut self, now: u64) -> Result<String, Option<String>> {
+        self.reset_app_pinyin();
         self.strip = None;
         if let Some(b) = self.banner.take() {
             self.spare = Some(b.hide(self.display.as_mut()));
