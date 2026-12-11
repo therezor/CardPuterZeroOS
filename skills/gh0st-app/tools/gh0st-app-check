@@ -942,6 +942,14 @@ class Checker:
                              "Data in ~/.local/share/<app>, settings in ~/.config/<app>.")
             if build:
                 continue
+            if re.search(r"verify\s*=\s*False|CURLOPT_SSL_VERIFY(PEER|HOST)\s*,\s*0|_create_unverified_context|CERT_NONE"
+                         r"|(^|\s)curl\s[^\n]*(\s-k\b|--insecure)|wget\s[^\n]*--no-check-certificate", line):
+                self.r.error("network", w, "Turns off TLS certificate checks. Anyone on the network can read "
+                             "and change the traffic.", "Keep the checks on (reference/architecture.md, Secrets).")
+            if re.search(r"""['"](plug)?hw:\d|['"](plug)?hw:CARD=""", line):
+                self.r.warn("sound", w, "Opens an ALSA hw: device. It holds the card from other apps, and "
+                            "Gh0st can't park it on pause.",
+                            "Play through the PulseAudio API (reference/contract.md, Sound).")
             m = re.search(r"(time\.sleep|usleep|lv_delay_ms|sleep_for|nanosleep|(?<![\w.])sleep)\s*\(?\s*([0-9.]+)?", line)
             if m and self.short_sleep(m.group(1), m.group(2), line):
                 self.r.warn("idle", w, "A short sleep in a loop wakes the CPU all the time.",

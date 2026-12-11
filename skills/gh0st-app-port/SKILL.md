@@ -54,7 +54,7 @@ If the app is on M5's LVGL template, read
 template needs.
 
 Then run the app once on the device with logs on (Gh0st OS: Settings >
-Privacy > Logs) and read `journalctl --user -u gh0st -f`. A permission
+Privacy > Keep logs) and read `journalctl --user -u gh0st -f`. A permission
 error there names the next thing to fix.
 
 ## 2. Fix each problem
@@ -77,6 +77,11 @@ error there names the next thing to fix.
 | `/dev/input/eventN`, a search by device name, or `/proc/bus/input/devices` | In the Gh0st sandbox only the app's own keyboard exists, at known paths | `$LV_LINUX_KEYBOARD_DEVICE`, then `/dev/input/cardputer-zero-internal`, then `/dev/input/by-path/platform-3f804000.i2c-event` |
 | `EVIOCGRAB` or `.grab()` | It takes Esc held, Tab held and Fn+Tab from the OS: the user can't leave | Never grab |
 | A long Esc or Tab press does something in the app | The OS owns both | Use other keys |
+| Analytics, tracking or crash reports; user data sent without saying so | It breaks the user's trust, and Gh0st OS is built for privacy | Remove it. Send only what the app's purpose needs, and say so on screen and in the listing |
+| `verify=False`, `curl -k`, `CURLOPT_SSL_VERIFYPEER` 0 | Anyone on the network can read and change the traffic | Keep certificate checks on. Fix the server's certificate instead |
+| A password or token in a plain file or in the code | Any program of the user can read it | The keyring (`contract.md`, D-Bus services), or a file with mode 0600 where there is no keyring |
+| Sound through ALSA `hw:` or `plughw:` | It holds the card from other apps, and Gh0st can't park it on pause | The PulseAudio API (`contract.md`, Sound) |
+| A log file that grows | It fills the card and keeps what the user didn't ask to keep | Log to stderr |
 | SIGTERM ignored, or children left running | After 3 s the OS kills the whole group, and unsaved work is lost | Handle SIGTERM: save, stop children, exit |
 | A loop that sleeps a few milliseconds, or redraws on a timer | It drains the battery and holds the SPI bus | Wait in `poll`/`select`. Redraw only on a change (`architecture.md`) |
 | A timer unit or a cron job | It wakes the device all day | Do the work while the app is open, or on demand through a socket |
@@ -117,12 +122,15 @@ rules by hand (`../gh0st-app/starter/plain-python`).
 1. The checker, on the source and the `.deb`: no errors.
 2. `--sim` on a PC, for an SDK app: keys from stdin, frames as PNGs.
 3. Install the `.deb` on the device and open the app from home.
-4. On the device: `python3 gh0st-app-check --device app.deb`. It asks
-   dpkg who owns every file the app opens, and lists the services your
-   `Depends:` would bring.
-5. Go through `../gh0st-app/SKILL.md`, Before you ship. Every box must
+4. On the device: copy `<skills>/gh0st-app/tools/gh0st-app-check` and
+   the `.deb` over (`scp`), then `python3 gh0st-app-check --device
+   app.deb`. It asks dpkg who owns every file the app opens, and lists
+   the services your `Depends:` would bring.
+5. Install the last released version, use it, then install the new one:
+   settings and data must survive (`packaging.md`, Upgrades).
+6. Go through `../gh0st-app/SKILL.md`, Before you ship. Every box must
    pass.
-6. Remove the app with `sudo apt remove` and check nothing is left:
+7. Remove the app with `sudo apt purge` and check nothing is left:
    `systemctl list-unit-files | grep <app>`, `ls /etc/systemd/system`.
 
 Then tell the user what changed and why, in a short list: each problem,

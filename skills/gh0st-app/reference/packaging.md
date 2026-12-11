@@ -20,8 +20,9 @@ Each starter's `build-deb.sh` builds this tree, from `Package`,
 keeps the SDK in its code folder (`apps/myapp/vendor/gh0st_app`, with
 `libgh0st_app.so.1`). One in C, C++ or Rust links it into the binary,
 which goes in `bin/` itself. Every SDK app ships the SDK's notices: its
-fonts, icons and code are under OFL, ISC, MIT and Apache-2.0 (`docs/sdk.md`,
-Licences). The app's own licence can be any.
+fonts, icons and code are under OFL, ISC, MIT, Apache-2.0, CC BY 4.0 and
+others, all listed in that file (`docs/sdk.md`, Licences). The app's
+own licence can be any.
 
 ## `DEBIAN/control`
 
@@ -61,9 +62,8 @@ Fine:
 
 - Add the device user to a group you need (`usermod -aG gpio "$user"`).
   New groups count from the user's next login, so a reboot may be needed.
-- Create a system group for your helper's socket.
-- `systemctl daemon-reload` and `systemctl enable --now` for a unit you
-  ship.
+- `systemctl daemon-reload` and `systemctl enable --now` for a socket
+  unit you ship (`services.md`). A service starts from its socket.
 - `udevadm control --reload-rules` for a udev rule you ship.
 - `systemd-tmpfiles --create` for a tmpfiles file you ship.
 
@@ -85,6 +85,23 @@ Not fine:
   root.
 
 `prerm` must stop and disable every unit you enabled.
+
+## Upgrades
+
+apt installs a new version over the old one. The user's settings and
+data in their home stay: the new version must read them.
+
+- Put a version number in each file you keep, and read every older
+  version. Move old data to the new form on first start, then write it
+  with the new number. Never delete what you can't read: leave it, and
+  start fresh beside it.
+- Keep the package name, the `.desktop` file's name and the paths in
+  home across versions. Renaming any of them loses the user's settings
+  or their grants on Gh0st OS.
+- A conffile in `/etc` that you rename stays behind under the old name.
+  Remove it in `postinst` only when it is unchanged
+  (`dpkg-maintscript-helper rm_conffile`).
+- Test it: install the last version, use it, install the new one.
 
 ## Need a privilege, or a service?
 
@@ -159,8 +176,9 @@ are the source for what follows.
   between, and nothing signs the list: HTTPS keeps it whole on the way.
 - **The `.deb` must match its entry**: SHA-256, size, package name and
   version. `Architecture` must be `arm64` or `all`.
-- **One `.desktop` file.** Gh0st's Store finds it in the deb's file list
-  to tell which app the package is. Keep its name across versions.
+- **One `.desktop` file.** Gh0st's Store finds it in the installed
+  package's file list to tell which app the package is. Keep its name
+  across versions.
 - **apt installs it.** Before the install the Store simulates it. It
   fails, with nothing changed, if a dependency is missing or if apt would
   remove another package.

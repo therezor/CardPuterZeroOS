@@ -83,7 +83,6 @@ NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=yes
-PrivateDevices=yes
 ProtectKernelTunables=yes
 ProtectKernelModules=yes
 ProtectControlGroups=yes
@@ -95,8 +94,10 @@ RestrictAddressFamilies=AF_UNIX AF_NETLINK
 IPAddressDeny=any
 ```
 
-Give it only the capabilities and address families its job needs, and
-open up only what the job must touch (`DeviceAllow=` for one device, say).
+Give it only the capabilities and address families its job needs.
+Without a device, add `PrivateDevices=yes`. For one device, add
+`DevicePolicy=closed` and `DeviceAllow=/dev/<node> rw` instead:
+`PrivateDevices=yes` hides every real device, that one too.
 
 `/usr/lib/myapp/helper.py`:
 

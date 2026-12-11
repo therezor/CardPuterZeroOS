@@ -58,10 +58,24 @@ to answer `pause`.
 | `toast` text | A short message for 1.5 s |
 | `awake` `1` or `0` | Keep the screen on while you are in front, or let it go dark again |
 | `close-hint` | Esc on your first page: the shell shows "Hold Esc to close" |
-| `sound` name | A system sound: `move`, `select`, `back`, `open`, `close`, `error`, `notice`, `warn` and more. Only while in front |
+| `sound` name | A system sound: `move`, `select`, `back`, `open`, `close`, `error`, `notice`, `warn` and more. Only while in front, and only while `gh0st.sounds` in `~/.config/cardputerzero/config.json` is not `false`: the shell doesn't check it, you do |
 | `open` name | Open another app by its `.desktop` stem. Yours comes back when it closes |
 | `open-file` path | Open a file in the app its type opens with |
+| `open-with` name path | Open a file in app `name`. The path is absolute and the file exists |
 | `leave` | Step back to the app that opened yours, or home, without closing |
+
+A path is one field. Write `%` as `%25`, and a control byte (a tab, a
+line break) or a byte that isn't UTF-8 as `%XX`. Decode paths you get
+the same way.
+
+```python
+def esc_path(path: bytes) -> str:
+    return "".join(chr(b) if 0x20 <= b < 0x7f and b != 0x25 else "%%%02X" % b
+                   for b in path)
+```
+
+That escapes every byte outside ASCII too, which is allowed: the shell
+decodes any `%XX`.
 
 ## Messages you get
 

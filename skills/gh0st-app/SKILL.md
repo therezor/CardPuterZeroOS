@@ -40,7 +40,9 @@ anything the request leaves open and the app depends on:
 - The package name (not a Debian package's: check
   [packages.debian.org](https://packages.debian.org)), the maintainer's
   name and email, and the licence.
-- Where its data comes from, and what it keeps on the device.
+- Where its data comes from, what it keeps on the device, and what it
+  sends off the device and to whom.
+- Whether it plays or records sound.
 
 Ask in one short list. Then build what the answers say. If a rule below
 makes something the user asked for impossible (root, a service at boot),
@@ -88,10 +90,10 @@ device.
 9. **Write only in your home folder.** Use `~/.local/share/<app>` for
    data and `~/.config/<app>` for settings. The working directory is
    `/usr/share/APPLaunch`, which you can't write: use absolute paths.
-   In the sandbox, `~/.config`, `~/.local/share`, `~/.local/state` and
-   `~/.cache` are mounts of their own: a rename between them, or to the
-   rest of home, fails with `EXDEV`. Write a temp file beside its target,
-   or copy and delete.
+   In the sandbox, `~/.config`, `~/.local`, `~/.local/share`,
+   `~/.local/state` and `~/.cache` are mounts of their own: a rename
+   between them, or to the rest of home, fails with `EXDEV`. Write a
+   temp file beside its target, or copy and delete.
 10. **Keep install scripts small.** Your `postinst` runs as root on the
     user's device. No swap files, no `fstab` edits, no `pip install`, no
     downloads, no masking other services, no edits to files you don't own.
@@ -127,6 +129,18 @@ device.
     the app is open runs as the app's child. No unit enabled at boot, no
     timer, no cron job, unless running all day is the app's purpose. Avoid
     dependencies that start a service (`reference/services.md`).
+17. **Respect the user's privacy.** No analytics, tracking or crash
+    reports. Send the user's data only where the app's purpose sends it,
+    and say so on screen and in the Store listing. Logs go to stderr,
+    never to a file that grows (`reference/architecture.md`).
+18. **Keep network and secrets safe.** Never turn off TLS certificate
+    checks (`verify=False`, `curl -k`). Keep passwords and tokens in the
+    keyring where there is one, never in a plain file anyone can read
+    (`reference/architecture.md`).
+19. **Play sound through the sound server.** Use the PulseAudio API
+    (`libpulse0`, `paplay`, or SDL, GStreamer and FFmpeg on pulse).
+    Opening ALSA's `hw:` device holds the card from every other app, and
+    Gh0st can't silence a paused app that does.
 
 ## Pick a path
 
@@ -181,7 +195,15 @@ An SDK app says `X-Gh0st-SDK=1` in its `.desktop` file. Start new apps
 on the SDK: in Python, from `starter/python`. Some apps must draw
 every pixel themselves, such as a game on its own engine or an LVGL
 port. They follow the rules by hand: `starter/plain-python` draws with
-Pillow and shows how. On a PC it needs Pillow in a virtual environment outside the app folder (anything in the app folder ships): `python3 -m venv ~/.venvs/cardputer && ~/.venvs/cardputer/bin/pip install pillow`, then run with `~/.venvs/cardputer/bin/python3`.
+Pillow and shows how, and `reference/contract.md`, Showing the keys,
+says how to label them. On a PC it needs Pillow in a virtual environment
+outside the app folder, because everything in the app folder ships:
+
+```sh
+python3 -m venv ~/.venvs/cardputer
+~/.venvs/cardputer/bin/pip install pillow
+~/.venvs/cardputer/bin/python3 app.py --fb /tmp/frame.raw --size 320x170 --once
+```
 
 ## Steps
 
@@ -246,12 +268,20 @@ On M5's LVGL template? Read `reference/lvgl-template.md` first.
       (`--device` lists them).
 - [ ] An SDK app ships the SDK's notices as
       `/usr/share/doc/<package>/gh0st-app-NOTICES.txt`: its fonts, icons
-      and code are under OFL, ISC, MIT and Apache-2.0. The starters'
+      and code are under OFL, ISC, MIT, Apache-2.0, CC BY 4.0 and
+      others, all listed in that file. The starters'
       `build-deb.sh` do it. The app's own licence can be any, closed
       source too.
 - [ ] Screenshots for the Store are 320x170 PNGs under 2 MB.
 - [ ] `Maintainer` in `DEBIAN/control` is you, not the starter's.
 - [ ] M5's `store.permissions` and `X-Gh0st-Permissions` say the same.
+- [ ] No analytics or tracking. What the app sends off the device is
+      said on screen and in the listing.
+- [ ] TLS checks on. Passwords in the keyring, or a file only the user
+      can read.
+- [ ] Sound through PulseAudio, not ALSA `hw:`.
+- [ ] An upgrade from the last version keeps the user's settings and
+      data (`reference/packaging.md`, Upgrades).
 
 ## More
 
@@ -260,8 +290,8 @@ On M5's LVGL template? Read `reference/lvgl-template.md` first.
   sandbox, notifications.
 - `reference/link.md`: the optional Gh0st shell link. Toasts, keeping the
   screen on, and pausing well. Any language can use it.
-- `reference/packaging.md`: the `.deb`, install scripts, the root helper
-  pattern, and the Store's checks.
+- `reference/packaging.md`: the `.deb`, install scripts, upgrades, and
+  the Store's checks.
 - `reference/dependencies.md`: what to declare, finding packages, fonts
   and fallbacks, dependencies that start a service.
 - `reference/architecture.md`: one loop that sleeps, drawing, workers,

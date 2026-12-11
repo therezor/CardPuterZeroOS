@@ -169,6 +169,13 @@ class FalseAlarms(unittest.TestCase):
             code, r = self.app(d, "libc6", {"scripts/run.sh": "#!/bin/sh\nsudo ./app\n", "main.c": "int main(){}\n"})
             self.assertIn("Runs sudo", "\n".join(messages(r, "warning")))
 
+    def test_tls_off_and_raw_alsa(self):
+        with tempfile.TemporaryDirectory() as d:
+            code, r = self.app(d, "python3, python3-requests", {"app.py": (
+                "import requests\nrequests.get(url, verify=False)\nDEV = 'hw:0,0'\n")})
+            self.assertIn("TLS certificate checks", "\n".join(messages(r, "error")))
+            self.assertIn("ALSA hw:", "\n".join(messages(r, "warning")))
+
     def test_a_font_through_its_parent_package(self):
         with tempfile.TemporaryDirectory() as d:
             code, r = self.app(d, "python3, python3-pil, fonts-dejavu-core", {"app.py": (

@@ -60,7 +60,7 @@ exec python3 /usr/share/APPLaunch/apps/myapp/main.py "$@"
 
 The working directory is `/usr/share/APPLaunch`. Stdin is `/dev/null`.
 Stdout and stderr go to the journal. On Gh0st OS the journal keeps
-nothing until you turn on Settings > Privacy > Logs; then read it with
+nothing until you turn on Settings > Privacy > Keep logs; then read it with
 `journalctl --user -u gh0st -f`. On stock use
 `journalctl --user -u APPLaunch -f`.
 
@@ -113,6 +113,30 @@ No variable gives the screen size. Ask the driver.
   keyboard gets the Fn of Fn+Tab but never the Tab. With the real keyboard
   you see both, then the app is paused.
 
+## Showing the keys
+
+An SDK app gets the bars and key chips from the SDK. An app that draws
+itself shows its keys the same way, so it feels like the rest:
+
+- Keys 4 to 8 sit under the screen. Label the ones that do something on
+  this page along the bottom, centred over the key (x above). Leave a
+  key blank when it does nothing here.
+- A short Esc goes back a page, and quits on the first page.
+- One key, or Fn+H, opens a help page that lists every key and what it
+  does.
+
+## Sound
+
+- Play through the sound server: the PulseAudio API (`libpulse0`;
+  `paplay` from `pulseaudio-utils`; SDL, GStreamer or FFmpeg with pulse
+  output). Gh0st OS runs PipeWire, which speaks it. Depend on the client
+  package, never on a server.
+- Never open ALSA's `hw:` or `plughw:` device. It holds the sound card
+  from every other app, and Gh0st can't park a paused app that holds it.
+- If no sound server answers, carry on without sound and say so.
+- Stop and close your streams when you go behind (`pause` on the link)
+  and when you exit.
+
 ## Pausing
 
 - Fn+Tab, a dark screen or the lock pauses the app in front. Gh0st sends
@@ -131,8 +155,8 @@ No variable gives the screen size. Ask the driver.
   then SIGKILL 3 s later.
 - Your app counts as closed only when every process in the group is gone.
 - Exit on your own when the user picks Quit. The OS shows home again.
-- An app that exits with an error within 5 s of opening gets a notice
-  pointing the user at Settings > Apps.
+- A sandboxed app that exits with an error within 5 s of opening gets a
+  notice pointing the user at Settings > Apps.
 
 ## The sandbox
 

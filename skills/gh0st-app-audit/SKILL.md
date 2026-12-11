@@ -59,6 +59,13 @@ The checker reads text. Read the code for these yourself:
 - **Root in disguise.** A script that writes sudoers, a setuid copy made
   at run time, a polkit rule, a unit that runs as root. On stock each one
   hands root to every program of the user.
+- **Privacy.** Analytics, tracking, crash reports, or user data sent
+  anywhere the app's purpose doesn't need. Log files that grow.
+- **Network and secrets.** TLS checks turned off. Passwords or tokens in
+  plain files, in the code or in logs.
+- **Sound.** ALSA `hw:` opened directly, or streams left open while
+  paused.
+- **Upgrades.** Does the new version read what the last one saved?
 - **Both systems.** On stock there is no shell link and no sandbox. On
   Gh0st OS there is no root and the app may be paused. Does the app
   handle a missing `GH0ST_SHELL_FD`, a missing helper socket, the network

@@ -53,12 +53,15 @@ follows the rules.
 
 ## Check an app yourself
 
-You need Python 3. Open a terminal in the folder that holds `skills` and
-type (on Windows, `py` instead of `python3`):
+You need Python 3. Open a terminal in your app's folder and type (on
+Windows, `py` instead of `python3`):
 
 ```
-python3 skills/gh0st-app/tools/gh0st-app-check path/to/your-app
+python3 .claude/skills/gh0st-app/tools/gh0st-app-check .
 ```
+
+If you put `skills` straight into your app's folder, leave out
+`.claude/`.
 
 You can give it your app's folder or its `.deb` file. It ends with
 "Pass" when it found no errors. Each `ERROR` line says what is wrong and

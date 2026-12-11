@@ -1,6 +1,5 @@
 #!/bin/sh
 set -e
-getent group tidy-app >/dev/null || addgroup --system tidy-app
 if [ -d /run/systemd/system ]; then
     systemctl daemon-reload || true
     systemctl enable --now tidy-app-helper.socket || true

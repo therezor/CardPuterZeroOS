@@ -106,6 +106,26 @@ after heavy use, not climb.
 - The user can turn the app's network off on Gh0st OS. Show that you are
   offline and keep working.
 
+## Privacy
+
+- No analytics, tracking or crash reports, and no library that sends
+  them.
+- Send the user's data only where the app's purpose sends it. Say on
+  screen where it goes, and in the Store listing.
+- Log to stderr: the journal keeps nothing on Gh0st OS until the user
+  turns logs on. Never write a log file that grows. Never log passwords,
+  tokens or the user's content.
+
+## Secrets
+
+- Keep passwords and tokens in the keyring through the Secret Service
+  (`libsecret-1-0`, or Python's `keyring` from `python3-keyring`).
+  Gh0st OS has one (`contract.md`).
+- Where no keyring answers, write a file with mode 0600 in
+  `~/.config/<app>` and say so. Never put a secret in the code.
+- Keep TLS certificate checks on. Never `verify=False`, `curl -k` or
+  `CURLOPT_SSL_VERIFYPEER` 0.
+
 ## Services
 
 Work that needs a privilege, or that runs while the app is closed, is a
