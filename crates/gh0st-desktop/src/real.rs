@@ -239,6 +239,8 @@ pub fn grants_for(c: &gh0st_core::config::Config, id: &str) -> sandbox::Grants {
         input: false,
         keyboard: false,
         nettools: false,
+        // A TV window has no way to show the password prompt.
+        root: false,
     }
 }
 

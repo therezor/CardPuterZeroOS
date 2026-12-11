@@ -41,6 +41,7 @@ use gh0st_core::password::{self, Account, Tries};
 use gh0st_core::player::{self as playing, Playing, Verb};
 use gh0st_core::pointer::{self, Kind as PointerKind, Pointers};
 use gh0st_core::rfkill;
+use gh0st_core::root;
 use gh0st_core::rt;
 use gh0st_core::sandbox::{self, Cgroups};
 use gh0st_core::script::{Script, Step};
@@ -229,6 +230,8 @@ enum Wake {
     Notices,
     /// A Network tool started or ended.
     Tools,
+    /// A command started or ended as root (Root access).
+    Root,
 }
 
 /// A helper whose answer the shell is waiting for.
@@ -458,6 +461,11 @@ struct Shell {
     /// Network tools running now (`/run/gh0st-nettools`): the bar's mark,
     /// and the tool beside its app's name in the switcher.
     tools: Vec<nettools::Running>,
+    /// Commands running as root now (`/run/gh0st-root`): the bar's skull,
+    /// and "root" beside its app's name in the switcher.
+    rooted: Vec<root::Running>,
+    /// Where root's helper asks for an app's sudo password.
+    root_ask: Option<crate::rootask::Server>,
     clock: String,
     clock_at: u64,
     /// The next battery read while the screen is on.
@@ -760,6 +768,8 @@ impl Shell {
             net: Net::None,
             bluetooth: false,
             tools: nettools::running(Path::new(nettools::JOBS)),
+            rooted: root::running(Path::new(root::JOBS)),
+            root_ask: None,
             clock: "--:--".into(),
             clock_at: 0,
             battery_at: 0,
@@ -874,6 +884,11 @@ impl Shell {
             let path = dir.join("gh0st-lock");
             s.tries = Tries::load(&path, password::boottime());
             s.tries_path = Some(path);
+            // Root's helper alone asks here, for an app's sudo.
+            match crate::rootask::Server::open(&dir.join(root::ASK), 0) {
+                Ok(r) => s.root_ask = Some(r),
+                Err(e) => eprintln!("gh0st shell: {}: {e}", root::ASK),
+            }
         }
         // A sim asks for its test's app; a device checks each helper.
         // A shell that stopped in the dark left Wi-Fi off.
@@ -1524,8 +1539,9 @@ impl Shell {
             }
             Which::Keyring => {
                 self.keyring_open = false;
-                self.prompts
-                    .retain(|o| matches!(o, Origin::Portal(..) | Origin::Launch(_)));
+                self.prompts.retain(|o| {
+                    matches!(o, Origin::Portal(..) | Origin::Launch(_) | Origin::Root(_))
+                });
             }
         }
         if self.screen == Screen::Prompt && self.prompts.is_empty() {
@@ -1736,6 +1752,7 @@ impl Shell {
                 }
                 Origin::Portal(id, verb) => self.answer_portal(id, verb, Answer::Deny),
                 Origin::Launch(file) => self.answer_launch(&file, None),
+                Origin::Root(id) => self.answer_root(id, None),
                 _ => {}
             }
             self.prompts.done();
@@ -1791,10 +1808,72 @@ impl Shell {
         }
     }
 
+    /// What root's helper said about an app's sudo.
+    fn root_asked(&mut self, e: crate::rootask::Event) {
+        use crate::rootask::Event;
+        if self.debug {
+            eprintln!("gh0st shell: root {e:?}");
+        }
+        match e {
+            Event::Ask {
+                id,
+                stem,
+                retry,
+                command,
+            } => {
+                let name = self
+                    .apps
+                    .iter()
+                    .find(|a| a.id() == stem)
+                    .map_or(stem.clone(), |a| a.entry.name.clone());
+                self.prompts.push(Ask {
+                    origin: Origin::Root(id),
+                    kind: Kind::Password {
+                        reason: format!("{name} wants to run: {command}"),
+                        retry,
+                    },
+                });
+                self.light_for_question();
+            }
+            Event::Done(id) | Event::Gone(id) => self.prompts.remove(&Origin::Root(id)),
+            Event::Locked(id, secs) => {
+                self.prompts.remove(&Origin::Root(id));
+                self.toast(format!("Too many tries: wait {secs} s"));
+            }
+        }
+        if self.screen == Screen::Prompt && self.prompts.is_empty() {
+            self.prompt_leave();
+        }
+        self.dirty = true;
+    }
+
+    /// The user's word on an app's sudo: the password, or no.
+    fn answer_root(&mut self, id: u64, pw: Option<&[u8]>) {
+        if let Some(r) = self.root_ask.as_mut() {
+            r.answer(id, pw);
+        }
+    }
+
     fn prompt_key(&mut self, k: &Key, now: u64) {
         match self.prompts.key(k, now) {
             prompt::Action::None => {}
             prompt::Action::Redraw => self.dirty = true,
+            // Root's helper checks it, with its own waits.
+            prompt::Action::Check(mut pw)
+                if matches!(
+                    self.prompts.current(),
+                    Some(Ask {
+                        origin: Origin::Root(_),
+                        ..
+                    })
+                ) =>
+            {
+                if let Some(Origin::Root(id)) = self.prompts.current().map(|a| a.origin.clone()) {
+                    self.answer_root(id, Some(&pw));
+                }
+                password::wipe(&mut pw);
+                self.dirty = true;
+            }
             prompt::Action::Check(mut pw) => {
                 if self.tries.wait(password::boottime()) > 0 {
                     password::wipe(&mut pw);
@@ -1839,6 +1918,7 @@ impl Shell {
                     }
                     Origin::Portal(id, verb) => self.answer_portal(id, verb, Answer::Deny),
                     Origin::Launch(file) => self.answer_launch(&file, Some(Answer::Deny)),
+                    Origin::Root(id) => self.answer_root(id, None),
                     _ => {}
                 }
                 if let Some(mut old) = self.prompt_input.take() {
@@ -2314,6 +2394,9 @@ impl Shell {
             self.media.fds(&mut media_fds);
             let media_at = fds.len();
             fds.extend(media_fds.iter().map(|&fd| rt::pollfd(fd)));
+            let root_fds = self.root_ask.as_ref().map(|r| r.fds()).unwrap_or_default();
+            let root_at = fds.len();
+            fds.extend(root_fds.iter().map(|&fd| rt::pollfd(fd)));
             if let Err(e) = rt::wait(&mut fds, deadline) {
                 eprintln!("gh0st shell: poll: {e}");
                 return 1;
@@ -2354,7 +2437,7 @@ impl Shell {
                 }
             }
             let (mut apps_changed, mut status_changed, mut notices_changed) = (false, false, false);
-            let mut tools_changed = false;
+            let (mut tools_changed, mut root_changed) = (false, false);
             for (i, (wake, w)) in self.watches.iter().enumerate() {
                 if rt::readable(&fds[2 + i]) && w.drain() {
                     match wake {
@@ -2362,6 +2445,7 @@ impl Shell {
                         Wake::Status => status_changed = true,
                         Wake::Notices => notices_changed = true,
                         Wake::Tools => tools_changed = true,
+                        Wake::Root => root_changed = true,
                     }
                 }
             }
@@ -2370,6 +2454,10 @@ impl Shell {
             }
             if tools_changed {
                 self.tools = nettools::running(Path::new(nettools::JOBS));
+                self.dirty = true;
+            }
+            if root_changed {
+                self.rooted = root::running(Path::new(root::JOBS));
                 self.dirty = true;
             }
             if apps_changed {
@@ -2406,6 +2494,17 @@ impl Shell {
             }
             for e in media_keys.drain(..) {
                 self.on_media_key(e, now);
+            }
+            if fds[root_at..].iter().any(rt::readable) {
+                let ready: Vec<bool> = fds[root_at..].iter().map(rt::readable).collect();
+                let events = self
+                    .root_ask
+                    .as_mut()
+                    .map(|r| r.ready(&ready))
+                    .unwrap_or_default();
+                for e in events {
+                    self.root_asked(e);
+                }
             }
             steps.clear();
             self.input.steps(now, rt::readable(&fds[0]), &mut steps);
@@ -2993,6 +3092,7 @@ impl Shell {
             net: self.net,
             bluetooth: self.bluetooth,
             tools: !self.tools.is_empty(),
+            root: !self.rooted.is_empty(),
             notices: self.notices.len().min(u8::MAX as usize) as u8,
         }
     }
@@ -4222,6 +4322,7 @@ impl Shell {
         let mut bar = status_of("", self.battery, self.net, &[], None);
         bar.bluetooth = self.bluetooth;
         bar.tools = !self.tools.is_empty();
+        bar.root = !self.rooted.is_empty();
         let date = rt::date_text();
         let wait = self.tries.wait(password::boottime());
         let pw_on = self.lock_password;
@@ -5405,6 +5506,7 @@ impl Shell {
                 status.title = NOTICES_TITLE;
                 status.bluetooth = self.bluetooth;
                 status.tools = !self.tools.is_empty();
+                status.root = !self.rooted.is_empty();
                 status.notices = self.notices.len().min(u8::MAX as usize) as u8;
                 return find(widgets::status_spots(&self.t, &status))
                     .filter(|s| *s == BarSpot::Slot(0));
@@ -5420,6 +5522,7 @@ impl Shell {
         let mut status = status_of(&self.clock, self.battery, self.net, &dock, Some(front));
         status.bluetooth = self.bluetooth;
         status.tools = !self.tools.is_empty();
+        status.root = !self.rooted.is_empty();
         status.notices = self.notices.len().min(u8::MAX as usize) as u8;
         let folder = self
             .home
@@ -6076,6 +6179,11 @@ impl Shell {
                 env.push(("LD_PRELOAD", sandbox::preload(&b)));
             }
         }
+        // Outside a sandbox, our sudo comes first on its PATH.
+        if !sandboxed && iso.grants.root {
+            let path = std::env::var("PATH").unwrap_or_else(|_| root::SECURE_PATH.into());
+            env.push(("PATH", format!("{}:{path}", root::SHIM_DIR)));
+        }
         let extra = child::Extra {
             cgroup: cgroup.as_deref(),
             env,
@@ -6482,6 +6590,8 @@ impl Shell {
             let stem = c.id.strip_suffix(".desktop").unwrap_or(&c.id);
             if let Some(r) = self.tools.iter().find(|r| r.app == stem) {
                 c.name = format!("{} \u{b7} {}", c.name, r.tool);
+            } else if self.rooted.iter().any(|r| r.app == stem) {
+                c.name = format!("{} \u{b7} root", c.name);
             }
         }
         cards
@@ -6670,6 +6780,7 @@ impl Shell {
         let mut status = status_of(&clock, self.battery, self.net, &dock, front);
         status.bluetooth = self.bluetooth;
         status.tools = !self.tools.is_empty();
+        status.root = !self.rooted.is_empty();
         status.notices = self.notices.len().min(u8::MAX as usize) as u8;
         match self.screen {
             Screen::Locked => self.draw_lock(&clock),
@@ -6996,6 +7107,12 @@ fn watches(d: &Dirs) -> Vec<(Wake, Watch)> {
     {
         v.push((Wake::Tools, w));
     }
+    // tmpfiles makes it at boot.
+    if Path::new(root::JOBS).is_dir()
+        && let Ok(w) = Watch::dirs(&[Path::new(root::JOBS)])
+    {
+        v.push((Wake::Root, w));
+    }
     v
 }
 
@@ -7205,6 +7322,7 @@ struct BarKey {
     net: Net,
     bluetooth: bool,
     tools: bool,
+    root: bool,
     notices: u8,
 }
 
@@ -7243,6 +7361,7 @@ fn bar_status(k: &BarKey) -> Status<'_> {
     status.item = (!b.status.is_empty()).then_some((b.status.as_str(), tone));
     status.bluetooth = k.bluetooth;
     status.tools = k.tools;
+    status.root = k.root;
     status.notices = k.notices;
     status
 }
@@ -7276,6 +7395,7 @@ fn status_of<'a>(
         },
         bluetooth: false,
         tools: false,
+        root: false,
         notices: 0,
     }
 }

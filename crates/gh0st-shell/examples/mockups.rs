@@ -87,6 +87,7 @@ fn status<'a>(dock: &'a [Visual<'a>], front: Option<usize>, title: &'a str) -> S
         net: Net::Wifi(3),
         bluetooth: true,
         tools: false,
+        root: false,
         notices: 0,
     }
 }
@@ -745,6 +746,18 @@ fn scenes(palette: theme::Palette, stock: Option<&Path>, all: bool) -> Vec<(&'st
                 (
                     "prompt-stale",
                     ask(&t, Origin::Stale, password(""), 3, false, false),
+                ),
+                // An app granted Root access runs sudo.
+                (
+                    "prompt-root",
+                    ask(
+                        &t,
+                        Origin::Root(1),
+                        password("Zero Net Mon wants to run: zero-net-mon-wifiscan scan wlan1"),
+                        4,
+                        false,
+                        false,
+                    ),
                 ),
             ]);
         }

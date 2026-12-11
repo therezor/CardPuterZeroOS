@@ -100,6 +100,7 @@ fn sample_state() -> State {
             grants: gh0st_core::sandbox::Grants {
                 mic: false,
                 nettools: file == "raspyjack.desktop",
+                root: file == "raspyjack.desktop",
                 ..Default::default()
             },
         },
@@ -369,6 +370,7 @@ fn scene(t: &Theme, st: &State, id: PageId, selected: usize, dialog: Option<Dial
         },
         bluetooth: st.bt_on,
         tools: false,
+        root: false,
         notices: 0,
     };
     widgets::status_bar(&mut c, t, &status);
@@ -506,6 +508,26 @@ fn scenes(palette: theme::Palette, all: bool) -> Vec<(&'static str, Canvas)> {
                 (
                     "app-nettools",
                     s(PageId::App("raspyjack.desktop".into()), 10),
+                ),
+                // Root access: its switch, and the warning before it goes on.
+                (
+                    "app-root-access",
+                    s(PageId::App("music.desktop".into()), 10),
+                ),
+                (
+                    "app-root-warning",
+                    scene(
+                        &t,
+                        &st,
+                        PageId::App("music.desktop".into()),
+                        10,
+                        Some(Dialog::Confirm {
+                            title: gh0st_settings::app::ROOT_TITLE.into(),
+                            line: gh0st_settings::app::ROOT_WARNING.into(),
+                            yes: "give root",
+                            no: "cancel",
+                        }),
+                    ),
                 ),
                 ("wifi", s(PageId::Wifi, 2)),
                 (

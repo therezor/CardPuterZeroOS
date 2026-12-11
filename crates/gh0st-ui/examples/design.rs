@@ -39,6 +39,7 @@ fn top<'a>(icon: &'a str, title: &'a str) -> Status<'a> {
         net: Net::Wifi(3),
         bluetooth: false,
         tools: false,
+        root: false,
         notices: 0,
     }
 }
@@ -397,6 +398,7 @@ fn top_b(t: &Theme) -> Canvas {
     };
     let tools = Status {
         tools: true,
+        root: false,
         ..top("crosshair", "Scanner")
     };
     top_rows(

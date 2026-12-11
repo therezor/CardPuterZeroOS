@@ -52,6 +52,13 @@ install -D -m 644 "$pk/systemd/user@1000.service.d/gh0st.conf" \
 # Running Network tools, for the top bar's mark (docs/kali.md).
 install -D -m 644 "$pk/systemd/nettools/gh0st-nettools.tmpfiles" \
     "$dest/usr/lib/tmpfiles.d/gh0st-nettools.conf"
+# Root access: its socket, the helper per sudo, the folder for the bar's
+# mark, and the sudo first on PATH outside a sandbox (docs/isolation.md).
+install -D -m 644 -t "$dest/usr/lib/systemd/system" \
+    "$pk/systemd/root/gh0st-root.socket" "$pk/systemd/root/gh0st-root@.service"
+install -D -m 644 "$pk/systemd/root/gh0st-root.tmpfiles" "$dest/usr/lib/tmpfiles.d/gh0st-root.conf"
+install -d "$dest/usr/lib/gh0st/root"
+ln -s ../../../bin/gh0st "$dest/usr/lib/gh0st/root/sudo"
 # The keyring's vault folder (docs/keyring.md).
 install -D -m 644 "$pk/systemd/keyring/gh0st-keyring.tmpfiles" \
     "$dest/usr/lib/tmpfiles.d/gh0st-keyring.conf"

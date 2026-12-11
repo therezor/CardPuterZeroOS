@@ -17,7 +17,7 @@ builds its command; the shell runs it from `launch`.
 | Secrets | `~/.ssh`, `~/.gnupg` and the keyring's vault folder are empty; `~/.bash_history` can't be read | readable |
 | Runtime folder | only the session bus, PipeWire and pulse sockets | everything, systemd's private socket too |
 | cgroups | `/sys/fs/cgroup` is empty: it can't leave its own | it can move |
-| setuid | sudo and pkexec raise nothing | they work, but sudo has no terminal to ask on |
+| setuid | sudo is ours, which runs as root only with Root access; pkexec raises nothing | they work, but sudo has no terminal to ask on |
 
 What the user can take away, in Settings > Apps > the app. Each counts
 from the app's next start, and every app has all three until then.
@@ -61,6 +61,8 @@ others are ignored. A declaration is a request, never a grant:
 - `nettools` is never asked for on open. Settings > Apps shows a Network
   tools switch for an app that declares it, and turning it on takes the
   password (Root, below).
+- Root access is never declared: every app but ours has its switch
+  (Root, below).
 
 ## Input methods
 
@@ -119,10 +121,51 @@ when it removes the app.
 
 ## Root
 
-No app gets root. In a sandbox setuid raises nothing, so an app's sudo,
-pkexec or doas fails. With Isolation off the app has no terminal and no
-askpass, so its sudo fails too. Root is the user's alone: at the Terminal
-or over SSH, with the password.
+No app gets root unless the user grants it Root access. In a sandbox
+setuid raises nothing, so pkexec and doas fail, and `/usr/bin/sudo` is
+ours. Root is the user's: at the Terminal or over SSH, or for an app the
+user granted, each time with the password.
+
+### Root access
+
+Settings > Apps > the app > Root access. Turning it on shows a warning,
+then takes the password; turning it off takes neither. Our apps have no
+switch.
+
+- The grant list is `/etc/gh0st/root`, root's like the unsandboxed list.
+  Only `gh0st-helper root STEM on|off` changes it, on behind the password.
+  The Store's engine drops an app's line when it removes the app.
+- In every sandbox `/usr/bin/sudo` is the gh0st binary (`gh0st sudo`). It
+  reads sudo's options (`-n`, `-E`, `-u root`, `-D`, `-v`, `-l`, `-k`,
+  `-s`, `VAR=value`); one for another user, or a shell with no command,
+  fails. Outside a sandbox it comes first on a granted app's PATH, so an
+  app that runs `/usr/bin/sudo` by its path gets the real one there.
+- Without the grant the socket is `/dev/null` and our sudo fails. It posts
+  a notice, as the app, naming the switch.
+- With it, our sudo sends the command, its folder, its environment and
+  its stdin, stdout and stderr to `/run/gh0st-root.sock`. systemd holds it
+  and starts `gh0st-helper root-run` as root for each connection.
+- The helper takes UID 1000 only and names the app by the cgroup of the
+  pidfd the socket gives, then checks the grant. The app never names
+  itself.
+- The helper asks the shell for the password over
+  `$XDG_RUNTIME_DIR/gh0st-root-ask`, where the shell takes root alone.
+  The shell parks the app and asks on its own screen, naming the app and
+  the command. The password goes from the shell to the helper and never
+  through the app. The helper checks it with the waits every verb has;
+  three wrong ones refuse the command.
+- A right password holds for one run of the app (its PID namespace and
+  cgroup) until 5 minutes pass with no command. A new run asks again.
+- The command runs as root in the app's mount, PID, network, IPC and UTS
+  namespaces, and in its cgroup. It sees the app's files and keyboard, is
+  frozen when the app is paused, and goes when the app goes. A hang-up of
+  our sudo ends its session: TERM, then KILL 2 s later.
+- sudo's environment: the terminal, locale, display and `LV_*` and
+  `APPLAUNCH_*` variables stay; `-E` keeps the rest but the loader's. PATH
+  is Debian's `secure_path`, HOME is `/root`, and `SUDO_USER`, `SUDO_UID`
+  and `SUDO_GID` name the user.
+- The top bar shows a skull while a command runs as root, and the
+  switcher shows "root" beside the app.
 
 An app the user grants Network tools may run a tool on the Network tools
 list, in the Kali rootfs, with `CAP_NET_RAW` and `CAP_NET_ADMIN` and
@@ -295,18 +338,26 @@ needs the `gh0st-base` of its own build.
   firewall, any interface. A granted tool can cut Wi-Fi or reroute
   traffic. The helper puts back only what it changed itself: routes,
   addresses or firewall rules a tool sets can last until a restart.
-- An app that asks for root fails, in a sandbox or out. If it quits
-  within 5 s, the shell points at Settings > Apps, where Isolation off
-  gives it the user's whole home but still not root.
+- An app granted Root access is root once the password is typed for it.
+  The prompt names the command, but a granted app can run anything as
+  root: replace the system, read every file, hide what it does.
+- Within a grace, a program that joins a granted app's cgroup and PID
+  namespace passes as it. Outside a sandbox only the cgroup tells apps
+  apart, and the user's programs can join it.
+- An app that runs sudo by its path outside a sandbox gets the real sudo,
+  which has no terminal and fails. pkexec and doas fail everywhere.
 
 ## Tests
 
 - `sandbox.rs` unit tests: the bwrap command for each switch and lock,
-  the Network tools socket hidden without the grant, and each app's
-  `net-tools` folder shown to it alone.
+  the Network tools and Root access sockets hidden without the grant, our
+  sudo in every sandbox, and each app's `net-tools` folder shown to it
+  alone.
+- `gh0st_core::root`: sudo's options, the request and the answers.
+  `gh0st::root`: the grace. `gh0st-shell::rootask`: root alone asks.
 - `gh0st_core::unsandboxed`: a list anyone but root can write counts for
   nothing. `apps.rs`: sudo in `Exec` and the old `settings.json` key take
-  no app out.
+  no app out, and no app has Root access unless root's list names it.
 - `crates/gh0st-core/tests/sandbox_run.rs`: a real bwrap, where it and user
   namespaces work (Linux CI, the device). An app keeps Documents, new
   folders and its notices, and reaches no secret, start file, other app's

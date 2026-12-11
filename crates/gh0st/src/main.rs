@@ -11,7 +11,9 @@ mod drive;
 mod helper;
 mod kali;
 mod open;
+mod root;
 mod store;
+mod sudo;
 mod update;
 
 /// Arguments as text, for the programs that read text. A name that is not
@@ -51,6 +53,8 @@ fn main() {
         "boot" => std::process::exit(boot::main(&text(args))),
         "store" => std::process::exit(store::main(&text(args))),
         "kali" => std::process::exit(kali::main(&text(args))),
+        // Root access's stand-in, bound over sudo in a granted app's sandbox.
+        "sudo" => std::process::exit(sudo::main(args)),
         // Paths: any bytes.
         "open" | "xdg-open" => std::process::exit(open::main(&args.collect::<Vec<_>>())),
         "screenshot" => std::process::exit(open::screenshot(&args.collect::<Vec<_>>())),

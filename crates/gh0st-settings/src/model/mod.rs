@@ -100,6 +100,8 @@ pub enum Setting {
     AppKeyboard(String),
     /// It may run Kali's network tools with two caps (docs/kali.md).
     AppNetTools(String),
+    /// Its sudo runs as root, after the password (docs/isolation.md).
+    AppRoot(String),
     WifiRadio,
     Bluetooth,
     NetworkTime,
@@ -571,7 +573,11 @@ pub fn sdk_dialog(d: &Dialog) -> gh0st_app::Dialog {
             no,
         } => {
             let d = gh0st_app::Dialog::confirm(title, line).yes(yes).no(no);
-            if *yes == "forget" { d.danger() } else { d }
+            if matches!(*yes, "forget" | "give root") {
+                d.danger()
+            } else {
+                d
+            }
         }
     }
 }

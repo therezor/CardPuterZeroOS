@@ -53,7 +53,8 @@ launcher ships.
 - An app with `Terminal=true` shows only when a terminal is installed.
 - Every app runs in a sandbox and a cgroup of its own, unless the user
   takes it out with their password. Its uid, groups, devices and home
-  stay; secrets and other apps don't (`isolation.md`). No app gets root.
+  stay; secrets and other apps don't (`isolation.md`). No app gets root
+  unless the user grants it Root access, and then only after the password.
 
 ## Opening files
 

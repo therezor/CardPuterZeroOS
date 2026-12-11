@@ -44,6 +44,9 @@ pub struct Grants {
     /// two caps. Hidden from every app the user hasn't granted it, which
     /// the helper checks again by cgroup.
     pub nettools: bool,
+    /// Root access (`crate::root`): the helper's socket is there for our
+    /// `sudo`. Off until the user turns it on, with the password.
+    pub root: bool,
 }
 
 impl Default for Grants {
@@ -55,6 +58,7 @@ impl Default for Grants {
             input: false,
             keyboard: false,
             nettools: false,
+            root: false,
         }
     }
 }
@@ -263,6 +267,10 @@ pub struct Host {
     /// The Network tools socket exists, so it can be hidden: bwrap can't
     /// make a mount point in root's `/run`.
     pub nettools: bool,
+    /// Root access's socket exists, so it can be hidden.
+    pub root: bool,
+    /// sudo is installed, so ours can stand in for it.
+    pub sudo: bool,
     /// Input methods' bridges, for an app granted `input`.
     pub bridges: Vec<Bridge>,
 }
@@ -314,6 +322,8 @@ impl Host {
             sockets,
             vaults: Path::new(VAULTS).is_dir(),
             nettools: Path::new(crate::nettools::SOCKET).exists(),
+            root: Path::new(crate::root::SOCKET).exists(),
+            sudo: Path::new(crate::root::SUDO).is_file(),
             bridges: bridges(home),
         }
     }
@@ -495,6 +505,15 @@ pub fn argv_with(
     }
     if !grants.nettools && host.nettools {
         a.pair("--ro-bind-try", "/dev/null", crate::nettools::SOCKET);
+    }
+    // sudo is our binary, which asks root's helper. Setuid raises nothing
+    // here, so the real one would only fail; without the grant ours fails
+    // too, and says where the switch is.
+    if host.sudo {
+        a.pair("--ro-bind", crate::root::SHIM, crate::root::SUDO);
+    }
+    if !grants.root && host.root {
+        a.pair("--ro-bind-try", "/dev/null", crate::root::SOCKET);
     }
     if !grants.camera {
         for n in &host.camera_nodes {
@@ -760,6 +779,8 @@ mod tests {
                 .to_vec(),
             vaults: true,
             nettools: true,
+            root: true,
+            sudo: true,
             bridges: vec![Bridge {
                 lib: "/usr/lib/voice-input/shared_bridge.so".into(),
                 dir: "voice-input".into(),
@@ -1069,6 +1090,35 @@ mod tests {
         host.nettools = false;
         let v = argv(&host, Grants::default(), "zsynth", Path::new("/n"), &[]).unwrap();
         assert!(!v.iter().any(|s| s == crate::nettools::SOCKET));
+    }
+
+    #[test]
+    fn root_access_brings_our_sudo_and_its_socket() {
+        let hidden = ["--ro-bind-try", "/dev/null", crate::root::SOCKET];
+        let shim = ["--ro-bind", crate::root::SHIM, crate::root::SUDO];
+        let off = run(Grants::default());
+        assert!(has(&off, &hidden));
+        assert!(has(&off, &shim), "ours, which says where the switch is");
+        let on = run(Grants {
+            root: true,
+            ..Grants::default()
+        });
+        assert!(has(&on, &shim));
+        assert!(!has(&on, &hidden));
+        // No sudo on the host: nothing to stand in for, and bwrap can't
+        // make the mount point.
+        let mut host = host();
+        host.sudo = false;
+        host.root = false;
+        let g = Grants {
+            root: true,
+            ..Grants::default()
+        };
+        let v = argv(&host, g, "zsynth", Path::new("/n"), &[]).unwrap();
+        assert!(
+            !v.iter()
+                .any(|s| s == crate::root::SUDO || s == crate::root::SOCKET)
+        );
     }
 
     #[test]

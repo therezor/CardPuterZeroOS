@@ -85,6 +85,9 @@ pub struct Status<'a> {
     /// A Network tool runs with the network caps: a radar, so it is
     /// never on unseen.
     pub tools: bool,
+    /// A command runs as root for an app granted Root access: a skull, so
+    /// it is never on unseen.
+    pub root: bool,
     /// Notifications waiting: a bell and the count. 0 draws nothing.
     pub notices: u8,
 }
@@ -261,6 +264,18 @@ fn draw_status(
             x,
             inner.y + 2,
             t.c.tone(Tone::Warning),
+        );
+        x -= 8;
+    }
+    if s.root {
+        x -= 12;
+        icon::draw(
+            c,
+            "skull",
+            IconSize::Tiny,
+            x,
+            inner.y + 2,
+            t.c.tone(Tone::Critical),
         );
         x -= 8;
     }
@@ -2921,6 +2936,7 @@ mod tests {
             net: Net::Wifi(3),
             bluetooth: true,
             tools: false,
+            root: false,
             notices: 0,
         };
         status_bar(&mut c, t, &s);
@@ -2948,6 +2964,7 @@ mod tests {
             net: Net::None,
             bluetooth: false,
             tools: false,
+            root: false,
             notices: 3,
         };
         let spots = status_spots(&t, &s);

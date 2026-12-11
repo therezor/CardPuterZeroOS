@@ -44,13 +44,13 @@ fn refuse(r: Refusal) -> i32 {
 }
 
 #[cfg(not(target_os = "linux"))]
-fn peer(_: RawFd) -> Option<(i32, u32, Option<OwnedFd>)> {
+pub(crate) fn peer(_: RawFd) -> Option<(i32, u32, Option<OwnedFd>)> {
     None
 }
 
 /// The peer's pid and uid, and a pidfd for it.
 #[cfg(target_os = "linux")]
-fn peer(fd: RawFd) -> Option<(i32, u32, Option<OwnedFd>)> {
+pub(crate) fn peer(fd: RawFd) -> Option<(i32, u32, Option<OwnedFd>)> {
     let mut cred = libc::ucred {
         pid: 0,
         uid: 0,
@@ -199,7 +199,7 @@ pub fn serve() -> i32 {
 }
 
 /// Marks every fd from `low` up close-on-exec.
-fn cloexec_from(low: u32) {
+pub(crate) fn cloexec_from(low: u32) {
     #[cfg(target_os = "linux")]
     // SAFETY: close_range with CLOSE_RANGE_CLOEXEC only sets flags.
     unsafe {

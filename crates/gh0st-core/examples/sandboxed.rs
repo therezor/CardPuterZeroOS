@@ -25,6 +25,7 @@ fn main() {
         input: key("input").unwrap_or(false),
         keyboard: key("keyboard").unwrap_or(false),
         nettools: gh0st_core::nettools::granted(stem),
+        root: gh0st_core::root::granted(stem),
     };
     let user = notify::user_dir();
     let _ = std::fs::create_dir_all(sandbox::notice_dir(&user, stem));

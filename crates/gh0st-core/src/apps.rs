@@ -428,6 +428,8 @@ pub fn isolation(c: &crate::config::Config, app: &App, out: bool) -> Isolation {
             // Asked for in its desktop file, and granted in root's list.
             nettools: app.entry.permissions.contains(&"nettools")
                 && crate::nettools::granted(app.id()),
+            // Root's list, behind the password. Ours never ask.
+            root: !app.ours && crate::root::granted(app.id()),
         },
     }
 }
@@ -742,7 +744,8 @@ mod tests {
         assert!(!isolation(&c, &app, true).sandbox, "the user took it out");
         assert_eq!(exempt(&app, true), Some(Exempt::User));
 
-        // Sudo in Exec takes nothing out: sudo just fails in the sandbox.
+        // Sudo in Exec takes nothing out, and gives no root: only root's
+        // list does.
         let sudo = App::for_test(
             DesktopEntry {
                 exec: "sudo /opt/x/run".into(),
@@ -751,6 +754,7 @@ mod tests {
             false,
         );
         assert!(isolation(&c, &sudo, false).sandbox);
+        assert!(!isolation(&c, &sudo, false).grants.root);
 
         // The old key in settings.json, which any program of the user could
         // write, takes nothing out either.

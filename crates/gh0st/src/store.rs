@@ -960,12 +960,21 @@ fn remove(pkg: &str) -> Result<(), Failure> {
     }
     // Taken out of its sandbox, it goes back in: an app installed later
     // under the name starts sandboxed.
-    if let Some(stem) = stem
-        && gh0st_core::unsandboxed::listed(&stem)
+    if let Some(stem) = &stem
+        && gh0st_core::unsandboxed::listed(stem)
     {
         let list = std::path::Path::new(gh0st_core::unsandboxed::LIST);
-        if let Err(e) = crate::helper::set_unsandboxed(list, &stem, false) {
+        if let Err(e) = crate::helper::set_unsandboxed(list, stem, false) {
             eprintln!("gh0st store: isolation: {e}");
+        }
+    }
+    // Nor does root carry over to an app installed later under the name.
+    if let Some(stem) = stem
+        && gh0st_core::root::granted(&stem)
+    {
+        let list = std::path::Path::new(gh0st_core::root::GRANTED);
+        if let Err(e) = crate::helper::set_root(list, &stem, false) {
+            eprintln!("gh0st store: root access: {e}");
         }
     }
     Ok(())

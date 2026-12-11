@@ -33,6 +33,9 @@ pub enum Origin {
     /// An app about to open declares what is off until the user says
     /// (`X-Gh0st-Permissions`), by its desktop file.
     Launch(String),
+    /// An app granted Root access runs sudo: root's helper asks for the
+    /// password, by its connection (`rootask`).
+    Root(u64),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -335,6 +338,7 @@ pub fn bar(origin: &Origin) -> (&'static str, &'static str) {
         Origin::Portal(_, "shot") => ("camera", "Screenshot"),
         Origin::Portal(_, "color") => ("palette", "Pick a colour"),
         Origin::Launch(_) => ("keyboard", "Permissions"),
+        Origin::Root(_) => ("skull", "Root access"),
         _ => ("key-round", "Keyring"),
     }
 }
@@ -344,6 +348,7 @@ impl View<'_> {
         match (&self.ask.origin, &self.ask.kind) {
             (Origin::Stale, _) => "Update the keyring",
             (Origin::Launch(_), _) => "Direct keyboard?",
+            (Origin::Root(_), _) => "Run as root?",
             (_, Kind::Password { reason, .. }) if reason.contains(" wants to show ") => {
                 "Show a secret"
             }
@@ -507,6 +512,7 @@ pub fn draw_marked(
     if field {
         let enter = match v.ask.origin {
             Origin::Stale => "update",
+            Origin::Root(_) => "allow",
             _ => "unlock",
         };
         let hints = [
@@ -812,6 +818,7 @@ mod tests {
                 net: gh0st_ui::widgets::Net::Wifi(3),
                 bluetooth: false,
                 tools: false,
+                root: false,
                 notices: 0,
             };
             let v = View {

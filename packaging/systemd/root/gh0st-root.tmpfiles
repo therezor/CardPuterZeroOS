@@ -1,0 +1,4 @@
+# Commands running as root for apps, one file each (docs/isolation.md). The
+# shell watches the folder with inotify for the top bar's mark, so it must
+# exist from boot.
+d /run/gh0st-root 0755 root root -

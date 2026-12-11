@@ -123,6 +123,7 @@ scp -q -r "$root/packaging/systemd/update" "$host:/tmp/gh0st-update-units"
 scp -q -r "$root/packaging/systemd/store" "$host:/tmp/gh0st-store-units"
 scp -q "$root/packaging/systemd/keyring/gh0st-keyring.tmpfiles" "$host:/tmp/"
 scp -q "$root/packaging/systemd/nettools/gh0st-nettools.tmpfiles" "$host:/tmp/"
+scp -q -r "$root/packaging/systemd/root" "$host:/tmp/gh0st-root-units"
 scp -q -r "$root/packaging/palettes" "$host:/tmp/gh0st-palettes"
 # A paused app's null sink must never take a new stream (gh0st audio).
 scp -q "$root/os/packages/gh0st-base/root/usr/share/wireplumber/wireplumber.conf.d/50-gh0st-streams.conf" \
@@ -157,6 +158,15 @@ remote 'set -e
     # Running Network tools, for the top bar: there before the shell starts.
     sudo install -m 644 /tmp/gh0st-nettools.tmpfiles /usr/lib/tmpfiles.d/gh0st-nettools.conf
     sudo systemd-tmpfiles --create /usr/lib/tmpfiles.d/gh0st-nettools.conf
+    # Root access: socket, helper unit, the mark's folder, the PATH sudo.
+    sudo install -m 644 -t /usr/lib/systemd/system /tmp/gh0st-root-units/gh0st-root.socket \
+        /tmp/gh0st-root-units/gh0st-root@.service
+    sudo install -m 644 /tmp/gh0st-root-units/gh0st-root.tmpfiles /usr/lib/tmpfiles.d/gh0st-root.conf
+    sudo systemd-tmpfiles --create /usr/lib/tmpfiles.d/gh0st-root.conf
+    sudo install -d /usr/lib/gh0st/root
+    sudo ln -sf ../../../bin/gh0st /usr/lib/gh0st/root/sudo
+    sudo systemctl daemon-reload
+    sudo systemctl enable --now gh0st-root.socket
     # pkexec runs the helper by this path; a hard link, so it is the same
     # root-owned binary and not a symlink pkexec would refuse.
     sudo install -d /usr/libexec

@@ -206,6 +206,22 @@ pub fn check_peer(uid: u32, pid: i32, given: Vec<u8>, alive: &dyn Fn() -> bool) 
     }
 }
 
+/// The device user's password, with the same tries and waits as every
+/// verb, but no grace: Root access keeps its own, per app (`root`).
+pub fn verify(uid: u32, given: Vec<u8>) -> Auth {
+    // SAFETY: geteuid has no failure mode.
+    if unsafe { libc::geteuid() } != 0 {
+        return Auth::Failed("not root".into());
+    }
+    let Some(user) = user_name(uid) else {
+        return Auth::Failed(format!("no user {uid}"));
+    };
+    match check_as(uid, &user, 0, Some(given), true, &|| false) {
+        Ok(a) => a,
+        Err(e) => Auth::Failed(format!("{DIR}: {e}")),
+    }
+}
+
 fn check_as(
     uid: u32,
     user: &str,

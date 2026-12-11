@@ -218,6 +218,7 @@ fn bar_slot(n: usize, dock: usize) -> (i32, i32) {
         net: Net::None,
         bluetooth: false,
         tools: false,
+        root: false,
         notices: 0,
     };
     let (r, _) = widgets::status_spots(&t, &s)
@@ -530,6 +531,7 @@ fn bell(t: &gh0st_ui::theme::Theme) -> (i32, i32) {
         net: Net::None,
         bluetooth: false,
         tools: false,
+        root: false,
         notices: 1,
     };
     let (r, _) = widgets::status_spots(t, &status)

@@ -15,6 +15,7 @@ pub mod notices;
 pub mod overlay;
 pub mod power;
 pub mod prompt;
+pub mod rootask;
 pub mod run;
 pub mod services;
 pub mod sound;

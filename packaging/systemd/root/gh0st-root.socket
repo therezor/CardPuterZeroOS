@@ -1,0 +1,17 @@
+# Root access (docs/isolation.md): a granted app's sudo asks here. Every
+# app is the device user, so the mode can't tell them apart: the helper
+# names each caller by its cgroup, and a sandbox without the grant has
+# this path hidden.
+[Unit]
+Description=Gh0st OS Root access
+
+[Socket]
+ListenStream=/run/gh0st-root.sock
+SocketMode=0666
+Accept=yes
+MaxConnections=16
+MaxConnectionsPerSource=8
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

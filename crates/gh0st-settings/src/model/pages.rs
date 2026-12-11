@@ -221,6 +221,15 @@ fn isolation_rows(a: &AppRow) -> Vec<Item> {
             Act::Set(Setting::AppNetTools(f())),
         ));
     }
+    // In a sandbox or not: the helper checks the grant either way.
+    if !a.ours {
+        rows.push(Item::new(
+            "skull",
+            "Root access",
+            Value::Toggle(iso.grants.root),
+            Act::Set(Setting::AppRoot(f())),
+        ));
+    }
     // In a sandbox or not: the bridge loads either way.
     if a.input_methods {
         rows.push(Item::new(
@@ -2544,31 +2553,45 @@ mod tests {
                     "Network",
                     "Camera",
                     "Microphone",
-                    "Direct keyboard"
+                    "Direct keyboard",
+                    "Root access"
                 ]
                 .map(String::from)
             )
         );
         s.apps[0].isolation.sandbox = false;
-        assert!(labels(&s).ends_with(&["Isolation".to_string()]));
+        assert!(labels(&s).ends_with(&["Isolation", "Root access"].map(String::from)));
         // With an input method installed, its row shows in a sandbox or not.
         s.apps[0].input_methods = true;
-        assert!(labels(&s).ends_with(&["Isolation", "Input methods"].map(String::from)));
+        assert!(labels(&s).ends_with(&["Root access", "Input methods"].map(String::from)));
         s.apps[0].isolation.sandbox = true;
-        assert!(labels(&s).ends_with(&["Direct keyboard", "Input methods"].map(String::from)));
-        // Ours take keys from the shell: no switch.
+        assert!(
+            labels(&s)
+                .ends_with(&["Direct keyboard", "Root access", "Input methods"].map(String::from))
+        );
+        // Ours take keys from the shell, and never want root: no switches.
         s.apps[0].ours = true;
         assert!(labels(&s).ends_with(&["Microphone", "Input methods"].map(String::from)));
         s.apps[0].ours = false;
         s.apps[0].input_methods = false;
         s.apps[0].isolation.sandbox = false;
+        // Root access's switch: on asks first (the warning), in app.rs.
+        let p = build(&id, &s);
+        let last = p.item(p.len() - 1).unwrap();
+        assert_eq!(
+            last.act,
+            Act::Set(Setting::AppRoot("zsynth.desktop".into()))
+        );
         // Taken out by the user: the switch puts it back.
         s.apps[0].exempt = Some(Exempt::User);
         let p = build(&id, &s);
-        let last = p.item(p.len() - 1).unwrap();
-        assert_eq!(last.value, Value::Toggle(false));
+        let iso = (0..p.len())
+            .filter_map(|i| p.item(i))
+            .find(|it| it.label == "Isolation")
+            .unwrap();
+        assert_eq!(iso.value, Value::Toggle(false));
         assert_eq!(
-            last.act,
+            iso.act,
             Act::Set(Setting::AppIsolate("zsynth.desktop".into()))
         );
         // Built in: no switch, only why.

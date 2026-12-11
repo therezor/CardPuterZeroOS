@@ -52,6 +52,7 @@ fn top(c: &mut Canvas, t: &Theme, title: &str, context: &str, net: Net) {
         net,
         bluetooth: false,
         tools: false,
+        root: false,
         notices: 0,
     };
     widgets::status_bar(c, t, &s);

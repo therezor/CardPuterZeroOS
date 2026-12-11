@@ -147,7 +147,7 @@ pub struct Request {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Broken;
 
-fn put(out: &mut Vec<u8>, b: &[u8]) {
+pub(crate) fn put(out: &mut Vec<u8>, b: &[u8]) {
     out.extend_from_slice(b.len().to_string().as_bytes());
     out.push(b':');
     out.extend_from_slice(b);
@@ -156,7 +156,7 @@ fn put(out: &mut Vec<u8>, b: &[u8]) {
 
 /// One netstring from the front of `b`: its bytes and what it took.
 /// `Ok(None)` wants more bytes.
-fn take(b: &[u8], max: usize) -> Result<Option<(&[u8], usize)>, Broken> {
+pub(crate) fn take(b: &[u8], max: usize) -> Result<Option<(&[u8], usize)>, Broken> {
     let Some(colon) = b.iter().take(8).position(|&c| c == b':') else {
         return if b.len() >= 8 || b.iter().any(|c| !c.is_ascii_digit()) {
             Err(Broken)

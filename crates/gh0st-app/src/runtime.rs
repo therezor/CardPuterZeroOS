@@ -2552,6 +2552,7 @@ impl Runtime {
                     net: self.bar.net,
                     bluetooth: self.bar.bluetooth,
                     tools: false,
+                    root: false,
                     notices: 0,
                 };
                 widgets::status_bar(&mut self.canvas, &t, &s);

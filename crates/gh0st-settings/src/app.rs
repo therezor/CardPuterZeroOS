@@ -35,6 +35,11 @@ const GOVERNOR: &str = "/sys/devices/system/cpu/cpufreq/policy0/scaling_governor
 const SINK: &str = "@DEFAULT_AUDIO_SINK@";
 
 /// What a dialog's answer is for.
+/// Root access's warning: short, and honest about who reads it.
+pub const ROOT_TITLE: &str = "Give it root?";
+pub const ROOT_WARNING: &str =
+    "It could do anything, like get you hacked. But you don't know what you're doing anyway.";
+
 enum Ask {
     Confirm(Command),
     WifiPassword(String),
@@ -54,6 +59,8 @@ enum Ask {
     BtPasskey,
     /// Switch to the edge channel, after reading what it means.
     EdgeChannel,
+    /// Root access for app `.0`, after reading what it means.
+    RootAccess(String),
     DeviceName,
     Swap,
     DateTime,
@@ -797,6 +804,25 @@ impl Settings {
                     done,
                 );
             }
+            // Root's list. On takes a warning and the password; off takes
+            // neither.
+            Setting::AppRoot(file) => {
+                let on = self.app(file).is_some_and(|a| a.isolation.grants.root);
+                if on {
+                    let stem = file.strip_suffix(".desktop").unwrap_or(file).to_string();
+                    self.helper(cx, &["root", &stem, "off"], "Root access off");
+                } else {
+                    self.ask(
+                        Dialog::Confirm {
+                            title: ROOT_TITLE.into(),
+                            line: ROOT_WARNING.into(),
+                            yes: "give root",
+                            no: "cancel",
+                        },
+                        Ask::RootAccess(file.clone()),
+                    );
+                }
+            }
             Setting::AppPinned(file) => {
                 let name = self.app(file).map(|a| a.name.clone()).unwrap_or_default();
                 match apps::toggle_pin(file) {
@@ -1442,6 +1468,14 @@ impl Settings {
             },
             Ask::Confirm(_) => {}
             Ask::EdgeChannel => self.helper(cx, &["update-channel", "edge"], "Edge: every build"),
+            Ask::RootAccess(file) => {
+                let stem = file.strip_suffix(".desktop").unwrap_or(&file).to_string();
+                self.helper(
+                    cx,
+                    &["root", &stem, "on"],
+                    "Root access on: it asks each time",
+                );
+            }
             Ask::SharePassword(name) => {
                 let mut input = format!("{text}\n");
                 self.run_with(
@@ -2463,6 +2497,14 @@ impl Settings {
                                 if let Some(a) = self.state.apps.iter_mut().find(|a| a.file == file)
                                 {
                                     a.isolation.grants.nettools = on;
+                                }
+                            }
+                            Some("root") => {
+                                let on = call.args.get(2).map(String::as_str) == Some("on");
+                                let file = format!("{}.desktop", call.args[1]);
+                                if let Some(a) = self.state.apps.iter_mut().find(|a| a.file == file)
+                                {
+                                    a.isolation.grants.root = on;
                                 }
                             }
                             _ => {}

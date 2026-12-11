@@ -42,6 +42,7 @@ pub mod procfs;
 pub mod recent;
 pub mod registry;
 pub mod rfkill;
+pub mod root;
 pub mod rt;
 pub mod sandbox;
 pub mod script;

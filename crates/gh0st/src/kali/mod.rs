@@ -371,7 +371,7 @@ fn pid1(plan: &ns::Plan, cwd: &Path, argv: &[String]) -> i32 {
     }
 }
 
-fn wait(pid: libc::pid_t) -> i32 {
+pub(crate) fn wait(pid: libc::pid_t) -> i32 {
     loop {
         let mut st = 0;
         // SAFETY: waitpid on our child with a valid status pointer.
@@ -385,7 +385,7 @@ fn wait(pid: libc::pid_t) -> i32 {
     }
 }
 
-fn decode(st: libc::c_int) -> i32 {
+pub(crate) fn decode(st: libc::c_int) -> i32 {
     if libc::WIFEXITED(st) {
         libc::WEXITSTATUS(st)
     } else if libc::WIFSIGNALED(st) {

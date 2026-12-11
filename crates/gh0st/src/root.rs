@@ -1,0 +1,644 @@
+//! `gh0st-helper root-run`: one sudo of an app granted Root access
+//! (`gh0st_core::root`, docs/isolation.md). systemd starts it as root for
+//! each connection to `root::SOCKET`, the connection on stdin and stdout.
+//!
+//! The caller is named by its cgroup, through a pidfd so a reused pid can't
+//! stand in. It must be the device user, in an app the user granted. The
+//! shell asks for the password on its own screen and sends it here, so no
+//! app sees it; a right one holds for 5 minutes of quiet for that run of
+//! that app. The command then runs as root in the app's own mount, PID,
+//! network, IPC and UTS namespaces, and its cgroup: it sees what the app
+//! sees, its keyboard included, and goes when the app goes.
+#![cfg_attr(not(target_os = "linux"), allow(dead_code, unused_imports))]
+
+use std::io::{Read, Write};
+use std::os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd};
+use std::os::unix::fs::OpenOptionsExt;
+use std::path::Path;
+
+use gh0st_core::root::{self, Ask, Reply, Request};
+
+const USER_UID: u32 = 1000;
+/// The whole request must arrive within this.
+const REQUEST_MS: u64 = 10_000;
+/// The user gets this long to answer the prompt.
+const ANSWER_MS: u64 = 5 * 60_000;
+/// Tries at the password per sudo, as sudo gives.
+const TRIES: u32 = 3;
+/// A command asked to stop gets this long, then dies.
+const STOP_MS: u64 = 2_000;
+/// A right password holds this long after the last command it ran.
+const GRACE_SECS: u64 = 300;
+const GRACE: &str = "/run/gh0st-helper/root-grace";
+/// The caller shut its end: Linux says so apart from a hang-up.
+#[cfg(target_os = "linux")]
+const RDHUP: libc::c_short = libc::POLLRDHUP;
+#[cfg(not(target_os = "linux"))]
+const RDHUP: libc::c_short = libc::POLLHUP;
+
+fn reply(r: &Reply) -> i32 {
+    let mut out = std::io::stdout().lock();
+    let _ = out.write_all(r.line().as_bytes()).and_then(|_| out.flush());
+    match r {
+        Reply::Exit(_) => 0,
+        Reply::Refused(_) => 1,
+    }
+}
+
+fn refuse(why: impl Into<String>) -> i32 {
+    reply(&Reply::Refused(why.into()))
+}
+
+/// One run of one app: the PID namespace its sandbox made and the cgroup
+/// the shell made. A new run is asked again.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Run {
+    stem: String,
+    pidns: u64,
+    cgroup: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Grace {
+    run: Run,
+    at: u64,
+}
+
+fn parse_grace(text: &str) -> Vec<Grace> {
+    text.lines()
+        .filter_map(|l| {
+            let mut f = l.split(' ');
+            let stem = f.next()?.to_string();
+            let pidns = f.next()?.parse().ok()?;
+            let at = f.next()?.parse().ok()?;
+            let cgroup = f.next()?.to_string();
+            gh0st_core::unsandboxed::is_stem(&stem).then_some(Grace {
+                run: Run {
+                    stem,
+                    pidns,
+                    cgroup,
+                },
+                at,
+            })
+        })
+        .collect()
+}
+
+fn format_grace(gs: &[Grace]) -> String {
+    gs.iter()
+        .map(|g| format!("{} {} {} {}\n", g.run.stem, g.run.pidns, g.at, g.run.cgroup))
+        .collect()
+}
+
+/// Whether `run` holds a grace at `now`, which then starts again. Old ones
+/// go.
+fn take_grace(gs: &mut Vec<Grace>, run: &Run, now: u64) -> bool {
+    gs.retain(|g| now >= g.at && now - g.at < GRACE_SECS);
+    match gs.iter_mut().find(|g| &g.run == run) {
+        Some(g) => {
+            g.at = now;
+            true
+        }
+        None => false,
+    }
+}
+
+/// Reads, changes and writes the grace file under its lock.
+fn with_grace<T>(f: impl FnOnce(&mut Vec<Grace>) -> T) -> std::io::Result<T> {
+    use std::os::unix::fs::DirBuilderExt;
+    std::fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create("/run/gh0st-helper")?;
+    let mut file = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .mode(0o600)
+        .open(GRACE)?;
+    // SAFETY: flock on our own fd.
+    if unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX) } != 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    let mut text = String::new();
+    file.read_to_string(&mut text)?;
+    let mut gs = parse_grace(&text);
+    let out = f(&mut gs);
+    file.set_len(0)?;
+    std::io::Seek::rewind(&mut file)?;
+    file.write_all(format_grace(&gs).as_bytes())?;
+    Ok(out)
+}
+
+/// The run `pid` belongs to.
+fn run_of(stem: &str, pid: i32) -> Option<Run> {
+    use std::os::unix::fs::MetadataExt;
+    let pidns = std::fs::metadata(format!("/proc/{pid}/ns/pid")).ok()?.ino();
+    let body = std::fs::read_to_string(format!("/proc/{pid}/cgroup")).ok()?;
+    let cgroup = body
+        .lines()
+        .find_map(|l| l.strip_prefix("0::"))?
+        .to_string();
+    (!cgroup.contains(' ')).then(|| Run {
+        stem: stem.to_string(),
+        pidns,
+        cgroup,
+    })
+}
+
+/// The request and the three descriptors that came with it.
+fn read_request() -> Option<(Request, Vec<OwnedFd>)> {
+    let end = gh0st_core::rt::now_ms() + REQUEST_MS;
+    let (mut buf, fds) = gh0st_core::fdpass::recv_fds(0, REQUEST_MS, 64 << 10, 3).ok()?;
+    if fds.len() != 3 {
+        return None;
+    }
+    let mut chunk = vec![0u8; 64 << 10];
+    loop {
+        match Request::decode(&buf) {
+            Ok(Some(r)) => return Some((r, fds)),
+            Ok(None) => {}
+            Err(_) => return None,
+        }
+        let left = end.saturating_sub(gh0st_core::rt::now_ms());
+        let mut p = libc::pollfd {
+            fd: 0,
+            events: libc::POLLIN,
+            revents: 0,
+        };
+        // SAFETY: one pollfd.
+        if left == 0 || unsafe { libc::poll(&mut p, 1, left as i32) } != 1 {
+            return None;
+        }
+        // SAFETY: reads into a live buffer.
+        let n = unsafe { libc::read(0, chunk.as_mut_ptr().cast(), chunk.len()) };
+        if n <= 0 {
+            return None;
+        }
+        buf.extend_from_slice(&chunk[..n as usize]);
+    }
+}
+
+/// The app hung up: its sudo ended, or the app did.
+fn caller_gone(pidfd: RawFd) -> bool {
+    let mut p = [
+        libc::pollfd {
+            fd: 0,
+            events: RDHUP,
+            revents: 0,
+        },
+        libc::pollfd {
+            fd: pidfd,
+            events: libc::POLLIN,
+            revents: 0,
+        },
+    ];
+    // SAFETY: two pollfds, no wait.
+    unsafe { libc::poll(p.as_mut_ptr(), 2, 0) };
+    p[0].revents & (RDHUP | libc::POLLHUP | libc::POLLERR) != 0 || p[1].revents != 0
+}
+
+enum Answer {
+    Line(Vec<u8>),
+    Gone,
+    Silent,
+}
+
+/// One line from the shell, while watching the caller.
+fn shell_line(shell: &mut std::os::unix::net::UnixStream, pidfd: RawFd) -> Answer {
+    let end = gh0st_core::rt::now_ms() + ANSWER_MS;
+    let mut line = Vec::with_capacity(600);
+    loop {
+        let left = end.saturating_sub(gh0st_core::rt::now_ms());
+        if left == 0 {
+            gh0st_core::password::wipe(&mut line);
+            return Answer::Silent;
+        }
+        let mut p = [
+            libc::pollfd {
+                fd: shell.as_raw_fd(),
+                events: libc::POLLIN,
+                revents: 0,
+            },
+            libc::pollfd {
+                fd: 0,
+                events: RDHUP,
+                revents: 0,
+            },
+            libc::pollfd {
+                fd: pidfd,
+                events: libc::POLLIN,
+                revents: 0,
+            },
+        ];
+        // SAFETY: three pollfds.
+        let n = unsafe { libc::poll(p.as_mut_ptr(), 3, left.min(60_000) as i32) };
+        if n < 0 {
+            if std::io::Error::last_os_error().raw_os_error() == Some(libc::EINTR) {
+                continue;
+            }
+            gh0st_core::password::wipe(&mut line);
+            return Answer::Gone;
+        }
+        if p[1].revents & (RDHUP | libc::POLLHUP | libc::POLLERR) != 0 || p[2].revents != 0 {
+            gh0st_core::password::wipe(&mut line);
+            return Answer::Gone;
+        }
+        if p[0].revents == 0 {
+            continue;
+        }
+        let mut b = [0u8; 1];
+        match shell.read(&mut b) {
+            Ok(1) if b[0] == b'\n' => return Answer::Line(line),
+            Ok(1) if line.len() < 600 => line.push(b[0]),
+            Ok(1) => {}
+            _ => {
+                gh0st_core::password::wipe(&mut line);
+                return Answer::Gone;
+            }
+        }
+    }
+}
+
+/// Asks the shell for the password until a right one, a no, or the
+/// tries run out. Err is what the app's sudo says.
+fn ask_shell(stem: &str, command: &str, pidfd: RawFd) -> Result<(), String> {
+    let path = format!("/run/user/{USER_UID}/{}", root::ASK);
+    let mut shell = std::os::unix::net::UnixStream::connect(&path)
+        .map_err(|_| "no screen to ask the password on".to_string())?;
+    // The shell is the device user's; anyone else at that path is not.
+    if crate::kali::tool::peer(shell.as_raw_fd()).is_none_or(|(_, uid, _)| uid != USER_UID) {
+        return Err("no screen to ask the password on".into());
+    }
+    for n in 0..TRIES {
+        let q = Ask::Ask {
+            stem: stem.to_string(),
+            retry: n > 0,
+            command: command.to_string(),
+        };
+        shell
+            .write_all(q.line().as_bytes())
+            .map_err(|_| "the shell went away".to_string())?;
+        let mut line = match shell_line(&mut shell, pidfd) {
+            Answer::Line(l) => l,
+            Answer::Gone => return Err("the prompt closed".into()),
+            Answer::Silent => return Err("no answer".into()),
+        };
+        let Some(pw) = root::answer_password(&line) else {
+            gh0st_core::password::wipe(&mut line);
+            return Err("the user said no".into());
+        };
+        let given = pw.to_vec();
+        gh0st_core::password::wipe(&mut line);
+        match crate::auth::verify(USER_UID, given) {
+            crate::auth::Auth::Ok => {
+                let _ = shell.write_all(Ask::Done.line().as_bytes());
+                return Ok(());
+            }
+            crate::auth::Auth::Wrong | crate::auth::Auth::Required => {}
+            crate::auth::Auth::Locked(s) => {
+                let _ = shell.write_all(Ask::Locked(s).line().as_bytes());
+                return Err(format!("too many wrong passwords: wait {s} s"));
+            }
+            crate::auth::Auth::Failed(e) => return Err(e),
+        }
+    }
+    let _ = shell.write_all(Ask::Done.line().as_bytes());
+    Err(format!("{TRIES} incorrect password attempts"))
+}
+
+pub fn serve() -> i32 {
+    // systemd passes the connection as fd 3 too: the command must not get it.
+    crate::kali::tool::cloexec_from(3);
+    tidy();
+    let Some((pid, uid, Some(pidfd))) = crate::kali::tool::peer(0) else {
+        return refuse("no caller");
+    };
+    if uid != USER_UID {
+        return refuse("not the device user");
+    }
+    let Some(who) = gh0st_core::ident::of_pid(pid as u32, Some(&pidfd)) else {
+        return refuse("the caller is gone");
+    };
+    let stem = who.app;
+    if stem.starts_with("exe:") {
+        return refuse("only an app the shell started can ask");
+    }
+    if !root::granted(&stem) {
+        return refuse(format!(
+            "Root access is off for {}: Settings > Apps",
+            who.label
+        ));
+    }
+    let Some((req, fds)) = read_request() else {
+        return 1;
+    };
+    let Some(run) = run_of(&stem, pid) else {
+        return refuse("the caller is gone");
+    };
+    let command = root::command_text(&req.argv);
+    let now = gh0st_core::password::boottime();
+    let held = with_grace(|gs| take_grace(gs, &run, now)).unwrap_or(false);
+    if !held {
+        if let Err(e) = ask_shell(&stem, &command, pidfd.as_raw_fd()) {
+            return refuse(e);
+        }
+        let now = gh0st_core::password::boottime();
+        let _ = with_grace(|gs| {
+            take_grace(gs, &run, now);
+            gs.push(Grace {
+                run: run.clone(),
+                at: now,
+            });
+        });
+    }
+    let code = run_job(&stem, &command, &req, &run, fds, pidfd.as_raw_fd());
+    let now = gh0st_core::password::boottime();
+    let _ = with_grace(|gs| take_grace(gs, &run, now));
+    match code {
+        Ok(c) => reply(&Reply::Exit(c)),
+        Err(e) => refuse(e),
+    }
+}
+
+/// Drops the marks of helpers that died.
+pub fn tidy() {
+    let Ok(rd) = std::fs::read_dir(root::JOBS) else {
+        return;
+    };
+    for e in rd.flatten() {
+        let alive = e
+            .file_name()
+            .to_str()
+            .and_then(|n| n.parse::<u32>().ok())
+            .is_some_and(|p| Path::new(&format!("/proc/{p}")).exists());
+        if !alive {
+            let _ = std::fs::remove_file(e.path());
+        }
+    }
+}
+
+fn run_job(
+    stem: &str,
+    command: &str,
+    req: &Request,
+    run: &Run,
+    fds: Vec<OwnedFd>,
+    caller: RawFd,
+) -> Result<i32, String> {
+    let _ = std::fs::create_dir_all(root::JOBS);
+    // SAFETY: getpid has no failure mode.
+    let job = Path::new(root::JOBS).join(unsafe { libc::getpid() }.to_string());
+    let mark = format!("app {stem}\ncommand {command}\n");
+    let _ = gh0st_core::config::write_atomic(&job, mark.as_bytes());
+    let r = spawn_and_wait(req, run, fds, caller);
+    let _ = std::fs::remove_file(&job);
+    r
+}
+
+#[cfg(not(target_os = "linux"))]
+fn spawn_and_wait(_: &Request, _: &Run, _: Vec<OwnedFd>, _: RawFd) -> Result<i32, String> {
+    Err("Root access needs Linux".into())
+}
+
+/// Forks a child that joins the app's cgroup and namespaces and starts
+/// the command there in a session of its own. Its pid comes back over a
+/// pipe, so a hang-up can stop its group.
+#[cfg(target_os = "linux")]
+fn spawn_and_wait(
+    req: &Request,
+    run: &Run,
+    fds: Vec<OwnedFd>,
+    caller: RawFd,
+) -> Result<i32, String> {
+    let mut p = [0; 2];
+    // SAFETY: a two-int array for pipe2.
+    if unsafe { libc::pipe2(p.as_mut_ptr(), libc::O_CLOEXEC) } != 0 {
+        return Err(std::io::Error::last_os_error().to_string());
+    }
+    // SAFETY: both ends are fresh and ours.
+    let (rd, wr) = unsafe { (OwnedFd::from_raw_fd(p[0]), OwnedFd::from_raw_fd(p[1])) };
+    let user = gh0st_core::password::user_name(USER_UID).unwrap_or_else(|| "user".into());
+    // SAFETY: fork in a single-threaded process.
+    let child = unsafe { libc::fork() };
+    if child < 0 {
+        return Err(std::io::Error::last_os_error().to_string());
+    }
+    if child == 0 {
+        drop(rd);
+        std::process::exit(enter_and_spawn(req, run, fds, caller, wr, &user));
+    }
+    drop(wr);
+    drop(fds);
+    let mut b = [0u8; 4];
+    let mut f = std::fs::File::from(rd);
+    let leader = match f.read_exact(&mut b) {
+        Ok(()) => i32::from_ne_bytes(b),
+        // It couldn't start: it said why on the app's stderr.
+        Err(_) => return Ok(crate::kali::wait(child)),
+    };
+    let mut gone = false;
+    loop {
+        let mut st = 0;
+        // SAFETY: waitpid on our child, without blocking.
+        let r = unsafe { libc::waitpid(child, &mut st, libc::WNOHANG) };
+        if r == child {
+            return Ok(crate::kali::decode(st));
+        }
+        if !gone && caller_gone(caller) {
+            gone = true;
+            stop(leader, child);
+        }
+        let mut pf = [
+            libc::pollfd {
+                fd: 0,
+                events: RDHUP,
+                revents: 0,
+            },
+            libc::pollfd {
+                fd: caller,
+                events: libc::POLLIN,
+                revents: 0,
+            },
+        ];
+        // A child's end shows as SIGCHLD, which cuts the poll short; the
+        // 1 s cap covers a SIGCHLD before the poll.
+        // SAFETY: two pollfds.
+        let n = if gone { 0 } else { 2 };
+        unsafe { libc::poll(pf.as_mut_ptr(), n, 1000) };
+    }
+}
+
+/// Stops the command's session: TERM, then KILL after [`STOP_MS`].
+#[cfg(target_os = "linux")]
+fn stop(leader: i32, child: libc::pid_t) {
+    // SAFETY: signals to the session the command leads.
+    unsafe { libc::kill(-leader, libc::SIGTERM) };
+    let end = gh0st_core::rt::now_ms() + STOP_MS;
+    while gh0st_core::rt::now_ms() < end {
+        let mut st = 0;
+        // SAFETY: waitpid on our child, without blocking.
+        if unsafe { libc::waitpid(child, &mut st, libc::WNOHANG) } != 0 {
+            // SAFETY: as above; whatever is left of the group goes.
+            unsafe { libc::kill(-leader, libc::SIGKILL) };
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    // SAFETY: as above.
+    unsafe { libc::kill(-leader, libc::SIGKILL) };
+}
+
+/// In the forked child: the app's cgroup and namespaces, then the
+/// command. Says on the app's stderr what went wrong.
+#[cfg(target_os = "linux")]
+fn enter_and_spawn(
+    req: &Request,
+    run: &Run,
+    fds: Vec<OwnedFd>,
+    caller: RawFd,
+    wr: OwnedFd,
+    user: &str,
+) -> i32 {
+    use std::ffi::OsStr;
+    use std::os::unix::ffi::OsStrExt;
+    use std::os::unix::process::CommandExt;
+    // SAFETY: prctl with integer arguments: this goes if the helper does.
+    unsafe { libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL) };
+    let mut err = std::fs::File::from(fds[2].try_clone().unwrap_or_else(|_| devnull()));
+    // Seen from the host: the app's cgroup, so a pause freezes the command
+    // and a close ends it.
+    let procs = Path::new("/sys/fs/cgroup")
+        .join(run.cgroup.trim_start_matches('/'))
+        .join("cgroup.procs");
+    if let Err(e) = std::fs::write(&procs, b"0") {
+        eprintln!("root-run: {}: {e}", procs.display());
+    }
+    let flags = libc::CLONE_NEWNS
+        | libc::CLONE_NEWPID
+        | libc::CLONE_NEWNET
+        | libc::CLONE_NEWIPC
+        | libc::CLONE_NEWUTS;
+    // SAFETY: setns on a pidfd we hold, in a single-threaded process.
+    if unsafe { libc::setns(caller, flags) } != 0 {
+        let e = std::io::Error::last_os_error();
+        let _ = writeln!(err, "sudo: can't enter the app: {e}");
+        return 1;
+    }
+    let argv0 = OsStr::from_bytes(&req.argv[0]);
+    let mut c = std::process::Command::new(argv0);
+    c.args(req.argv[1..].iter().map(|a| OsStr::from_bytes(a)));
+    c.env_clear();
+    let shown = req
+        .argv
+        .iter()
+        .map(|a| a.as_slice())
+        .collect::<Vec<_>>()
+        .join(&b' ');
+    for (k, v) in root::root_env(req, user, USER_UID, USER_UID, &shown) {
+        c.env(OsStr::from_bytes(&k), OsStr::from_bytes(&v));
+    }
+    let cwd = OsStr::from_bytes(&req.cwd);
+    c.current_dir(if Path::new(cwd).is_dir() {
+        cwd
+    } else {
+        OsStr::new("/")
+    });
+    let mut fds = fds.into_iter();
+    let (Some(i), Some(o), Some(e)) = (fds.next(), fds.next(), fds.next()) else {
+        return 1;
+    };
+    c.stdin(i).stdout(o).stderr(e);
+    // SAFETY: setsid and prctl make syscalls only, without allocating.
+    unsafe {
+        c.pre_exec(|| {
+            libc::setsid();
+            libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL);
+            Ok(())
+        });
+    }
+    let mut child = match c.spawn() {
+        Ok(ch) => ch,
+        Err(e) => {
+            let _ = writeln!(err, "sudo: {}: {e}", argv0.to_string_lossy());
+            return if e.kind() == std::io::ErrorKind::NotFound {
+                127
+            } else {
+                126
+            };
+        }
+    };
+    drop(err);
+    let mut w = std::fs::File::from(wr);
+    let _ = w.write_all(&(child.id() as i32).to_ne_bytes());
+    drop(w);
+    match child.wait() {
+        Ok(st) => {
+            use std::os::unix::process::ExitStatusExt;
+            st.code().unwrap_or_else(|| 128 + st.signal().unwrap_or(0))
+        }
+        Err(_) => 1,
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn devnull() -> OwnedFd {
+    std::fs::OpenOptions::new()
+        .write(true)
+        .open("/dev/null")
+        .map(OwnedFd::from)
+        .unwrap_or_else(|_| {
+            // SAFETY: fd 2 is ours until exit; a dup we own.
+            unsafe { OwnedFd::from_raw_fd(libc::dup(2)) }
+        })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn run(stem: &str, ns: u64) -> Run {
+        Run {
+            stem: stem.into(),
+            pidns: ns,
+            cgroup: format!("/x/gh0st.service/app-{stem}"),
+        }
+    }
+
+    #[test]
+    fn a_grace_holds_for_one_run_of_one_app() {
+        let mut gs = vec![Grace {
+            run: run("zero-net-mon", 7),
+            at: 100,
+        }];
+        assert!(take_grace(&mut gs, &run("zero-net-mon", 7), 200));
+        assert_eq!(gs[0].at, 200, "each command starts it again");
+        assert!(
+            !take_grace(&mut gs, &run("zero-net-mon", 8), 200),
+            "a new run"
+        );
+        assert!(!take_grace(&mut gs, &run("other", 7), 200), "another app");
+        assert!(take_grace(
+            &mut gs,
+            &run("zero-net-mon", 7),
+            200 + GRACE_SECS - 1
+        ));
+        assert!(!take_grace(
+            &mut gs,
+            &run("zero-net-mon", 7),
+            200 + 2 * GRACE_SECS
+        ));
+        assert!(gs.is_empty(), "an old one goes");
+    }
+
+    #[test]
+    fn the_grace_file_round_trips_and_drops_junk() {
+        let gs = vec![Grace {
+            run: run("zero-net-mon", 4026532000),
+            at: 55,
+        }];
+        assert_eq!(parse_grace(&format_grace(&gs)), gs);
+        assert!(parse_grace("../x 1 2 /c\nbad\n").is_empty());
+    }
+}

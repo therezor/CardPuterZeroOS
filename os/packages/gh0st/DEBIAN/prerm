@@ -1,0 +1,7 @@
+#!/bin/sh
+set -e
+# Root access's socket goes with the package: no sandbox is left hiding a
+# path nothing answers.
+if [ "$1" = remove ] && [ -d /run/systemd/system ]; then
+    systemctl disable --now gh0st-root.socket >/dev/null 2>&1 || true
+fi
