@@ -747,7 +747,7 @@ fn scenes(palette: theme::Palette, stock: Option<&Path>, all: bool) -> Vec<(&'st
                     "prompt-stale",
                     ask(&t, Origin::Stale, password(""), 3, false, false),
                 ),
-                // An app granted Root access runs sudo.
+                // An app runs sudo.
                 (
                     "prompt-root",
                     ask(

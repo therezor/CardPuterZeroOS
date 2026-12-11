@@ -33,7 +33,7 @@ pub enum Origin {
     /// An app about to open declares what is off until the user says
     /// (`X-Gh0st-Permissions`), by its desktop file.
     Launch(String),
-    /// An app granted Root access runs sudo: root's helper asks for the
+    /// An app runs sudo: root's helper asks for the
     /// password, by its connection (`rootask`).
     Root(u64),
 }
@@ -145,6 +145,17 @@ impl Prompts {
         if front {
             self.reset();
         }
+    }
+
+    /// The ids of root's waiting questions.
+    pub fn roots(&self) -> Vec<u64> {
+        self.queue
+            .iter()
+            .filter_map(|q| match q.origin {
+                Origin::Root(id) => Some(id),
+                _ => None,
+            })
+            .collect()
     }
 
     /// The front one is answered.

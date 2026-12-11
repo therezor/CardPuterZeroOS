@@ -132,6 +132,24 @@ enum Screen {
     Prompt,
 }
 
+/// Why an app's sudo can't be asked about now: the lock, the dark, or
+/// another app in front. `front` is the stem of the app in front, or of
+/// the one a question parked.
+fn root_guard(
+    screen: Screen,
+    lock_holds: bool,
+    front: Option<&str>,
+    stem: &str,
+) -> Option<&'static str> {
+    match screen {
+        Screen::Locked => Some("the screen is locked"),
+        Screen::Off => Some("the screen is off"),
+        _ if lock_holds => Some("the screen is locked"),
+        _ if front != Some(stem) => Some("the app isn't in front"),
+        _ => None,
+    }
+}
+
 /// Where Esc on the switcher goes back to.
 #[derive(Clone, PartialEq, Eq)]
 enum Back {
@@ -1752,7 +1770,12 @@ impl Shell {
                 }
                 Origin::Portal(id, verb) => self.answer_portal(id, verb, Answer::Deny),
                 Origin::Launch(file) => self.answer_launch(&file, None),
-                Origin::Root(id) => self.answer_root(id, None),
+                // Not the user's no: it doesn't count against the app.
+                Origin::Root(id) => {
+                    if let Some(r) = self.root_ask.as_mut() {
+                        r.busy(id, why);
+                    }
+                }
                 _ => {}
             }
             self.prompts.done();
@@ -1821,6 +1844,20 @@ impl Shell {
                 retry,
                 command,
             } => {
+                // Asked only of a user looking at the app that asks: a
+                // sudo from behind, or under the lock, fails at once.
+                let front = if self.screen == Screen::Prompt {
+                    self.prompt_app.as_deref()
+                } else {
+                    self.tasks.front().map(|t| t.id.as_str())
+                };
+                let front = front.map(|f| f.strip_suffix(".desktop").unwrap_or(f));
+                if let Some(why) = root_guard(self.screen, self.lock_holds(), front, &stem) {
+                    if let Some(r) = self.root_ask.as_mut() {
+                        r.busy(id, why);
+                    }
+                    return;
+                }
                 let name = self
                     .apps
                     .iter()
@@ -1833,6 +1870,7 @@ impl Shell {
                         retry,
                     },
                 });
+                // Lit already (the guard): this only undims.
                 self.light_for_question();
             }
             Event::Done(id) | Event::Gone(id) => self.prompts.remove(&Origin::Root(id)),
@@ -1844,6 +1882,22 @@ impl Shell {
         if self.screen == Screen::Prompt && self.prompts.is_empty() {
             self.prompt_leave();
         }
+        self.dirty = true;
+    }
+
+    /// Root's questions go when the screen locks or goes dark: an app's
+    /// sudo is asked only of a user looking at it.
+    fn drop_root_asks(&mut self, why: &str) {
+        let ids = self.prompts.roots();
+        if ids.is_empty() {
+            return;
+        }
+        if let Some(r) = self.root_ask.as_mut() {
+            for &id in &ids {
+                r.busy(id, why);
+            }
+        }
+        self.prompts.retain(|o| !matches!(o, Origin::Root(_)));
         self.dirty = true;
     }
 
@@ -3282,6 +3336,7 @@ impl Shell {
         if self.debug {
             eprintln!("gh0st shell: dark");
         }
+        self.drop_root_asks("the screen is off");
         // Gone before the panel goes black, and hidden at the wake.
         self.cursor.hide();
         self.sync_cursor(rt::now_ms());
@@ -3464,6 +3519,7 @@ impl Shell {
         if self.debug {
             eprintln!("gh0st shell: locked");
         }
+        self.drop_root_asks("the screen is locked");
         // Nothing queued before the lock may run past it.
         self.pending = None;
         self.services.tell(&ToDaemon::Lock);
@@ -6162,6 +6218,10 @@ impl Shell {
                 }
             }
         } else {
+            let mut argv = argv;
+            if !app.ours {
+                root::own_sudo(&mut argv);
+            }
             argv
         };
         let cgroup = self.cgroups.as_ref().and_then(|c| c.make(&stem));
@@ -6179,8 +6239,10 @@ impl Shell {
                 env.push(("LD_PRELOAD", sandbox::preload(&b)));
             }
         }
-        // Outside a sandbox, our sudo comes first on its PATH.
-        if !sandboxed && iso.grants.root {
+        // Outside a sandbox, our sudo comes first on its PATH, blocked or
+        // not: the helper refuses a blocked app, where the real sudo might
+        // not ask at all.
+        if !sandboxed && !app.ours {
             let path = std::env::var("PATH").unwrap_or_else(|_| root::SECURE_PATH.into());
             env.push(("PATH", format!("{}:{path}", root::SHIM_DIR)));
         }
@@ -7016,19 +7078,9 @@ fn app_keyboard() -> Result<(std::os::fd::OwnedFd, PathBuf), String> {
 
 /// `gh0st audio VERB [PGID]` as a child, since pactl can take a while.
 /// Says, as a notice that stays, that app `id` may have failed for want of
-/// what its sandbox keeps out. Enter opens Settings. Not for an app that
-/// asked for root: our sudo posted its own notice.
+/// what its sandbox keeps out. Enter opens Settings.
 fn sandbox_hint(id: &str, name: &str) {
     let stem = id.strip_suffix(".desktop").unwrap_or(id);
-    // It asked for root: its own notice names Root access, and Isolation
-    // off would not help.
-    if notify::user_dir()
-        .join(stem)
-        .join("sudo.root-asked")
-        .exists()
-    {
-        return;
-    }
     let tag: String = stem
         .chars()
         .map(|c| match c.to_ascii_lowercase() {
@@ -7040,9 +7092,13 @@ fn sandbox_hint(id: &str, name: &str) {
         app: "settings".into(),
         tag: format!("sandbox-{tag}"),
         title: format!("{name} closed as it opened"),
-        body: format!(
-            "Its sandbox may be why. Settings > Apps > {name} turns Isolation off, with your password."
-        ),
+        body: if gh0st_core::root::blocked(stem) {
+            format!("Its Root access is off, or its sandbox may be why: Settings > Apps > {name}.")
+        } else {
+            format!(
+                "Its sandbox may be why. Settings > Apps > {name} turns Isolation off, with your password."
+            )
+        },
         tone: notify::Tone::Warning,
         time: notify::now_secs(),
         ..Notice::default()
@@ -7462,6 +7518,29 @@ fn parse_volume(s: &str) -> Option<(u8, bool)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn root_asks_only_a_user_looking_at_the_app() {
+        let g = |screen, lock, front| root_guard(screen, lock, front, "zero-net-mon");
+        let me = Some("zero-net-mon");
+        assert_eq!(g(Screen::Home, false, me), None, "the app in front");
+        assert_eq!(g(Screen::Prompt, false, me), None, "parked by its own ask");
+        assert_eq!(g(Screen::Locked, false, me), Some("the screen is locked"));
+        assert_eq!(g(Screen::Off, false, me), Some("the screen is off"));
+        assert_eq!(
+            g(Screen::Home, true, me),
+            Some("the screen is locked"),
+            "a lock not yet passed"
+        );
+        assert_eq!(
+            g(Screen::Home, false, Some("other")),
+            Some("the app isn't in front")
+        );
+        assert_eq!(
+            g(Screen::Switcher, false, None),
+            Some("the app isn't in front")
+        );
+    }
 
     #[test]
     fn an_apps_lock_locks_once_over_the_app_or_at_once() {

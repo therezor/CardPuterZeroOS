@@ -67,8 +67,9 @@ The checker reads text. Read the code for these yourself:
   paused.
 - **Upgrades.** Does the new version read what the last one saved?
 - **Both systems.** On stock there is no shell link and no sandbox. On
-  Gh0st OS there is no root and the app may be paused. Does the app
-  handle a missing `GH0ST_SHELL_FD`, a missing helper socket, the network
+  Gh0st OS `sudo` asks the user's password, may be refused or blocked,
+  and the app may be paused. Does the app cope with a failed `sudo`,
+  a missing `GH0ST_SHELL_FD`, a missing helper socket, the network
   turned off?
 
 ## 3. Report

@@ -509,7 +509,8 @@ fn scenes(palette: theme::Palette, all: bool) -> Vec<(&'static str, Canvas)> {
                     "app-nettools",
                     s(PageId::App("raspyjack.desktop".into()), 10),
                 ),
-                // Root access: its switch, and the warning before it goes on.
+                // Root access: on by default, off blocks the app's sudo, and
+                // the warning before it may ask again.
                 (
                     "app-root-access",
                     s(PageId::App("music.desktop".into()), 10),
@@ -524,7 +525,7 @@ fn scenes(palette: theme::Palette, all: bool) -> Vec<(&'static str, Canvas)> {
                         Some(Dialog::Confirm {
                             title: gh0st_settings::app::ROOT_TITLE.into(),
                             line: gh0st_settings::app::ROOT_WARNING.into(),
-                            yes: "give root",
+                            yes: "allow",
                             no: "cancel",
                         }),
                     ),

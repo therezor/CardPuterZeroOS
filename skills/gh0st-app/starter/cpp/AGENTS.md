@@ -14,7 +14,8 @@ or where the user put them. To bring old code into line, read
 - Every package the app runs, links or reads a file from goes in
   `Depends:` in `DEBIAN/control`. Only Debian's Essential packages may be
   assumed.
-- No sudo, no root, no service that starts at boot.
+- No passwordless sudo, no root by default, no service that starts at
+  boot. `sudo` asks the user and may fail: handle it.
 - Run on a PC: `make GH0ST_SDK=<kit for the PC>`, then
   `printf 'down\nenter\nwait 300\n' | ./hello-zero --sim frames`.
 - Build: `make clean && make GH0ST_SDK=<arm64 kit>` on arm64 Linux, then

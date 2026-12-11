@@ -968,12 +968,13 @@ fn remove(pkg: &str) -> Result<(), Failure> {
             eprintln!("gh0st store: isolation: {e}");
         }
     }
-    // Nor does root carry over to an app installed later under the name.
+    // Nor does a block carry over to an app installed later under the
+    // name: it asks, as any app does.
     if let Some(stem) = stem
-        && gh0st_core::root::granted(&stem)
+        && gh0st_core::root::blocked(&stem)
     {
-        let list = std::path::Path::new(gh0st_core::root::GRANTED);
-        if let Err(e) = crate::helper::set_root(list, &stem, false) {
+        let list = std::path::Path::new(gh0st_core::root::BLOCKED);
+        if let Err(e) = crate::helper::set_root_blocked(list, &stem, false) {
             eprintln!("gh0st store: root access: {e}");
         }
     }

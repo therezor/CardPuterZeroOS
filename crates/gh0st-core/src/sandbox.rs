@@ -45,7 +45,8 @@ pub struct Grants {
     /// the helper checks again by cgroup.
     pub nettools: bool,
     /// Root access (`crate::root`): the helper's socket is there for our
-    /// `sudo`. Off until the user turns it on, with the password.
+    /// `sudo`, which asks for the password. Off for ours and for an app the
+    /// user blocked.
     pub root: bool,
 }
 
@@ -508,7 +509,7 @@ pub fn argv_with(
         a.pair("--ro-bind-try", "/dev/null", crate::nettools::SOCKET);
     }
     // sudo is our binary, which asks root's helper. Setuid raises nothing
-    // here, so the real one would only fail; without the grant ours fails
+    // here, so the real one would only fail; for a blocked app ours fails
     // too, and says where the switch is.
     if host.sudo {
         a.pair("--ro-bind", crate::root::SHIM, crate::root::SUDO);
@@ -1094,12 +1095,12 @@ mod tests {
     }
 
     #[test]
-    fn root_access_brings_our_sudo_and_its_socket() {
+    fn every_sandbox_has_our_sudo_and_a_blocked_one_no_socket() {
         let hidden = ["--ro-bind-try", "/dev/null", crate::root::SOCKET];
         let shim = ["--ro-bind", crate::root::SHIM, crate::root::SUDO];
         let off = run(Grants::default());
         assert!(has(&off, &hidden));
-        assert!(has(&off, &shim), "ours, which says where the switch is");
+        assert!(has(&off, &shim), "ours, which says it is blocked");
         let on = run(Grants {
             root: true,
             ..Grants::default()

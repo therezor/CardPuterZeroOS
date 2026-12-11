@@ -1,18 +1,18 @@
-//! Settings > Apps > an app > Root access: on shows the warning first and
-//! only its yes runs the helper. A logging pkexec stands in for the
-//! helper, which here writes no list, so the switch reads off again.
+//! Settings > Apps > an app > Root access: on by default, and off blocks
+//! the app's sudo at once, with no dialog. A logging pkexec stands in for
+//! the helper, which here writes no list, so the switch reads on again.
 
 use std::os::unix::fs::PermissionsExt;
 
 use gh0st_app::testing::Driver;
-use gh0st_settings::app::{Embed, ROOT_TITLE, Settings};
+use gh0st_settings::app::{Embed, Settings};
 use gh0st_settings::model::PageId;
 
 mod common;
 use common::stub_tools;
 
 #[test]
-fn the_warning_comes_before_root_and_only_its_yes_gives_it() {
+fn root_access_is_on_and_off_blocks_at_once() {
     stub_tools();
     let dir = std::env::temp_dir().join(format!("gh0st-settings-root-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
@@ -55,19 +55,14 @@ fn the_warning_comes_before_root_and_only_its_yes_gives_it() {
     let ran = || std::fs::read_to_string(&log).unwrap_or_default();
     // Root access is the page's last row.
     d.keys(&"down\n".repeat(30));
-    d.keys("enter");
-    assert_eq!(d.dialog().map(|(t, _)| t), Some(ROOT_TITLE), "the warning");
     assert!(d.lint().is_empty(), "{:?}", d.lint());
-    d.keys("esc").jobs(2_000);
-    assert_eq!(d.dialog(), None);
-    assert!(!ran().contains("root"), "cancel runs nothing");
-    d.keys("enter");
-    assert_eq!(d.dialog().map(|(t, _)| t), Some(ROOT_TITLE));
     d.keys("enter").jobs(2_000);
+    assert_eq!(d.dialog(), None, "no warning: blocking is safe");
     assert!(
-        ran().contains("gh0st-helper root zero-net-mon on"),
+        ran().contains("gh0st-helper root zero-net-mon off"),
         "{}",
         ran()
     );
+    assert!(!ran().contains(" on"), "{}", ran());
     let _ = std::fs::remove_dir_all(&dir);
 }

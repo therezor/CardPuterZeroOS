@@ -7,7 +7,8 @@ description: Build a new app for the M5Stack CardputerZero that runs on stock fi
 
 Gh0st OS is a lean OS for the M5Stack CardputerZero. It keeps the stock
 app contract, so a stock app runs on it. It also runs every app in a
-sandbox, gives no app root, and shares one keyboard between apps. An app
+sandbox, asks the user's password before any app's `sudo` runs, and
+shares one keyboard between apps. An app
 that follows the rules below works on both.
 
 The device: 320x170 RGB565 screen, a small keyboard, 4 slow cores, 512 MB
@@ -58,8 +59,8 @@ device.
    OS's own: never install there.
 2. **`Exec` starts with an absolute path, or with `python3`, `sh` or
    `bash`.** None of `| & ; < > $ \` or backticks. The launcher hides an
-   entry that breaks this, so a bare `sudo` hides it too. Any `sudo` fails
-   in the sandbox. Give it an `Icon=` too: stock hides an entry without
+   entry that breaks this, so a bare `sudo` hides it too. Run `sudo` for
+   the one command that needs root, not for the whole app (rule 8). Give it an `Icon=` too: stock hides an entry without
    one.
 3. **Find the screen from the environment.** Open `$LV_LINUX_FBDEV_DEVICE`,
    or `/dev/fb_lcd` if it is unset. Ask the driver for the size and the row
@@ -78,12 +79,17 @@ device.
 7. **Exit within 3 s of SIGTERM.** Save your state, then exit. After 3 s
    the OS kills the whole process group with SIGKILL. A child left running
    keeps your app "open", so stop your children too.
-8. **Never need root.** Gh0st gives no app root: `sudo` fails in the
-   sandbox. For raw sockets, capture or monitor mode, run Kali's tools
-   through Network tools: ask with `nettools` (rule 11), and the SDK's
-   `net_tool` runs a listed tool with only `CAP_NET_RAW` and
-   `CAP_NET_ADMIN`, after the user's grant and password. A tool that
-   needs full root stays at the Terminal (`gh0st kali`). For another
+8. **Need root as little as you can.** On Gh0st an app's `sudo` works
+   only after the user types their password on the OS's own prompt,
+   which names your command. Never expect `sudo` without a password: no
+   sudoers file, no `NOPASSWD` (rule 15). `sudo -n` asks all the same.
+   The user can say no, or block your app's `sudo` in Settings; then it
+   exits 1, so show why and carry on. Run `sudo` only while your app is
+   in front: from behind, or under the lock, it fails unasked. Better
+   still, skip root. For raw sockets, capture or monitor mode, run Kali's
+   tools through Network tools: ask with `nettools` (rule 11), and the
+   SDK's `net_tool` runs a listed tool with only `CAP_NET_RAW` and
+   `CAP_NET_ADMIN`, after the user's grant and password. For another
    privilege (a reset, a pin), ship a small system service that does only
    that job, starts from its socket and exits when idle.
    `reference/services.md` has one to copy.
@@ -120,10 +126,11 @@ device.
     load fails, draw with a built-in font. A null font hangs an LVGL app.
     A second font tried only after a declared one fails may stay
     undeclared.
-15. **No sudo, ever, stock included.** No `sudo`, `pkexec` or `doas`, no
-    file in `/etc/sudoers.d`, no `NOPASSWD`, no setuid file, no polkit
-    rule that skips the password. On stock each one gives root to every
-    program of the user.
+15. **No passwordless root, ever, stock included.** No file in
+    `/etc/sudoers.d`, no `NOPASSWD`, no setuid file, no polkit rule that
+    skips the password, no `pkexec` or `doas`. On stock each one gives
+    root to every program of the user. Plain `sudo` that asks is fine
+    (rule 8).
 16. **Services start on demand.** A helper starts from its socket, runs
     as a dynamic user and exits when idle. Work that only matters while
     the app is open runs as the app's child. No unit enabled at boot, no
@@ -249,8 +256,9 @@ On M5's LVGL template? Read `reference/lvgl-template.md` first.
 - [ ] Opens from the home screen on stock and on Gh0st OS.
 - [ ] Keys work. Fn+Tab switches away, and the app comes back drawn whole.
 - [ ] Esc held 3 s closes it, with no process left behind (`ps -ef`).
-- [ ] No `sudo`, `pkexec` or `/root` anywhere in the app. No sudoers
-      file, `NOPASSWD`, setuid file or polkit rule in the package.
+- [ ] `sudo` only for the command that needs root, and the app copes
+      when it fails. No `pkexec` or `/root`. No sudoers file,
+      `NOPASSWD`, setuid file or polkit rule in the package.
 - [ ] No `/dev/fb0`, `/dev/fb1` or `/dev/input/eventN` hardcoded.
 - [ ] No `EVIOCGRAB` (Python: no `.grab()`).
 - [ ] Writes only under `$HOME`.

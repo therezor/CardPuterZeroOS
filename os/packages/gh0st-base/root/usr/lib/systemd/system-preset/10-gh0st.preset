@@ -7,7 +7,7 @@ enable bluetooth.service
 enable fb_load.service
 enable gh0st-grow-root.service
 enable gh0st-setup.service
-# Root access's socket: idle until a granted app runs sudo.
+# Root access's socket: idle until an app runs sudo.
 enable gh0st-root.socket
 # The daily update check (Settings > System > Updates turns it off).
 enable gh0st-update-daily.timer

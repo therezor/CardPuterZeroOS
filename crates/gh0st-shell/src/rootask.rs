@@ -147,21 +147,28 @@ impl Server {
 
     /// The user's answer to question `id`: the password, or no.
     pub fn answer(&mut self, id: u64, pw: Option<&[u8]>) {
+        match pw {
+            Some(pw) => {
+                let mut m = root::answer_ok(pw);
+                self.send(id, &m);
+                gh0st_core::password::wipe(&mut m);
+            }
+            None => self.send(id, root::ANSWER_NO),
+        }
+    }
+
+    /// Question `id` can't be asked now, for this reason.
+    pub fn busy(&mut self, id: u64, why: &str) {
+        self.send(id, &root::answer_busy(why));
+    }
+
+    fn send(&mut self, id: u64, m: &[u8]) {
         let Some(c) = self.conns.iter_mut().find(|c| c.id == id) else {
             return;
         };
         // Short lines to a peer that reads: a blocking write is brief.
         let _ = c.s.set_nonblocking(false);
-        match pw {
-            Some(pw) => {
-                let mut m = root::answer_ok(pw);
-                let _ = c.s.write_all(&m);
-                gh0st_core::password::wipe(&mut m);
-            }
-            None => {
-                let _ = c.s.write_all(root::ANSWER_NO);
-            }
-        }
+        let _ = c.s.write_all(m);
         let _ = c.s.set_nonblocking(true);
     }
 }
@@ -275,6 +282,12 @@ mod tests {
         };
         s.answer(id, None);
         assert_eq!(line(&mut c), "no");
+        c.write_all(b"ask\tx\t0\tls\n").unwrap();
+        let Some(Event::Ask { id, .. }) = poll(&mut s).into_iter().next() else {
+            panic!("no question");
+        };
+        s.busy(id, "the screen is locked");
+        assert_eq!(line(&mut c), "busy\tthe screen is locked");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

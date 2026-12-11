@@ -221,7 +221,7 @@ fn isolation_rows(a: &AppRow) -> Vec<Item> {
             Act::Set(Setting::AppNetTools(f())),
         ));
     }
-    // In a sandbox or not: the helper checks the grant either way.
+    // In a sandbox or not: the helper checks the block list either way.
     if !a.ours {
         rows.push(Item::new(
             "skull",
@@ -2575,13 +2575,16 @@ mod tests {
         s.apps[0].ours = false;
         s.apps[0].input_methods = false;
         s.apps[0].isolation.sandbox = false;
-        // Root access's switch: on asks first (the warning), in app.rs.
+        // Root access's switch, outside a sandbox too: it reads the grant,
+        // which is on unless the user blocked the app.
+        s.apps[0].isolation.grants.root = true;
         let p = build(&id, &s);
         let last = p.item(p.len() - 1).unwrap();
         assert_eq!(
             last.act,
             Act::Set(Setting::AppRoot("zsynth.desktop".into()))
         );
+        assert_eq!(last.value, Value::Toggle(true));
         // Taken out by the user: the switch puts it back.
         s.apps[0].exempt = Some(Exempt::User);
         let p = build(&id, &s);

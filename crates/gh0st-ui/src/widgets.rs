@@ -85,7 +85,7 @@ pub struct Status<'a> {
     /// A Network tool runs with the network caps: a radar, so it is
     /// never on unseen.
     pub tools: bool,
-    /// A command runs as root for an app granted Root access: a skull, so
+    /// A command runs as root for an app, after the password: a skull, so
     /// it is never on unseen.
     pub root: bool,
     /// Notifications waiting: a bell and the count. 0 draws nothing.

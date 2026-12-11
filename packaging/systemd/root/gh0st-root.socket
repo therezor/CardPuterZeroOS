@@ -1,7 +1,7 @@
-# Root access (docs/isolation.md): a granted app's sudo asks here. Every
-# app is the device user, so the mode can't tell them apart: the helper
-# names each caller by its cgroup, and a sandbox without the grant has
-# this path hidden.
+# Root access (docs/isolation.md): an app's sudo asks here. Every app is
+# the device user, so the mode can't tell them apart: the helper names
+# each caller by its cgroup, and the sandbox of a blocked app, or of ours,
+# has this path hidden.
 [Unit]
 Description=Gh0st OS Root access
 

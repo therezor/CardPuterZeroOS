@@ -1,12 +1,13 @@
-//! Root access (docs/isolation.md, Root access): an app the user granted it
-//! may run a command as root through `sudo`, after the user's password.
+//! Root access (docs/isolation.md, Root access): an app's `sudo` runs its
+//! command as root after the user's password, unless the user blocked the
+//! app. Ours never get it.
 //!
-//! In a granted app's sandbox `/usr/bin/sudo` is our binary (`gh0st sudo`),
-//! and outside one it comes first on the app's PATH. It sends the command,
+//! In every sandbox `/usr/bin/sudo` is our binary (`gh0st sudo`), and
+//! outside one it comes first on the app's PATH. It sends the command,
 //! with its stdin, stdout and stderr, to [`SOCKET`], where systemd starts
 //! `gh0st-helper root-run` as root for each connection. The helper names
-//! the app by its cgroup, checks the grant, and asks the shell for the
-//! password over [`ASK`]: the password never enters the sandbox. The
+//! the app by its cgroup, checks the block list, and asks the shell for
+//! the password over [`ASK`]: the password never enters the sandbox. The
 //! command then runs as root in the app's own namespaces and cgroup.
 //!
 //! The wire to the helper is netstrings (`LEN:BYTES,`): the magic, `1` to
@@ -21,20 +22,22 @@ use std::path::Path;
 
 use crate::nettools::{Broken, put, take};
 
-/// The socket systemd holds for the helper. Hidden in every sandbox
-/// without the grant.
+/// The socket systemd holds for the helper. Hidden in the sandbox of a
+/// blocked app and of ours.
 pub const SOCKET: &str = "/run/gh0st-root.sock";
-/// The apps the user granted it. Root's, like `unsandboxed::LIST`: only
-/// `gh0st-helper root`, behind the password, adds to it.
-pub const GRANTED: &str = "/etc/gh0st/root";
+/// The apps the user blocked. Root's, like `unsandboxed::LIST`: only
+/// `gh0st-helper root` changes it, and taking an app off takes the
+/// password.
+pub const BLOCKED: &str = "/etc/gh0st/root-blocked";
+
 /// The shell's socket, in `XDG_RUNTIME_DIR`, where root's helper asks for
 /// the password. The shell takes only root on it.
 pub const ASK: &str = "gh0st-root-ask";
-/// Holds a `sudo` that is the gh0st binary, first on the PATH of a granted
-/// app outside its sandbox.
+/// Holds a `sudo` that is the gh0st binary, first on the PATH of an app
+/// outside its sandbox.
 pub const SHIM_DIR: &str = "/usr/lib/gh0st/root";
-/// What a sandbox binds over [`SUDO`] for a granted app: the gh0st binary,
-/// which runs as `gh0st sudo` under that name.
+/// What a sandbox binds over [`SUDO`]: the gh0st binary, which runs as
+/// `gh0st sudo` under that name.
 pub const SHIM: &str = "/usr/bin/gh0st";
 pub const SUDO: &str = "/usr/bin/sudo";
 /// One file per command running as root, for the top bar's mark: the app
@@ -50,16 +53,40 @@ const MAX_VARS: usize = 512;
 const MAX_FIELD: usize = 128 << 10;
 pub const MAX_REQUEST: usize = 512 << 10;
 
-/// Whether the user granted app `stem`.
-pub fn granted(stem: &str) -> bool {
-    crate::unsandboxed::load(Path::new(GRANTED))
+/// Whether the user blocked app `stem`.
+pub fn blocked(stem: &str) -> bool {
+    crate::unsandboxed::load(Path::new(BLOCKED))
         .iter()
         .any(|s| s == stem)
 }
 
+/// An app's command outside a sandbox, with a leading `sudo` made ours:
+/// the real one, given a passwordless rule, would skip the password and
+/// the block list. A child that names `/usr/bin/sudo` itself still finds
+/// the real one.
+pub fn own_sudo(argv: &mut [std::ffi::OsString]) {
+    if let Some(first) = argv.first_mut()
+        && [&b"sudo"[..], b"/usr/bin/sudo", b"/bin/sudo"]
+            .contains(&std::os::unix::ffi::OsStrExt::as_bytes(first.as_os_str()))
+    {
+        *first = format!("{SHIM_DIR}/sudo").into();
+    }
+}
+
+/// Whether `stem` is one of the OS's own apps, which never run as root.
+/// Root's helper asks this: the installed folder, never the caller's
+/// environment.
+pub fn ours(stem: &str) -> bool {
+    crate::unsandboxed::is_stem(stem)
+        && crate::apps::Dirs::default()
+            .ours
+            .join(format!("{stem}.desktop"))
+            .exists()
+}
+
 /// The list's text, for the helper to write.
-pub fn granted_text(stems: &[String]) -> String {
-    let mut s = String::from("# Apps granted Root access: Settings > Apps.\n");
+pub fn blocked_text(stems: &[String]) -> String {
+    let mut s = String::from("# Apps whose sudo is blocked: Settings > Apps > Root access.\n");
     for st in stems.iter().filter(|s| crate::unsandboxed::is_stem(s)) {
         s.push_str(st);
         s.push('\n');
@@ -503,10 +530,22 @@ pub fn answer_ok(pw: &[u8]) -> Vec<u8> {
 
 pub const ANSWER_NO: &[u8] = b"no\n";
 
+/// The shell's answer when it can't ask now: the screen is locked or off,
+/// or another app is in front. Not the user's no.
+pub fn answer_busy(why: &str) -> Vec<u8> {
+    format!("busy\t{}\n", one_line(why, 100)).into_bytes()
+}
+
 /// The password in a shell's answer line (newline already gone), or None
-/// for no.
+/// for anything else.
 pub fn answer_password(line: &[u8]) -> Option<&[u8]> {
     line.strip_prefix(b"ok\t")
+}
+
+/// Why the shell couldn't ask, in its answer line (newline already gone).
+pub fn answer_busy_why(line: &[u8]) -> Option<String> {
+    line.strip_prefix(b"busy\t")
+        .map(|w| String::from_utf8_lossy(w).into_owned())
 }
 
 /// The variables a command run as root starts with, sudo's way:
@@ -738,6 +777,25 @@ mod tests {
             command: "zero-net-mon-wifiscan scan wlan1".into(),
         };
         assert_eq!(Ask::parse(&q.line()), Some(q));
+        let tab = Ask::Ask {
+            stem: "x".into(),
+            retry: false,
+            command: "a\tb".into(),
+        };
+        assert_eq!(
+            Ask::parse(&tab.line()),
+            Some(Ask::Ask {
+                stem: "x".into(),
+                retry: false,
+                command: "a b".into(),
+            })
+        );
+        let busy = answer_busy("the screen is locked");
+        assert_eq!(
+            answer_busy_why(busy.strip_suffix(b"\n").unwrap()).as_deref(),
+            Some("the screen is locked")
+        );
+        assert_eq!(answer_password(&busy), None, "busy is no password");
         assert_eq!(Ask::parse("done\n"), Some(Ask::Done));
         assert_eq!(Ask::parse("locked\t20\n"), Some(Ask::Locked(20)));
         assert_eq!(Ask::parse("ask\t../x\t0\tls\n"), None);
@@ -804,8 +862,23 @@ mod tests {
     }
 
     #[test]
+    fn a_leading_sudo_outside_a_sandbox_is_ours() {
+        let mut a: Vec<std::ffi::OsString> = ["/usr/bin/sudo", "-n", "--", "/opt/x"]
+            .map(Into::into)
+            .into();
+        own_sudo(&mut a);
+        assert_eq!(a[0], format!("{SHIM_DIR}/sudo").as_str());
+        assert_eq!(a[3], "/opt/x");
+        let mut b: Vec<std::ffi::OsString> = ["/opt/x", "sudo"].map(Into::into).into();
+        own_sudo(&mut b);
+        assert_eq!(b[0], "/opt/x", "only a leading one");
+        let mut c: Vec<std::ffi::OsString> = Vec::new();
+        own_sudo(&mut c);
+    }
+
+    #[test]
     fn the_list_takes_stems_only() {
-        let t = granted_text(&["zero-net-mon".into(), "../x".into()]);
+        let t = blocked_text(&["zero-net-mon".into(), "../x".into()]);
         assert_eq!(crate::unsandboxed::parse(&t), ["zero-net-mon"]);
     }
 

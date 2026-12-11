@@ -14,7 +14,8 @@ or where the user put them. To bring old code into line, read
 - Every package the app runs, links or reads a file from goes in
   `Depends:` in `DEBIAN/control`. Only Debian's Essential packages may be
   assumed.
-- No sudo, no root, no service that starts at boot.
+- No passwordless sudo, no root by default, no service that starts at
+  boot. `sudo` asks the user and may fail: handle it.
 - Run on a PC: `printf 'down\nenter\nwait 300\n' | python3 app.py --sim frames`,
   with the SDK in `vendor/` (`README.md`).
 - Build: `GH0ST_SDK=<kit> ./build-deb.sh`. Every file in this folder

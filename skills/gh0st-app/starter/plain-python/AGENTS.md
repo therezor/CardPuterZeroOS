@@ -14,7 +14,8 @@ or where the user put them. To bring old code into line, read
 - Every package the app runs, links or reads a file from goes in
   `Depends:` in `DEBIAN/control`. Only Debian's Essential packages may be
   assumed.
-- No sudo, no root, no service that starts at boot.
+- No passwordless sudo, no root by default, no service that starts at
+  boot. `sudo` asks the user and may fail: handle it.
 - This app draws every pixel itself and speaks the launcher's contract
   by hand (`gh0st-app/reference/contract.md`). Prefer the SDK starter
   unless it can't do the job.

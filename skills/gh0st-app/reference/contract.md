@@ -165,7 +165,7 @@ Every app runs in a bubblewrap sandbox of its own.
 | | In the sandbox |
 |---|---|
 | User | UID 1000 with its groups (`video`, `audio`, `gpio`, `i2c`, `spi`, `dialout` and more) |
-| Root | None. `sudo`, `pkexec` and `doas` fail |
+| Root | `sudo` runs a command as root after the user's password, on the OS's prompt, while the app is in front. The user can block it. `pkexec` and `doas` fail |
 | Files | The whole filesystem as the system has it, with normal permissions. Home is writable |
 | Home, locked | Shell start files, `~/bin`, `~/.local/bin`, user units and other apps' `gh0st-*` folders are read-only. `~/.ssh` and `~/.gnupg` look empty |
 | Other processes | Only your own |
@@ -176,8 +176,8 @@ Every app runs in a bubblewrap sandbox of its own.
 | Camera, mic | On, unless the user turns them off |
 
 The user can take an app out of the sandbox in Settings > Apps, with their
-password. That gives the whole home and every input device. It still
-gives no root.
+password. That gives the whole home and every input device. `sudo`
+still asks for the password.
 
 ## Files the OS shares
 

@@ -1,7 +1,8 @@
-//! `sudo` for an app granted Root access (`gh0st_core::root`). The sandbox
-//! binds this binary over the real sudo, which raises nothing there. It
-//! sends the command and its stdin, stdout and stderr to root's helper,
-//! then exits as the command did. The password is the shell's to ask.
+//! `sudo` for an app (`gh0st_core::root`). The sandbox binds this binary
+//! over the real sudo, which raises nothing there, and an app outside one
+//! finds it first on its PATH. It sends the command and its stdin, stdout
+//! and stderr to root's helper, then exits as the command did. The
+//! password is the shell's to ask.
 
 use std::ffi::OsString;
 use std::io::{Read, Write};
@@ -68,15 +69,11 @@ pub fn main(args: impl Iterator<Item = OsString>) -> i32 {
         return 1;
     }
     let code = match ask(&req) {
-        Ok(c) => {
-            // Asked and allowed: its notice is old news.
-            let _ =
-                gh0st_core::notify::remove(&gh0st_core::notify::user_dir(), "sudo", "root-asked");
-            c
-        }
-        Err(Refused::NoGrant) => {
-            eprintln!("sudo: Root access is off for this app: Settings > Apps");
-            tell_user();
+        Ok(c) => c,
+        Err(Refused::Blocked) => {
+            eprintln!(
+                "sudo: root is blocked for this app: Settings > Apps > the app > Root access"
+            );
             return 1;
         }
         Err(Refused::Said(e)) => {
@@ -140,8 +137,8 @@ fn std_fd(fd: RawFd) -> Option<OwnedFd> {
 }
 
 enum Refused {
-    /// The socket is hidden: the user hasn't granted it.
-    NoGrant,
+    /// The socket is hidden: the user blocked the app, or it is ours.
+    Blocked,
     Said(String),
 }
 
@@ -151,39 +148,10 @@ impl From<String> for Refused {
     }
 }
 
-/// A notice from the app, which its sandbox files as its own (the shell
-/// names it by its folder): it asked for root, and where the switch is.
-/// Once a run: a mark in the runtime folder, the sandbox's own tmpfs,
-/// keeps an app that tries in a loop from posting it again.
-fn tell_user() {
-    let Some(run) = std::env::var_os("XDG_RUNTIME_DIR") else {
-        return;
-    };
-    let first = std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(std::path::Path::new(&run).join(".gh0st-root-asked"))
-        .is_ok();
-    if !first {
-        return;
-    }
-    let n = gh0st_core::notify::Notice {
-        app: "sudo".into(),
-        tag: "root-asked".into(),
-        title: "Asked to run as root".into(),
-        body: "Root access in Settings > Apps lets it, after your password. Only if you trust it."
-            .into(),
-        tone: gh0st_core::notify::Tone::Warning,
-        time: gh0st_core::notify::now_secs(),
-        ..Default::default()
-    };
-    let _ = gh0st_core::notify::post(&gh0st_core::notify::user_dir(), &n);
-}
-
 fn ask(req: &Request) -> Result<i32, Refused> {
     let mut sock = UnixStream::connect(root::SOCKET).map_err(|e| match e.kind() {
         // /dev/null over the path refuses; no path at all is not found.
-        std::io::ErrorKind::NotFound | std::io::ErrorKind::ConnectionRefused => Refused::NoGrant,
+        std::io::ErrorKind::NotFound | std::io::ErrorKind::ConnectionRefused => Refused::Blocked,
         _ => Refused::Said(format!("root's helper: {e}")),
     })?;
     let stand_ins: Vec<Option<OwnedFd>> = (0..3).map(std_fd).collect();

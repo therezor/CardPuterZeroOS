@@ -61,7 +61,7 @@ error there names the next thing to fix.
 
 | You find | Why it fails or hurts | Fix |
 |---|---|---|
-| `sudo`, `pkexec` or `doas` in `Exec` or the code | No app gets root. `sudo` fails in the Gh0st sandbox, so the app quits at once | Run the app as the user. Move the privileged work into a helper (step 3) |
+| `sudo` for the whole app in `Exec`, or `pkexec` or `doas` | The whole app runs as root, and the user is asked before it can start. `pkexec` and `doas` fail on Gh0st | Run the app as the user. `sudo` only the command that needs root, or move it into a helper (step 3) |
 | A file in `/etc/sudoers.d`, a `NOPASSWD` line, a setuid file, a polkit rule | It gives root without a password to every program of the user, on stock too | Remove it. Move the privileged work into a helper (step 3) |
 | A root service written by `postinst` into `/etc/systemd/system`, enabled at boot | It runs all day outside any sandbox, and apt never removes it | Ship the unit in the `.deb` under `/usr/lib/systemd/system`, as a dynamic user, started by its socket (`services.md`) |
 | A unit shipped in the package that runs the app itself, or runs as root, with `WantedBy=multi-user.target` | The app starts at boot, as root, beside the launcher | Remove it. The launcher starts the app. A helper starts from its socket (`services.md`) |

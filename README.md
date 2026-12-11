@@ -177,22 +177,24 @@ too.
 
 ## 🔑 Apps that need root
 
-Some apps run `sudo`, which is fine, but some developers write apps the
-unsafe way: they expect `sudo` to need no password. Gh0st OS never gives
-that. Either kind works once you turn on Settings > Apps > the app >
-**Root access**, if you trust the app:
+Some apps run `sudo`, which is fine. Some developers write apps the unsafe
+way: they expect `sudo` to need no password. Gh0st OS never gives that, so
+both kinds get the same thing: when the app runs `sudo`, Gh0st OS asks for
+your password and shows the command. The password is never typed into
+the app. One password lasts until the app closes, or until 5 minutes pass
+with no root command. The command stays in the app's sandbox and stops with
+it. A 💀 in the top bar shows while one runs. Gh0st OS only asks while the
+app is in front and the device is unlocked, and after three noes it stops
+asking until the app opens again.
+
+Don't trust an app? Turn off Settings > Apps > the app > **Root access**.
+Its `sudo` then fails without asking. Turning it back on asks you first:
 
 > **Give it root?** It could get you hacked. You wouldn't notice anyway.
 
-From then on, each time the app runs `sudo`, Gh0st OS asks for your
-password and shows the command. The password is never typed into the app.
-One password lasts until the app closes, or until 5 minutes pass with no
-root command. The command stays in the app's sandbox and stops with it. A
-💀 in the top bar shows while one runs.
-
-> ⚠️ Once allowed, the app can do anything as root. Ask its developer to
-> stop relying on passwordless `sudo`: the [app skills](skills/README.md)
-> show how.
+> ⚠️ Once you type the password, the app can do anything as root. Ask its
+> developer to stop relying on passwordless `sudo`: the
+> [app skills](skills/README.md) show how.
 
 ## 🚧 Status
 

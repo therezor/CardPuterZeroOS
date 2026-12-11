@@ -24,11 +24,12 @@ battery, a service starts when it is asked and stops when it is idle.
 
 ## Never
 
-- **No sudo, ever, stock included.** No `sudo`, `pkexec` or `doas` in the
-  app, no file in `/etc/sudoers.d`, no `NOPASSWD`, no setuid or setgid
-  file, no polkit rule that allows without a password. On Gh0st OS every
-  one of them fails, and on stock each one hands root to every program of
-  the user.
+- **No passwordless root, ever, stock included.** No file in
+  `/etc/sudoers.d`, no `NOPASSWD`, no setuid or setgid file, no polkit
+  rule that allows without a password, no `pkexec` or `doas`. On stock
+  each one hands root to every program of the user. Plain `sudo` asks the
+  user's password on Gh0st OS and may be refused: a helper is kinder for
+  work the app does often.
 - **No service that runs as root.** Use `DynamicUser=yes` and only the
   capabilities the job needs. M5's Store refuses a root service too.
 - **No service enabled at boot** unless running all day is the app's

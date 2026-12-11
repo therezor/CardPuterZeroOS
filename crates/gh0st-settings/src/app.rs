@@ -34,11 +34,12 @@ const JOURNALD_DIRS: [&str; 4] = ["etc", "run", "usr/local/lib", "usr/lib"];
 const GOVERNOR: &str = "/sys/devices/system/cpu/cpufreq/policy0/scaling_governor";
 const SINK: &str = "@DEFAULT_AUDIO_SINK@";
 
-/// What a dialog's answer is for.
-/// Root access's warning: short, and honest about who reads it.
+/// Root access's warning before an app's sudo may ask again: short, and
+/// honest about who reads it.
 pub const ROOT_TITLE: &str = "Give it root?";
 pub const ROOT_WARNING: &str = "It could get you hacked. You wouldn't notice anyway.";
 
+/// What a dialog's answer is for.
 enum Ask {
     Confirm(Command),
     WifiPassword(String),
@@ -58,7 +59,7 @@ enum Ask {
     BtPasskey,
     /// Switch to the edge channel, after reading what it means.
     EdgeChannel,
-    /// Root access for app `.0`, after reading what it means.
+    /// Let app `.0`'s sudo ask again, after reading what it means.
     RootAccess(String),
     DeviceName,
     Swap,
@@ -803,19 +804,24 @@ impl Settings {
                     done,
                 );
             }
-            // Root's list. On takes a warning and the password; off takes
-            // neither.
+            // Root's block list. On by default: the app's sudo asks for
+            // the password. Off blocks it at once; on again takes a
+            // warning and the password.
             Setting::AppRoot(file) => {
                 let on = self.app(file).is_some_and(|a| a.isolation.grants.root);
                 if on {
                     let stem = file.strip_suffix(".desktop").unwrap_or(file).to_string();
-                    self.helper(cx, &["root", &stem, "off"], "Root access off");
+                    self.helper(
+                        cx,
+                        &["root", &stem, "off"],
+                        "Root access off: sudo is blocked",
+                    );
                 } else {
                     self.ask(
                         Dialog::Confirm {
                             title: ROOT_TITLE.into(),
                             line: ROOT_WARNING.into(),
-                            yes: "give root",
+                            yes: "allow",
                             no: "cancel",
                         },
                         Ask::RootAccess(file.clone()),
@@ -1472,7 +1478,7 @@ impl Settings {
                 self.helper(
                     cx,
                     &["root", &stem, "on"],
-                    "Root access on: it asks each time",
+                    "Root access on: sudo asks each time",
                 );
             }
             Ask::SharePassword(name) => {

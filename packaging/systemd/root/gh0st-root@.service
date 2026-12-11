@@ -1,5 +1,5 @@
-# One sudo of an app granted Root access (docs/isolation.md). The helper
-# checks the caller and the grant, has the shell ask for the password,
+# One sudo of an app (docs/isolation.md). The helper checks the caller
+# and the block list, has the shell ask for the password,
 # then runs the command as root in the app's namespaces and cgroup.
 [Unit]
 Description=Gh0st OS Root access for an app

@@ -53,7 +53,7 @@ fn main() {
         "boot" => std::process::exit(boot::main(&text(args))),
         "store" => std::process::exit(store::main(&text(args))),
         "kali" => std::process::exit(kali::main(&text(args))),
-        // Root access's stand-in, bound over sudo in a granted app's sandbox.
+        // Root access's stand-in, bound over sudo in every app's sandbox.
         "sudo" => std::process::exit(sudo::main(args)),
         // Paths: any bytes.
         "open" | "xdg-open" => std::process::exit(open::main(&args.collect::<Vec<_>>())),

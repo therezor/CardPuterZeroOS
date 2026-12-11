@@ -834,9 +834,15 @@ class Checker:
             self.r.error("desktop", w, "Exec contains %s. The launcher hides the app." % " ".join(bad),
                          "Put the command in a launcher script and point Exec at it.")
         first = ex.split()[0] if ex.split() else ""
-        if first in ("sudo", "pkexec", "doas", "su"):
-            self.r.error("root", w, "Exec starts with %s. No app gets root." % first,
-                         "Run as the user. Move the privileged part into a helper (reference/services.md).")
+        if first == "sudo":
+            self.r.error("root", w, "Exec starts with sudo, not a path. The launcher hides the app.",
+                         "Run the app as the user and sudo only the command that needs root.")
+        elif first in ("pkexec", "doas", "su") or first.split("/")[-1] in ("pkexec", "doas", "su"):
+            self.r.error("root", w, "Exec starts with %s. It fails on Gh0st OS." % first.split("/")[-1],
+                         "Run as the user. sudo only the command that needs root (rule 8).")
+        elif first.split("/")[-1] == "sudo":
+            self.r.warn("root", w, "Exec starts with sudo: the whole app runs as root, after the user's password.",
+                        "Run the app as the user and sudo only the command that needs root.")
         elif "/" in first and not first.startswith("/"):
             self.r.warn("desktop", w, "Exec starts with a relative path. It works only from /usr/share/APPLaunch.",
                         "Use the absolute path, /usr/share/APPLaunch/%s." % first)
@@ -864,7 +870,7 @@ class Checker:
                 continue
             if p.startswith("etc/sudoers") or "/sudoers.d/" in "/" + p:
                 self.r.error("root", p, "The package ships a sudoers file.",
-                             "Never grant sudo. Move the privileged work into a helper (reference/services.md).")
+                             "Never skip sudo's password. Plain sudo asks it; or use a helper (reference/services.md).")
             if "polkit-1/rules.d/" in p or p.endswith(".pkla"):
                 self.r.error("root", p, "The package ships a polkit rule.",
                              "Never grant privileges without the user's password.")
@@ -902,13 +908,16 @@ class Checker:
         font_guard = False
         for n, line in code_lines(text, ".py" if py else e):
             w = self.where(p, n)
-            if re.search(r"(^|[\s\"'(\[;&|`])(sudo|pkexec|doas)(\s|[\"'])", line):
-                err("root", w, "Runs sudo, pkexec or doas. No app gets root.",
-                             "Run as the user. Move the privileged part into a helper (reference/services.md).")
+            if re.search(r"(^|[\s\"'(\[;&|`])(pkexec|doas)(\s|[\"'])", line):
+                err("root", w, "Runs pkexec or doas. It fails on Gh0st OS.",
+                             "Use sudo, which asks the user's password, or a helper (reference/services.md).")
+            elif re.search(r"(^|[\s\"'(\[;&|`/])sudo(\s|[\"'])", line):
+                self.r.warn("root", w, "Runs sudo. Gh0st OS asks the user's password, and it may fail.",
+                            "Check its exit code and show why. Never expect it to skip the password.")
             if re.search(r"['\"]/root(/|['\"])", line):
                 err("root", w, "Uses /root. The app runs as the user.", "Use paths under $HOME.")
             if re.search(r"(geteuid|getuid)\s*\(\s*\)\s*(!=|==)\s*0", line):
-                self.r.warn("root", w, "Checks for root. The app never has it.")
+                self.r.warn("root", w, "Checks for root. The app runs as the user; only its sudo runs as root.")
             if re.search(r"/dev/fb[0-9]", line):
                 if "FBDEV_DEVICE" in line:
                     self.r.warn("device", w, "Falls back to /dev/fbN when the variable is unset.",

@@ -186,10 +186,10 @@ pub enum Verb {
     Isolation(String, bool),
     /// An app granted Network tools (docs/kali.md), or not.
     NetTools(String, bool),
-    /// Root access for an app (`gh0st_core::root`): on takes the password,
-    /// off doesn't.
+    /// Root access for an app (`gh0st_core::root`): on lets its sudo ask
+    /// again and takes the password; off blocks it and doesn't.
     Root(String, bool),
-    /// One sudo of a granted app, on a socket systemd holds.
+    /// One sudo of an app, on a socket systemd holds.
     RootRun,
     /// One Network tool, for the app on the socket on stdin. Its password
     /// comes in its request, so it is checked there, not here.
@@ -320,8 +320,9 @@ pub(crate) fn set_nettools(path: &Path, stem: &str, on: bool) -> Result<(), Stri
         .map_err(|e| format!("{}: {e}", path.display()))
 }
 
-/// Adds (`on`) or drops `stem` in root's list of apps granted Root access.
-pub(crate) fn set_root(path: &Path, stem: &str, on: bool) -> Result<(), String> {
+/// Adds (`blocked`) or drops `stem` in root's list of apps whose sudo is
+/// blocked.
+pub(crate) fn set_root_blocked(path: &Path, stem: &str, blocked: bool) -> Result<(), String> {
     let dir = path.parent().ok_or("no folder")?;
     std::fs::DirBuilder::new()
         .recursive(true)
@@ -330,10 +331,10 @@ pub(crate) fn set_root(path: &Path, stem: &str, on: bool) -> Result<(), String> 
         .map_err(|e| format!("{}: {e}", dir.display()))?;
     let mut list = unsandboxed::load(path);
     list.retain(|s| s != stem);
-    if on {
+    if blocked {
         list.push(stem.to_string());
     }
-    gh0st_core::config::write_atomic(path, gh0st_core::root::granted_text(&list).as_bytes())
+    gh0st_core::config::write_atomic(path, gh0st_core::root::blocked_text(&list).as_bytes())
         .map_err(|e| format!("{}: {e}", path.display()))
 }
 
@@ -1329,7 +1330,7 @@ fn act(v: Verb) -> Result<(), String> {
         ]),
         Verb::Isolation(stem, on) => set_unsandboxed(Path::new(unsandboxed::LIST), &stem, !on),
         Verb::NetTools(stem, on) => set_nettools(Path::new(nettools::GRANTED), &stem, on),
-        Verb::Root(stem, on) => set_root(Path::new(gh0st_core::root::GRANTED), &stem, on),
+        Verb::Root(stem, on) => set_root_blocked(Path::new(gh0st_core::root::BLOCKED), &stem, !on),
         Verb::RootRun => Ok(()),
         Verb::NetTool => Ok(()),
         Verb::NetTidy => {
