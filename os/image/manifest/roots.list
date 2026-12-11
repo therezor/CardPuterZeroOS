@@ -64,6 +64,7 @@ libspa-0.2-bluetooth    Bluetooth audio: headphones and speakers through PipeWir
 pulseaudio-utils        pactl, which Music and Recorder run
 alsa-utils              amixer, aplay and arecord, which Store apps run; its boot restore is masked
 gh0st                   the shell and Settings
+gh0st-locales           replaceable UI catalogs, Chinese fonts and Pinyin data
 gh0st-term              the terminal
 gh0st-camera            the Camera app and its libcamera helper
 gh0st-media             pictures, video and music, and their helper

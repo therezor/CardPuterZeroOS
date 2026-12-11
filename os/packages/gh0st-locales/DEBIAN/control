@@ -1,0 +1,8 @@
+Package: gh0st-locales
+Version: @LOCALES_VERSION@
+Architecture: all
+Maintainer: Gh0st OS <15324879+therezor@users.noreply.github.com>
+Section: localization
+Priority: optional
+Description: Gh0st OS display languages
+ Runtime English and Simplified Chinese language packs for Gh0st OS.

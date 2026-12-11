@@ -2,6 +2,7 @@
 # Builds Gh0st OS in the build container. Same on the Mac and on CI.
 #   os/build.sh fetch             download and verify the pinned inputs
 #   os/build.sh debs              build our packages
+#   os/build.sh locales           build display catalogs and Pinyin data
 #   os/build.sh camd              the camera helper alone, into os/out/camd
 #   os/build.sh modules           the drivers alone, into os/out/modules
 #   os/build.sh sdk               the SDK v1 kit for C, C++ and Python, into os/out/sdk
@@ -48,7 +49,13 @@ changed() {
 }
 GH0ST_STAMP=$(changed '%ct.%h' crates native assets packaging Cargo.toml Cargo.lock \
     os/packages/gh0st os/packages/gh0st-term os/packages/gh0st-camera os/packages/gh0st-media \
-    os/packages/gh0st-desktop)
+    os/packages/gh0st-desktop ':(exclude)assets/locale' ':(exclude)assets/ime' \
+    ':(exclude)assets/fonts/ZLabs*' ':(exclude)assets/fonts/NotoSansSC-*')
+GH0ST_LOCALES_STAMP=$(changed '%ct' assets/locale assets/ime 'assets/fonts/ZLabs*' 'assets/fonts/NotoSansSC-*' os/packages/gh0st-locales)
+if [ -z "$GH0ST_LOCALES_STAMP" ] ||
+   [ -n "$(git -C "$root" status --porcelain -- assets/locale assets/ime 'assets/fonts/ZLabs*' 'assets/fonts/NotoSansSC-*' os/packages/gh0st-locales)" ]; then
+    GH0ST_LOCALES_STAMP=$SOURCE_DATE_EPOCH
+fi
 # gh0st-camera's Depends pins libcamera exactly: a new pin is a new
 # version, or the repo keeps the old deb under the same name.
 libcamera=$(git -C "$root" log -1 --format='%ct.%h' -G'libcamera' -- os/lock.json)
@@ -77,11 +84,11 @@ GH0ST_WIFI_STAMP=$(max "$wifi" "$wifi_fw")
 # gh0st-kali: its files and the rootfs manifest it carries.
 GH0ST_KALI_STAMP=$(changed '%ct' os/packages/gh0st-kali os/kali/rootfs)
 export SOURCE_DATE_EPOCH GH0ST_GIT_REV GH0ST_STAMP GH0ST_BASE_STAMP GH0ST_PANEL_STAMP GH0ST_WIFI_STAMP \
-    GH0ST_KALI_STAMP
+    GH0ST_KALI_STAMP GH0ST_LOCALES_STAMP
 
 envs=
 for v in SOURCE_DATE_EPOCH GH0ST_GIT_REV GH0ST_STAMP GH0ST_BASE_STAMP GH0ST_PANEL_STAMP GH0ST_WIFI_STAMP \
-    GH0ST_KALI_STAMP \
+    GH0ST_KALI_STAMP GH0ST_LOCALES_STAMP \
     GH0ST_LOG TRACE REPO_PREV REPO_KEY REPO_KEEP REPO_DAYS REPO_MAX_MB \
     STORE_PREV STORE_KEYRING STORE_ONLY SMOKE_CARD SMOKE_SECS; do
     envs="$envs -e $v"

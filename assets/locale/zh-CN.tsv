@@ -1,0 +1,2689 @@
+# Gh0st locale 1 zh-CN
+# Section, stable key and display text, separated by tabs.
+# Territory and city labels from Unicode CLDR 48. See CLDR-LICENSE.txt.
+ui	Give it root?	允许该应用请求根权限？
+ui	It could get you hacked. You wouldn't notice anyway.	这可能使设备在你不知情的情况下受到入侵。
+ui	Its Root access is off, or its sandbox may be why: Settings > Apps > {name}.	可能是根权限已关闭，或应用受沙盒限制。请查看「设置 › 应用 › {name}」。
+ui	Root access	根权限
+ui	Root access off: sudo is blocked	已关闭根权限，sudo 调用会被拒绝
+ui	Root access on: sudo asks each time	已开启根权限，每次调用 sudo 都需输入密码
+ui	Run as root?	以根权限运行？
+ui	{name} wants to run: {command}	{name} 请求执行：{command}
+ui	{name} · root	{name} · 根权限
+ui	 The device restarts at the end.	完成后将重启设备。
+ui	 Gh0st OS restarts at the end.	完成后将重启 Gh0st OS。
+ui	, 	、
+ui	-- press any key --	-- 按任意键继续 --
+ui	0 to {max} MB	请输入 0 至 {max} MB
+ui	1 app	1 个应用
+ui	1 app update	1 项应用更新
+ui	1 item	1 项
+ui	1 notification	1 条通知
+ui	1 security fix	1 项安全修复
+ui	1 to 32 characters	1–32 个字符
+ui	1 unused package	1 个未使用的软件包
+ui	1 update	1 项更新
+ui	1 update ready	有 1 项更新可用
+ui	10 s	10 秒
+ui	1080p sharp	1080p 高清
+ui	12 h	12 小时
+ui	24 h	24 小时
+ui	3 s	3 秒
+ui	720p wide	720p 广角
+ui	8 or more, no spaces	至少 8 个字符，不含空格
+ui	8 to 63 letters, digits or symbols, no spaces	输入 8 至 63 个字母、数字或符号，不能含空格
+ui	A ] is missing	缺少右方括号 ]
+ui	A beta test build	测试版
+ui	A folder can't go inside itself	不能把文件夹移到它自身里面
+ui	A folder has that name	已有同名文件夹
+ui	A letter first, then a to z, digits, - and _	以英文字母开头，只用小写字母、数字、短横线和下划线
+ui	A name can't be empty	名称不能为空
+ui	A name can't have a /	名称不能包含斜杠
+ui	A name can't have a line break here	名称不能包含换行
+ui	A password is needed	需要输入密码
+ui	A program has files open on it. Close it and try again.	有程序正在使用此设备上的文件。请关闭文件后重试。
+ui	A screen down	向下翻一屏
+ui	A screen up	向上翻一屏
+ui	A word over a number key says what it does. See 7? It says Don't. So don't.	数字键上方显示它的功能。看看键 7 上方的提示。
+ui	ABC	英
+ui	About	关于
+ui	Above and below	上下排列
+ui	Access	权限
+ui	Account	账户
+ui	Activities	活动概览
+ui	Add	添加
+ui	Address already in use	地址已被占用
+ui	an install is running	正在安装，请稍候
+ui	Authorization canceled	授权已取消
+ui	Broken pipe	管道已断开
+ui	Can't run "{program}": {error}	无法运行「{program}」：{error}
+ui	Clear selection history	清除选词记录
+ui	Connection aborted	连接已中止
+ui	Connection refused	连接被拒绝
+ui	Connection reset	连接已重置
+ui	Connection timed out	连接超时
+ui	Correction for {spelling}	纠错候选 · {spelling}
+ui	Couldn't clear selection history	无法清除选词记录
+ui	Couldn't get an IP address	无法获取 IP 地址
+ui	Couldn't write	无法写入
+ui	Directory not empty	目录非空
+ui	ffmpeg: no output	FFmpeg 没有生成输出
+ui	File already exists	文件已存在
+ui	Home sort	主页排序
+ui	Host unreachable	无法连接到主机
+ui	Invalid data	数据无效
+ui	Invalid input	输入无效
+ui	Is a directory	该路径指向目录
+ui	Learn from selections	记住选词习惯
+ui	Network device disconnected	网络设备已断开
+ui	Network device is not ready	网络设备尚未就绪
+ui	Network device is unmanaged	网络设备未受管理
+ui	Network unreachable	无法访问网络
+ui	NetworkManager is not running	网络管理服务未运行
+ui	Next-word suggestions	下一词联想
+ui	no app list yet	应用列表尚未生成
+ui	no cpufreq policy	未找到 CPU 频率调节策略
+ui	no device keyboard	未找到设备键盘
+ui	no folder	找不到文件夹
+ui	No network with SSID '{ssid}' found	找不到 SSID 为「{ssid}」的网络
+ui	no session	没有可用的会话
+ui	No space left on device	存储空间不足
+ui	no stderr	无法读取标准错误输出
+ui	no stdout	无法读取标准输出
+ui	No such file or directory	找不到文件或目录
+ui	No suitable network device found	找不到可用的网络设备
+ui	no USB device controller	未找到 USB 设备控制器
+ui	no user made yet	尚未创建用户
+ui	Not a directory	该路径未指向目录
+ui	not a picture ffmpeg reads	FFmpeg 无法读取此图片
+ui	Operation interrupted	操作已中断
+ui	Operation not supported	不支持此操作
+ui	Permission denied	权限不足
+ui	Read-only file system	文件系统为只读
+ui	Resource temporarily unavailable	资源暂不可用
+ui	Rime Ice extension	雾凇拼音扩展
+ui	Select a candidate before typing more	请选择候选后继续输入
+ui	Selection history cleared	已清除选词记录
+ui	add	添加
+ui	Add :port for another port.	使用其他端口时，请在地址后加上 :端口号。
+ui	Add a password	添加密码
+ui	Add input method	添加输入法
+ui	Add it to	添加到
+ui	Add server	添加服务器
+ui	Add your first alarm.	添加第一个闹钟。
+ui	Address	地址
+ui	Advanced	高级
+ui	Africa	非洲
+ui	After	安装后
+ui	After restart, it can access your files.	重启后，应用可以访问你的文件。
+ui	After {count} min	{count} 分钟后
+ui	Ahead 10 s	快进 10 秒
+ui	Ahead 5 s	快进 5 秒
+ui	Alarm	闹钟
+ui	Alarm deleted	已删除闹钟
+ui	Alarm enabled	启用闹钟
+ui	Alarm repeat	重复
+ui	Alarm ringing	闹钟正在响铃
+ui	Alarm set	闹钟已设置
+ui	Alarm set for {time}	{time} 的闹钟
+ui	Alarm time	闹钟时间
+ui	All	全部
+ui	All apps	所有应用
+ui	All files	所有文件
+ui	Allow	允许
+ui	Allow access?	允许访问？
+ui	Allow it without your password, as on stock firmware? Settings > Apps can undo it.	允许此应用免密码使用管理员权限吗？可在「设置 → 应用」撤销。
+ui	Allow once	允许一次
+ui	Allow root?	允许使用管理员权限？
+ui	Already there	已存在
+ui	Also installs {items}, which it uses.	还会安装应用依赖：{items}。
+ui	Alt sends Esc	Alt 发送 Esc
+ui	Always	始终允许
+ui	Always type	始终可输入
+ui	Amber	琥珀
+ui	America	美洲
+ui	An unknown program	未知程序
+ui	Animations	动画
+ui	Another app is using the camera	相机正被其他应用使用
+ui	Another install is running	正在进行另一项安装
+ui	Another install is running. Try again soon	正在进行另一项安装，请稍后再试
+ui	Another program changed this file. Your edits stay until you save over it.	另一个程序修改了此文件。你的改动会保留，直到你保存并覆盖原文件。
+ui	Another server has that name	已有同名的服务器
+ui	Antarctica	南极洲
+ui	Any key closes this.	按任意键关闭。
+ui	App	应用
+ui	App access	应用访问
+ui	App list	应用列表
+ui	App list is up to date	应用目录已是最新
+ui	App switcher	切换应用
+ui	Appearance	外观
+ui	Apply	应用
+ui	Applying…	正在应用…
+ui	Apps	应用
+ui	Apps and updates leave them here	应用和更新通知会显示在这里
+ui	Apps and windows on the TV	外接屏幕上的应用和窗口
+ui	Apps keep their passwords and tokens here, encrypted with your password. An app reads its own; to read another's it needs your yes.	这里用设备密码加密保存应用的密码和令牌。应用可读取自己的条目，访问其他条目需要你的许可。
+ui	Apr	4月
+ui	April	4月
+ui	apt failed	软件包管理器执行失败
+ui	Arctic	北极
+ui	Asia	亚洲
+ui	At once	立即
+ui	At the next start	下次启动时应用
+ui	Atlantic	大西洋
+ui	Aug	8月
+ui	August	8月
+ui	Aurora	极光
+ui	Australia	澳大利亚
+ui	Author	作者
+ui	Auto	自动
+ui	Auto-mount drives	自动挂载 U 盘
+ui	Automatic	自动
+ui	Available	可用
+ui	Back	返回
+ui	Back 10 s	后退 10 秒
+ui	Back 5 s	后退 5 秒
+ui	Back to the panel	返回设备屏幕
+ui	Back to typing	返回输入
+ui	Back; hold to exit	返回，长按退出
+ui	Balanced	均衡
+ui	Battery	电池
+ui	Battery at {percent}%: charge it first	当前电量为 {percent}%，请先充电
+ui	Battery critically low	电量告急
+ui	Battery low	电量低
+ui	Battery low: charge to install	电量低，请充电后安装
+ui	Battery low: shutting down in {seconds} s	电量过低，{seconds} 秒后关机
+ui	Battery very low	电量很低
+ui	Before you start	开始之前
+ui	Black	黑屏
+ui	Black screen	黑屏
+ui	Block root compatibility prompts	阻止管理员兼容提示
+ui	Bluetooth	蓝牙
+ui	Bluetooth didn't turn on	蓝牙未能开启
+ui	Bluetooth is busy. Try again	蓝牙正忙，请重试
+ui	Bluetooth is not running	蓝牙服务未运行
+ui	Bluetooth is off	蓝牙已关闭
+ui	Bluetooth isn't working	蓝牙不可用
+ui	Bluetooth isn't working: {reason}	蓝牙不可用：{reason}
+ui	Bluetooth isn’t working	蓝牙不可用
+ui	Bluetooth name	蓝牙名称
+ui	Bluetooth off	蓝牙已关闭
+ui	Bluetooth refused the keyboard: {error}	蓝牙拒绝连接键盘：{error}
+ui	Bluetooth sent something broken	蓝牙返回了无效数据
+ui	Bluetooth stopped	蓝牙已停止
+ui	Boom	演练
+ui	Boom. Nothing happened. Breathe.	演练完成，什么也没有发生。
+ui	Brightness	亮度
+ui	Browser	浏览器
+ui	Build	构建
+ui	Built in	系统内置
+ui	Built-in choice	系统默认
+ui	By hand	手动
+ui	Can't rename this	无法重命名此项
+ui	Can't run ssh: {detail}	无法运行 ssh：{detail}
+ui	Cannot verify the requested sudo command	无法核实此 sudo 命令
+ui	CAPS	大写
+ui	Changed	修改时间
+ui	China	中国
+ui	Chinese (Pinyin)	中文（拼音）
+ui	Choose	选择
+ui	Close help	关闭帮助
+ui	Closing…	正在关闭…
+ui	COMMAND	命令
+ui	Connecting…	正在连接…
+ui	Connection	连接
+ui	Contour	等高线
+ui	Copy in a terminal	在终端中复制
+ui	Copying	正在复制
+ui	Could not delete the alarm	无法删除闹钟
+ui	Could not open the file	无法打开文件
+ui	Could not preview the ringtone	无法试听铃声
+ui	Could not read alarm settings	无法读取闹钟设置
+ui	Could not save the alarm	无法保存闹钟
+ui	Could not save the file	无法保存文件
+ui	Could not stop the alarm	无法停止闹钟
+ui	Couldn't revoke	无法撤销访问权限
+ui	CPU mode	CPU 模式
+ui	CPU mode: {mode}	CPU 模式：{mode}
+ui	Camera	相机
+ui	Camera may fail	相机可能无法使用
+ui	Camera shutter	相机快门
+ui	Can't ask now	现在无法请求确认
+ui	Can't check the password	无法验证密码
+ui	Can't delete it	无法删除
+ui	Can't eject {name}	无法弹出 {name}
+ui	Can't find {detail}	找不到 {detail}
+ui	Can't find {name}	找不到 {name}
+ui	Can't lock now	现在无法锁定
+ui	Can't move this to the Trash	无法移到回收站
+ui	Can't open that file	无法打开该文件
+ui	Can't open this folder	无法打开此文件夹
+ui	Can't play this file	无法播放此文件
+ui	Can't play this video	无法播放此视频
+ui	Can't power off	无法关机
+ui	Can't reach the desktop: {e}	无法连接桌面：{e}
+ui	Can't reach the server	无法连接服务器
+ui	Can't read the file	无法读取文件
+ui	Can't read this drive	无法读取此驱动器
+ui	Can't restart	无法重启
+ui	Can't save to the card	无法保存到存储卡
+ui	Cancel	取消
+ui	Cancel Pinyin composition	取消拼音
+ui	Caps lock	大写锁定
+ui	Capture	拍摄
+ui	Card	存储卡
+ui	Categories	分类
+ui	Categories as	分类显示方式
+ui	Cell size	字符格大小
+ui	Changed on disk	磁盘上的文件已变更
+ui	Changing the password…	正在修改密码…
+ui	Channel	渠道
+ui	Charge soon	请尽快充电
+ui	Check	检查
+ui	Check daily	每天检查
+ui	Check for updates	检查更新
+ui	Check now	立即检查
+ui	Check the network, then try again	请检查网络后重试
+ui	Checked {time}	上次检查：{time}
+ui	Checking	正在检查
+ui	Checking before installing	正在执行安装前检查
+ui	Checking for updates	正在检查更新
+ui	Checking what it needs	正在检查所需依赖
+ui	Checking…	正在检查…
+ui	Checks daily	每天检查
+ui	Choose a country	选择国家或地区
+ui	Choose folder	选择文件夹
+ui	Cine	电影
+ui	Cleaning up	正在清理
+ui	Clear	清除
+ui	Clear downloads	清理下载
+ui	Clear downloads, {size}	清除下载缓存，可释放 {size}
+ui	Clear history	清除历史
+ui	Clear recent files	清除最近文件
+ui	Clear the clipboard	清空剪贴板
+ui	Clearing the download cache	正在清理下载缓存
+ui	Clock	时钟
+ui	Clock set	时间已设置
+ui	Close	关闭
+ui	Close all	关闭全部
+ui	Close app	关闭应用
+ui	Close file	关闭文件
+ui	Close tab	关闭标签页
+ui	Close window	关闭窗口
+ui	Close without saving	关闭且不保存
+ui	Close {name} to open this file	先关闭 {name} 再打开此文件
+ui	Closing the desktop…	正在关闭桌面…
+ui	Code and text editing for the 320×170 display	适合 320×170 屏幕的代码与文本编辑器
+ui	Code on {name}	{name} 上的配对码
+ui	Comment lines	注释所选行
+ui	Compress to zip	压缩为 ZIP
+ui	Compress works on the card	只能在设备存储上压缩
+ui	Compressing	正在压缩
+ui	Compression	压缩
+ui	Compression: {word}	压缩方式：{word}
+ui	Configured	已设置
+ui	Connect	连接
+ui	Connect a TV or monitor	连接电视或显示器
+ui	Connect on its own	自动连接
+ui	Connected	已连接
+ui	Connected to {name}	已连接 {name}
+ui	Connecting to {server}	正在连接 {server}
+ui	Copied	已复制
+ui	Copied {count} character	已复制 {count} 个字符
+ui	Copied {count} characters	已复制 {count} 个字符
+ui	Copied {count} line	已复制 {count} 行
+ui	Copied {count} lines	已复制 {count} 行
+ui	Copied {items}. Paste with 6	已复制 {items}。按 6 粘贴
+ui	Copy	复制
+ui	Copy it to the card to open it	复制到设备存储后再打开
+ui	Copy it to the card to read it	复制到设备存储后再读取
+ui	Copy or Cut something first	请先复制或剪切
+ui	Copy or Cut, open another folder, then Paste. Mark (4 or Space) takes more than one. Tab flips between two places, A and B. Server passwords stay in the keyring; deleted files wait in the Trash.	复制或剪切后，打开目标文件夹并粘贴。按 4 或空格可标记多项，Tab 在 A、B 两个位置之间切换。服务器密码保存在密钥环里，删除的文件暂存于回收站。
+ui	Could not check password	无法验证密码
+ui	Could not download the extension	无法下载扩展包
+ui	Could not read network settings	无法读取网络设置
+ui	Couldn't act as you	无法以你的身份执行
+ui	Couldn't connect	无法连接
+ui	Couldn't copy that	无法复制
+ui	Couldn't finish	未能完成设置
+ui	Couldn't get the app list	无法获取应用列表
+ui	Couldn't install {title}	无法安装 {title}
+ui	Couldn't load the screenshot	无法载入截图
+ui	Couldn't open that	无法打开此项
+ui	Couldn't open {app}: no sandbox	无法打开 {app}：沙箱不可用
+ui	Couldn't open {app}: {error}	无法打开 {app}：{error}
+ui	Couldn't play there	无法切换到该播放设备
+ui	Couldn't reach {name}	无法连接 {name}
+ui	Couldn't read that picture	无法读取图片
+ui	Couldn't remove {title}	无法移除 {title}
+ui	Couldn't restart the Gh0st OS interface	无法重启Gh0st OS界面
+ui	Couldn't save	保存失败
+ui	Couldn't change input method	无法更改输入法状态
+ui	Couldn't save Pinyin scheme	无法保存拼音方案
+ui	Couldn't save language	无法保存语言
+ui	Couldn't save the pins: {error}	无法保存置顶项：{error}
+ui	Couldn't save the pins: {e}	无法保存置顶项：{e}
+ui	Couldn't save the server list	无法保存服务器列表
+ui	Couldn't start the helper: {e}	无法启动辅助程序：{e}
+ui	Couldn't start the worker: {e}	无法启动后台任务：{e}
+ui	Countries	国家和地区
+ui	Country	国家或地区
+ui	Counts from the next time it opens	从下次打开起生效
+ui	Creative	创意
+ui	Creative & Office	创作与办公
+ui	Ctrl+Space	Ctrl+空格
+ui	Current password	当前密码
+ui	Cursor	光标
+ui	Custom	自定义
+ui	Cut	剪切
+ui	Cut {items}. Paste with 6	已剪切 {items}。按 6 粘贴
+ui	Delete alarm?	删除闹钟？
+ui	Deleted	已删除
+ui	Development	开发
+ui	Digital beep	电子滴滴
+ui	Disconnecting…	正在断开…
+ui	DNS servers	DNS 服务器
+ui	Daily checks off	已关闭每日检查
+ui	Dark	深色
+ui	Date	日期
+ui	Date and time	日期和时间
+ui	Debian only	仅 Debian
+ui	Debian security	Debian 安全更新
+ui	Dec	12月
+ui	December	12月
+ui	Default	默认
+ui	Default apps	默认应用
+ui	Default, packs the most	默认，压缩率最高
+ui	Delete	删除
+ui	Delete for good?	要永久删除吗？
+ui	Delete it?	要删除吗？
+ui	Description	描述
+ui	Desktop	桌面
+ui	Details	详情
+ui	Dev	开发
+ui	Device	设备
+ui	Device and look	设备和外观
+ui	Device name	设备名称
+ui	Device name: {name}	设备名称：{name}
+ui	Device or pipe	设备或管道
+ui	Devices	设备
+ui	Didn't start. Enter tries again	启动失败，按回车重试
+ui	Direct input	直接输入
+ui	Disconnected {name}	已断开 {name}
+ui	Disabled	已停用
+ui	Display	显示
+ui	Does {host} show this code?	{host} 显示的是这个配对码吗？
+ui	Domain	域名
+ui	Don't	别按
+ui	Done	完成
+ui	Down	下
+ui	Download	下载
+ui	Download from	下载来源
+ui	Downloading	正在下载
+ui	Downloading {updates}	正在下载{updates}
+ui	Downloading · {done} of {total}	正在下载 · {done} / {total}
+ui	Downloads	下载
+ui	Downloads cleared	已清理下载缓存
+ui	Drops file cache first	优先释放文件缓存
+ui	EDGE	测试版
+ui	Edit	编辑
+ui	Edit alarm	编辑闹钟
+ui	Edit server	编辑服务器
+ui	Edited	已修改
+ui	Editing	编辑模式
+ui	Edition	版本名称
+ui	Edits to {name}	对 {name} 的修改
+ui	Education	教育
+ui	Eject	弹出
+ui	Eject the drive	弹出驱动器
+ui	Ejecting…	正在弹出…
+ui	Empty Trash	清空废纸篓
+ui	Empty the Trash	清空回收站
+ui	Empty the Trash, {items}?	清空回收站（{items}）？
+ui	Emulators	模拟器
+ui	Enabled	已启用
+ui	Enable input method	启用输入法
+ui	End of file	文件末尾
+ui	English	English
+ui	Enter a time like 07:30	请输入如 07:30 的时间
+ui	Enter checks	按 Enter 验证
+ui	Enter unlocks	按回车解锁
+ui	Esc: menu. Fn Esc sends Esc	Esc 打开菜单，Fn+Esc 发送 Esc
+ui	Ethernet	有线网络
+ui	Europe	欧洲
+ui	Every day	每天
+ui	Every key goes to the host.\nEsc goes back. Fn Esc sends Esc.\nFn Space picks a mode.\nFn 1 to 0: F1 to F10. Fn O, P: F11, F12.\nFn F Z X C: the arrows.\nFn L, M: page up, down. Fn N: End.\nFn Tab: Home. Fn Bksp: Delete.\nFn Q, W, E: play or pause, previous, next.\nFn then Alt: Win, Super or Option with the next key. Twice: alone.\nOn a Mac or an iPhone, Alt is Cmd.	按键会发送到对方设备。Esc 返回，Fn+Esc 发送 Esc，Fn+空格切换模式。Fn+数字键发送 F1–F10，Fn+O/P 发送 F11/F12。Fn+F/Z/X/C 操作方向键，Fn+L/M 翻页，Fn+N 到行尾。Fn+Tab 发送 Home，Fn+退格发送 Delete。Fn+Q/W/E 控制播放、上一首和下一首。先按 Fn 再按 Alt，可让下一个键带上 Win、Super 或 Option。Mac 和 iPhone 上 Alt 对应 Cmd。
+ui	Everywhere	全局快捷键
+ui	Exposure	曝光
+ui	Extract	解压
+ui	Extract here	解压到此处
+ui	Extracted	已解压
+ui	Extracting	正在解压
+ui	F Z X C or the arrows move the pointer: hold to go faster.\nShift moves faster.\nSpace or Enter clicks; hold Space to drag.\nBksp is the right button, P the middle one.\nR and V scroll.\nFn Space picks a mode.\nAn iPhone shows the pointer only with AssistiveTouch on: Settings, Accessibility, Touch.	按 F/Z/X/C 或方向键移动指针，长按或按住 Shift 可加速。空格或回车单击，长按空格拖动。退格右击，P 中击，R 和 V 滚动。Fn+空格切换模式。iPhone 需在「设置 → 辅助功能 → 触控」中开启辅助触控，才会显示指针。
+ui	F/X adjust · Tab switches column	F/X 调整 · Tab 切换栏
+ui	Faded	淡色
+ui	Failed	操作失败
+ui	Fashionable and unreadable.	很时髦，也很保密。
+ui	Fast, packs less	较快，压缩率较低
+ui	Fastest, packs less	最快，压缩率较低
+ui	Feb	2月
+ui	February	2月
+ui	Field sobriety test. Walk the dot to the ring. Straight line, agent.	把圆点移到圆环里，尽量走直线。
+ui	File	文件
+ui	File type	文件类型
+ui	Files	文件
+ui	Files couldn't finish	文件操作未完成
+ui	Files needs an answer	文件操作需要确认
+ui	Fill the screen	填满屏幕
+ui	Find	查找
+ui	Find an app	查找应用
+ui	Find and repeat	搜索并跳到匹配项
+ui	Find in folder	在文件夹中查找
+ui	Find next	查找下一处
+ui	Find: {query}	查找：{query}
+ui	Finding	正在查找
+ui	Fine	精细
+ui	Fit	适应屏幕
+ui	Fitting the picture…	正在调整图片…
+ui	Fixed	固定
+ui	Flash	闪光灯
+ui	Float	浮动
+ui	Float or tile	浮动或平铺
+ui	Flypy	小鹤
+ui	Flypy (Double Pinyin)	小鹤双拼
+ui	Focused	当前窗口
+ui	Folder	文件夹
+ui	Folder for {name}	为 {name} 选择文件夹
+ui	Folder made	已创建文件夹
+ui	Folder to open	要打开的文件夹
+ui	Folders	文件夹
+ui	Folders nest too deep	文件夹层级太深
+ui	Follows the load	随负载调整
+ui	Force quit	强制退出
+ui	Forget	忘记
+ui	Forgetting…	正在取消配对…
+ui	Forgot {name}	已忘记 {name}
+ui	Forgotten. Pair it again to use it.	已忘记此设备。要继续使用，请重新配对。
+ui	Four files are open: close one first	已打开四个文件，请先关闭一个
+ui	Four files are open: close one to keep the edits	已打开四个文件，请先关闭一个以保留修改
+ui	Freed {size} left by the old Store	已清理旧版商店留下的 {size}
+ui	Frees	释放空间
+ui	Friday	星期五
+ui	From	来源
+ui	From its next open, input methods read its keys	下次打开此应用时允许输入法读取按键
+ui	From {time}	从 {time} 开始
+ui	Full Pinyin	全拼
+ui	Full screen	全屏
+ui	Für Elise	致爱丽丝
+ui	GPU memory	GPU 内存
+ui	GPU memory: {size} MB	GPU 内存：{size} MB
+ui	Gallery	相册
+ui	Games	游戏
+ui	Gateway	网关
+ui	Getting	正在获取
+ui	Getting it already	正在读取
+ui	Getting the app list…	正在获取应用列表…
+ui	Gh0st's server lists the apps, signed.\nNo account, no device ID.	应用列表有数字签名。无需账户，也不发送设备 ID。
+ui	Give it a name	输入名称
+ui	Give us your email. Kidding. Type a fake one. Sym, then a key, types its symbol.	输入示例邮箱。先按 Sym，再按对应键即可输入符号。
+ui	Go to line	跳到行
+ui	Gone at restart	重启后清除
+ui	Graduation	完成训练
+ui	Grid	网格
+ui	Hardware	硬件
+ui	Hardware & IoT	硬件与物联网
+ui	Healthy	适中
+ui	Help	帮助
+ui	Hex	十六进制
+ui	Hidden	已隐藏
+ui	Hidden files	隐藏文件
+ui	Hidden network	隐藏网络
+ui	Hide	隐藏
+ui	History	历史
+ui	Hold 7 to self-destruct. Relax, it's a drill. Anything that erases wants a hold, never Enter. Leaving an app is a hold too: Esc. Fn and K switch apps.	长按 7 完成演练。擦除操作需要长按确认。长按 Esc 退出应用，Fn+K 切换应用。
+ui	hold 7 to {action}	长按 7 {action}
+ui	Hold Esc for power	长按 Esc 打开电源菜单
+ui	Hold Esc to close the app	长按 Esc 关闭应用
+ui	Hold Tab to lock	长按 Tab 锁定
+ui	Hold for power	长按打开电源菜单
+ui	Hold to clear all	长按清除全部
+ui	Hold to close all	长按关闭全部
+ui	Hold to exit	长按退出
+ui	Hold to restart	长按重启
+ui	Hold to {action}	长按以{action}
+ui	Holds 1 GHz	固定为 1 GHz
+ui	Holds 600 MHz	固定为 600 MHz
+ui	Home	主页
+ui	Home (location)	主目录
+ui	Home folder	用户目录
+ui	Home layout	主页布局
+ui	Host	主机
+ui	Host settings	主机设置
+ui	Hosts see it while pairing.	配对时，其他设备会看到此名称。
+ui	Hotspot	热点
+ui	Hotspot is on	热点已开启
+ui	Hotspot name	热点名称
+ui	Hotspot off	热点已关闭
+ui	Hotspot on. Wi-Fi is off while it runs	热点已开启。开启期间会断开 Wi-Fi。
+ui	Hotspot password	热点密码
+ui	Hour	小时
+ui	INSERT	插入
+ui	Insert / normal	插入／普通模式
+ui	iPhone: turn on AssistiveTouch for a pointer	请在 iPhone 上开启辅助触控以显示指针
+ui	IPv6 privacy address	IPv6 隐私地址
+ui	IPv6 privacy off	IPv6 隐私已关闭
+ui	IPv6 privacy on	IPv6 隐私已开启
+ui	Icon	图标
+ui	If it shows {code}, pair.	如果对方显示 {code}，请选择配对。
+ui	In	位置
+ui	In {name} on home	已移入主屏幕上的 {name}
+ui	Indian	印度洋
+ui	Info	信息
+ui	Input	输入
+ui	Input method enabled	输入法已启用
+ui	Input methods	输入法
+ui	Install	安装
+ui	Install all	全部安装
+ui	Install {app}?	安装 {app}？
+ui	Install {updates}?	安装{updates}？
+ui	Installed	已安装
+ui	Installing	正在安装
+ui	Installing {updates}	正在安装{updates}
+ui	Isolated from the next time it opens	下次打开此应用时启用隔离
+ui	Isolation	应用隔离
+ui	It asks for your password from now	此应用以后会要求输入密码
+ui	It can still break,\nand the SDK may change.	系统可能不稳定，SDK 也可能变更。
+ui	It didn't come back. Enter tries again.	未能重新连接，按回车重试。
+ui	It ended at once	进程启动后立即退出
+ui	It has other links or its folder is read only. A crash while saving loses it.	文件有其他硬链接，或所在文件夹为只读。保存时如果程序崩溃，文件可能丢失。
+ui	It is in that folder already	已在目标文件夹中
+ui	It is in this folder already	已在此文件夹中
+ui	It isn't there any more	该项目已不存在
+ui	It kept failing to start. Restart the device.	多次启动失败。请重启设备。
+ui	It stopped looking. Enter looks again.	已停止搜索，按回车重新搜索。
+ui	It was never secret. Act surprised.	这本来就不是秘密。
+ui	It {actions} and {last}.	应用{actions}、{last}。
+ui	It {actions}.	应用{actions}。
+ui	Its format, {type}, isn't one Gh0st OS reads.	Gh0st OS 无法读取 {type} 格式。
+ui	Its sandbox may be why. Settings > Apps > {name} turns Isolation off.	可能是应用沙箱导致的。可在「设置 → 应用 → {name}」关闭隔离。
+ui	Jan	1月
+ui	January	1月
+ui	Join	连接
+ui	Join Wi-Fi in Settings, then try again.	请在设置中连接 Wi-Fi，然后重试。
+ui	Join hidden network	连接隐藏网络
+ui	Join the hotspot	连接热点
+ui	Join “{name}”	连接“{name}”
+ui	Join “{ssid}”	加入「{ssid}」
+ui	Joining…	正在连接…
+ui	Jul	7月
+ui	July	7月
+ui	Jun	6月
+ui	June	6月
+ui	Keep RAW (DNG)	保留 RAW（DNG）
+ui	Keep both	保留两者
+ui	Keep copied text when locked	锁屏时保留剪贴板
+ui	Keep it on until it is done.	完成前请保持设备开机。
+ui	Keep logs	保留日志
+ui	Keep the unsaved edits?	保留未保存的修改吗？
+ui	Keep {name} in pairing mode	让 {name} 保持在配对模式
+ui	Kept on the card	保存在存储卡
+ui	Kernel	内核
+ui	Kernel default	内核默认
+ui	Kernel update needs over {battery}%	更新内核需要超过 {battery}% 的电量
+ui	Kernel update needs over {required}%, at {current}%	更新内核需要超过 {required}% 的电量，当前为 {current}%
+ui	Key made	密钥已生成
+ui	Key type	密钥类型
+ui	Keyboard	键盘
+ui	Keyboard mode: Type	输入
+ui	Keyring	钥匙串
+ui	Keys	按键
+ui	Keys go to the TV	按键将发送到外接显示器
+ui	Keys on TV	在电视上输入
+ui	Kind	类型
+ui	Launcher	启动器
+ui	Leave full screen	退出全屏
+ui	Letters, digits and symbols, no spaces	可用字母、数字和符号，不能包含空格
+ui	Lock screen	锁定屏幕
+ui	LOCKED	已锁定
+ui	Language	语言
+ui	Last check	上次检查
+ui	Later	稍后
+ui	Layout	布局
+ui	Learn	学习
+ui	Leave root	退出管理员模式
+ui	Left	左
+ui	Left, right	向左、向右
+ui	Less	减少
+ui	Less RAM for apps	应用可用内存更少
+ui	Less light	降低曝光
+ui	Let go of Tab to lock	松开 Tab 锁定
+ui	Letters, digits and hyphens	字母、数字和连字符
+ui	Letters, digits and hyphens only	仅限字母、数字和连字符
+ui	License	许可证
+ui	Lifestyle	生活
+ui	Light	浅色
+ui	Line	行
+ui	Line end	行尾
+ui	Line numbers	行号
+ui	Line start	行首
+ui	Link	连接
+ui	Link to a folder	文件夹链接
+ui	List	列表
+ui	List packages	查看软件包
+ui	Loading screenshot…	正在加载截图…
+ui	Lock	锁定
+ui	Lock after	自动锁定时间
+ui	Locked. Unlock it with your password.	已锁定，请输入密码解锁。
+ui	Login	登录
+ui	Logs	日志
+ui	Logs: {mode}	日志：{mode}
+ui	Look	画面风格
+ui	Look down	向下查看
+ui	Look left	向左看
+ui	Look right	向右查看
+ui	Look up	向上查看
+ui	Low	低
+ui	MAC address	MAC 地址
+ui	MB, 0 for off	MB，输入 0 关闭
+ui	Macro name	宏名称
+ui	Macros	宏
+ui	Made	已创建
+ui	Made when first on	首次开启时生成
+ui	Magnify	放大
+ui	Magnify grid	放大字符格
+ui	Mains	电源频率
+ui	Make	创建
+ui	Making {name}	正在创建 {name}
+ui	Manual	手动
+ui	Mar	3月
+ui	March	3月
+ui	Mark	标记
+ui	Mark all	标记全部
+ui	Marked	已标记
+ui	Max	最高
+ui	May	5月
+ui	Media	媒体
+ui	Media player	媒体播放器
+ui	Memory	内存
+ui	Menu	菜单
+ui	Menu and help	菜单和帮助
+ui	Mic	麦克风
+ui	Microphone	麦克风
+ui	Minute	分钟
+ui	Mode	模式
+ui	Modes	模式
+ui	Monday	星期一
+ui	Mono	黑白
+ui	More	更多
+ui	More light	提高曝光
+ui	More settings	更多设置
+ui	Motion	运动传感器
+ui	Mouse	鼠标
+ui	Mouse on TV	在电视上使用鼠标
+ui	Move	移动
+ui	Move to Trash	移到废纸篓
+ui	Move to the Trash?	要移到回收站吗？
+ui	Move to workspace {n}	移至工作区 {n}
+ui	Moved	已移动
+ui	Moved to the Trash	已移至废纸篓
+ui	Moving	移动
+ui	Music	音乐
+ui	Mute	静音
+ui	Muted	已静音
+ui	Name	名称
+ui	Name in Places	位置列表中的名称
+ui	Name, empty for none	名称（留空则不设置）
+ui	Name: {name}	名称：{name}
+ui	Needs a password	需要密码
+ui	Needs a user name: join it from the terminal	需要用户名，请在终端中连接
+ui	Needs {needed} free, {free} is	需要 {needed} 可用空间，当前仅剩 {free}
+ui	Neg	负片
+ui	Network	网络
+ui	Network details	网络详情
+ui	Network name	网络名称
+ui	Network name unavailable	无法读取网络名称
+ui	Network security unavailable	无法读取网络安全配置
+ui	Network time	网络校时
+ui	Networks see the device name	网络可看到设备名称
+ui	Never	永不
+ui	New	新建
+ui	New alarm	新建闹钟
+ui	New file	新建文件
+ui	New folder	新建文件夹
+ui	New key: {key}	新的密钥指纹：{key}
+ui	New macro	新建宏
+ui	New password	新密码
+ui	New password again	再次输入新密码
+ui	New tab	新建标签页
+ui	Newer	较新
+ui	Newer match	较新的匹配项
+ui	Newest	最新优先
+ui	Next	下一步
+ui	Next file	下一个文件
+ui	Next lesson	下一课
+ui	Next picture	下一张图片
+ui	Next slide	下一页幻灯片
+ui	Next track	下一曲
+ui	Nice try.	想得美。
+ui	No : or / in a server's name	服务器名称不能包含冒号或斜杠
+ui	No alarms yet	还没有闹钟
+ui	No Bluetooth here	设备没有可用的蓝牙
+ui	No network	无网络连接
+ui	No passwords yet. Add one on 7 at home.	还没有保存密码。在钥匙串首页按 7 添加。
+ui	No recent files	没有最近文件
+ui	No runtime folder: is the session bus up?	找不到运行时目录，请确认会话总线已启动
+ui	No spaces at the ends	开头和结尾不能有空格
+ui	No SSH key yet	还没有 SSH 密钥
+ui	No Wi-Fi networks found	未找到 Wi-Fi 网络
+ui	No app list yet	尚未获取应用列表
+ui	No app matches “{query}”	未找到与「{query}」匹配的应用
+ui	No app opens these	没有应用能打开这种文件
+ui	No app opens this	没有应用可以打开
+ui	No app opens this file	没有应用可以打开此文件
+ui	No app reads another's secrets.	没有应用可读取其他应用的私密数据。
+ui	No app selected	未选择应用
+ui	No apps	没有应用
+ui	No askpass socket	无法打开密码提示通道
+ui	No camera on this device	此设备没有相机
+ui	No camera or video	相机和视频不可用
+ui	No candidates	没有候选词
+ui	No countries found	未找到国家或地区
+ui	No country matches “{name}”	找不到符合“{name}”的国家或地区
+ui	No file chooser	文件选择器不可用
+ui	No files	没有文件
+ui	No free name	找不到可用名称
+ui	No more "{query}"	没有更多「{query}」
+ui	No more prompts	不再询问
+ui	No name matches	没有匹配的名称
+ui	No network time yet. Check these.	暂无网络时间，请核对日期和时间。
+ui	No network: join Wi-Fi in Settings	无网络，请在设置中连接 Wi-Fi
+ui	No new tab: {e}	无法新建标签页：{e}
+ui	No notifications	没有通知
+ui	No password set	未设置密码
+ui	No permission	没有权限
+ui	No permission to open this	没有权限打开此项
+ui	No pictures in ~/Pictures	图片目录中没有图片
+ui	No randomness to make a key with	无法取得生成密钥所需的随机数据
+ui	No results	没有结果
+ui	No saved networks	没有已保存的网络
+ui	No server named {detail}	找不到名为「{detail}」的服务器
+ui	No such line yet	没有这一行
+ui	No system bus: {error}	系统总线不可用：{error}
+ui	No updates	没有可用更新
+ui	No virtual panel: {error}	无法打开虚拟屏幕：{error}
+ui	No Wi-Fi passwords yet.	还没有保存 Wi-Fi 密码。
+ui	No windows yet	还没有窗口
+ui	Nobody paired	没有设备完成配对
+ui	None	无
+ui	Normal	标准
+ui	NORMAL	普通
+ui	Not a place files can be	这里不能存放文件
+ui	Not allowed	未获许可
+ui	Not allowed: polkit rule missing	权限不足，缺少 polkit 规则
+ui	Not an IPv4 address	请输入有效的 IPv4 地址
+ui	Not an archive Files can open	「文件」无法打开这种压缩包
+ui	Not an archive this can open	无法打开该压缩包
+ui	Not as root	无法在管理员模式下执行此操作
+ui	Not as root: copy it to the card first	请先复制到设备存储
+ui	Not available yet	暂不可用
+ui	Not checked	尚未检查
+ui	Not checked yet	尚未检查
+ui	Not connected	未连接
+ui	Not enough free space	可用空间不足
+ui	Not enough memory	内存不足
+ui	Not enough memory for the camera	内存不足，无法启动相机
+ui	Not enough space	可用空间不足
+ui	Not enough space: it needs {need}, {free} is free	空间不足：需要 {need}，剩余 {free}
+ui	Not found	没有找到
+ui	Not in the list any more	已不在列表中
+ui	Not private	未加密
+ui	Not shown	未显示
+ui	not there	目录不存在
+ui	Nothing	无
+ui	Nothing changed.	未作更改。
+ui	Nothing copied	未复制任何内容
+ui	Nothing found. Is it in pairing mode?	没有找到设备。请确认设备已进入配对模式。
+ui	Nothing here	这里是空的
+ui	Nothing kept	不保留
+ui	Nothing leaves an archive: Copy takes from it	压缩包中的文件可以复制出来
+ui	Nothing matches	未找到匹配项
+ui	Nothing needs it now	目前没有软件包依赖它
+ui	Nothing opened lately	没有最近打开的文件
+ui	Nothing shot yet	还没有拍摄内容
+ui	Nothing to compress	没有可压缩的项目
+ui	Nothing to copy	没有可复制的项目
+ui	Nothing to show in this folder	此文件夹没有可显示的内容
+ui	Nothing to update	没有可更新的软件包
+ui	Nothing under way	没有正在进行的任务
+ui	Notices	通知
+ui	Notifications	通知
+ui	Notifications stopped	通知服务已停止
+ui	Nov	11月
+ui	November	11月
+ui	Now say it like you mean it. Press Shift twice for caps lock.	连按两次 Shift 锁定大写，然后输入 OPSEC。
+ui	Once only	仅一次
+ui	OPEN	已解锁
+ui	OS	基础系统
+ui	Oct	10月
+ui	October	10月
+ui	Off	关
+ui	Off from the next time it opens: it can reach all your files	下次打开此应用时关闭隔离，应用可访问你的所有文件
+ui	Off. Enter turns it on	已关闭，按回车开启
+ui	Older	较早
+ui	Older match	较早的匹配项
+ui	Oldest line, cursor	最早一行、光标
+ui	Oldest line, live	最早一行、实时输出
+ui	On	开
+ui	On home, in no folder	直接显示在主页
+ui	On it, open Bluetooth and pick {name}.	在对方设备上打开蓝牙并选择 {name}。
+ui	On the TV	外接显示器
+ui	On the phone: Settings, Bluetooth, tap {name}.	在手机的「设置 → 蓝牙」中点按 {name}。
+ui	Once	仅这次
+ui	One moment	请稍候
+ui	Only a plain file opens here	这里只能打开普通文件
+ui	Only plain files copy as root	使用管理员权限时只能复制普通文件
+ui	Only root mode reads for the page	此页只能在管理员模式下读取
+ui	Open	打开
+ui	Open Files to go on	请打开「文件」以继续
+ui	Open a file	打开文件
+ui	Open a folder to paste into	打开一个文件夹再粘贴
+ui	Open apps close first.	会先关闭打开的应用。
+ui	Open apps close first. To power off, turn the side switch off.	系统会先关闭打开的应用。关机请拨动侧面的电源开关。
+ui	Open as root	以管理员身份打开
+ui	Open file	打开文件
+ui	Open files	打开文件
+ui	Open with	打开方式
+ui	Open, or the main thing	打开或执行主要操作
+ui	Opening the archive	正在打开压缩包
+ui	Order	顺序
+ui	Other	其他
+ui	Other folder	其他文件夹
+ui	Other side	另一侧
+ui	Other…	其他…
+ui	Out	输出
+ui	Output	输出
+ui	Own	独立
+ui	Pacific	太平洋
+ui	Package lists	软件包列表
+ui	Package lists · {done} of {total}	软件包列表 · {done}/{total}
+ui	Packages	软件包
+ui	Page up, down	向上、向下翻页
+ui	Pair	配对
+ui	Pair a Bluetooth speaker to play there	先配对蓝牙音箱再选择输出
+ui	Pair a computer or phone	配对电脑或手机
+ui	Pair adds a computer or phone over Bluetooth.	使用配对，通过蓝牙添加电脑或手机。
+ui	Pair with {host}?	与 {host} 配对？
+ui	Pair with {name}?	与 {name} 配对？
+ui	Paired	已配对
+ui	Paired with {host}	已与 {host} 配对
+ui	Paired with {name}	已与 {name} 配对
+ui	Pairing stopped	配对已停止
+ui	Pairing…	正在配对…
+ui	Palette	配色
+ui	Pan left, right	向左、向右平移
+ui	Paranoia	警戒
+ui	Password	密码
+ui	Password changed	密码已修改
+ui	Password for {name}, 4 or more	{name} 的密码，至少 4 个字符
+ui	Password for {user}	{user} 的密码
+ui	Password not changed	密码未修改
+ui	Password required	需要密码
+ui	Password saved	密码已保存
+ui	Password, 4 or more	密码，至少 4 个字符
+ui	Password, empty if open	密码（开放网络可留空）
+ui	Passwords	密码
+ui	Paste	粘贴
+ui	Paste here	粘贴到此处
+ui	Paste in a terminal	在终端中粘贴
+ui	Pasted the first {n} KB	已粘贴前 {n} KB
+ui	Pause	暂停
+ui	Pending	等待中
+ui	Perfect. We'll never write.	输入正确。
+ui	Performance	性能
+ui	Persistent	持久保存
+ui	Photo	照片
+ui	Pick a colour	选取颜色
+ui	Pick an archive to extract	选择要解压的压缩包
+ui	Pictures	图片
+ui	Pictures, video and music from the card. A helper decodes every file, so one that is damaged can't take the app down.	查看存储卡上的图片、视频和音乐。文件由单独的进程解码，个别文件损坏时仍可继续使用应用。
+ui	Pin	置顶
+ui	Pin an app to move it	先置顶应用，再调整位置
+ui	Pin {name}	置顶 {name}
+ui	Pinned	已置顶
+ui	Pinned {name}	已置顶 {name}
+ui	Pins	引脚
+ui	Pinyin	拼音
+ui	Pinyin scheme	拼音方案
+ui	Pinyin unavailable	拼音词库不可用
+ui	Places	位置
+ui	Play	播放
+ui	Play again	重新播放
+ui	Play or pause	播放或暂停
+ui	Playing	正在播放
+ui	Plug in the charger	请接上充电器
+ui	Plug in the charger to cancel.	接上充电器可取消关机。
+ui	Plug into a computer or phone	请连接电脑或手机
+ui	Points to	指向
+ui	Power	电源
+ui	Power saver	节能
+ui	Power saving	省电
+ui	Power saving off	已关闭省电
+ui	Power saving on	已开启省电
+ui	Press Enter.	按 Enter。
+ui	Press again	再按一次
+ui	Prev	上一步
+ui	Preview	预览
+ui	Previous	上一项
+ui	Previous slide	上一页幻灯片
+ui	Previous track	上一曲
+ui	Previous, next prompt	上一个、下一个提示符
+ui	Privacy	隐私
+ui	Properties	属性
+ui	Put on your tinfoil hat. Turn paranoia up.	打开锡纸帽开关，将警戒调到最高。
+ui	Quality	画质
+ui	Queue	播放队列
+ui	Queued	已排队
+ui	Quit app	退出应用
+ui	Quit safely	安全退出
+ui	RAM only	仅存内存
+ui	REC	录像中
+ui	Radio	无线电
+ui	Radio & Comms	无线电与通信
+ui	Raise your right hand. Promise you won't hack anything. Type opsec to swear.	举起右手。输入 opsec 开始练习。
+ui	Random	随机
+ui	Read only	只读
+ui	Reading	正在读取
+ui	Reading network...	正在读取网络信息…
+ui	Reading…	正在读取…
+ui	Reads the keys of apps you allow	读取你授权的其他应用密钥
+ui	Ready	准备就绪
+ui	Recent	最近文件
+ui	Recent (shortcut)	最近
+ui	Recent apps	最近使用的应用
+ui	Recent changes on it may be lost.	最近的修改可能丢失。
+ui	Recent files	最近文件
+ui	Recent files cleared	最近文件记录已清除
+ui	Reconnect	重新连接
+ui	Reconnecting…	正在重新连接…
+ui	Record	录制
+ui	Recording	正在录制
+ui	Recording without sound	正在无声录制
+ui	Redo	重做
+ui	Refresh	刷新
+ui	Refresh the list	刷新列表
+ui	Reload	重新载入
+ui	Reloaded: changed on disk	文件已变更，已重新载入
+ui	Remember it	记住
+ui	Remember recent files	记住最近打开的文件
+ui	Remove	移除
+ui	Remove the {time} alarm?	删除 {time} 的闹钟？
+ui	Remove unused	移除未使用的软件包
+ui	Remove unused, {size}	移除未用的软件包，可释放 {size}
+ui	Remove {packages}?	移除{packages}？
+ui	Removing	正在移除
+ui	Removing unused packages	正在移除未使用的软件包
+ui	Rename	重命名
+ui	Renamed	已重命名
+ui	Repeat	循环播放
+ui	Repeat from here	从这里开始循环
+ui	Repeat to here	循环到这里
+ui	Replace	替换
+ui	REPLACE	替换
+ui	Replace all	全部替换
+ui	Replace it	替换
+ui	Replace {name}?	替换 {name}？
+ui	Replace “{text}”	替换「{text}」
+ui	Replacing “{detail}” would delete what is copied	替换「{detail}」会删除正在复制的项目
+ui	Replacing “{detail}” would delete what moves	替换「{detail}」会删除正在移动的项目
+ui	Replacing “{name}” would delete what is copied	替换「{name}」会删除正在复制的项目
+ui	Replacing “{name}” would delete what moves	替换「{name}」会删除正在移动的项目
+ui	Reset	重置
+ui	Reset timer	重置计时器
+ui	Resolution	分辨率
+ui	Restart	重启
+ui	Restart needed	需要重启
+ui	Restart once	仅重启这次
+ui	Restart outside the sandbox?	在沙箱外重启应用？
+ui	Restart to apply	重启后生效
+ui	Restart to apply?	要重启以应用设置吗？
+ui	Restart to finish updating	重启以完成更新
+ui	Restart to start the new system	重启后使用新系统
+ui	Restart?	重启？
+ui	Restarting Gh0st OS closes open apps\nand locks the screen	重启 Gh0st OS 会关闭打开的应用并锁屏
+ui	Restarting…	正在重启…
+ui	Restore unsaved edits?	恢复未保存的修改吗？
+ui	Restored {n} edits	已恢复 {n} 处修改
+ui	Retry	重试
+ui	Revoke	撤销许可
+ui	Right	右
+ui	Ringing	响铃中
+ui	Ringtone	铃声
+ui	Ringtones	选择铃声
+ui	Root	管理员权限
+ui	Root mode ended	管理员模式已结束
+ui	Root not allowed: {why}	未授予管理员权限：{why}
+ui	Root setup	以管理员身份安装
+ui	Root without a password from its next open	下次打开此应用时可免密码使用管理员权限
+ui	Root, no password	免密码使用管理员权限
+ui	Row	横排
+ui	Rows	列表
+ui	Run in background	后台运行
+ui	Runs as root	以管理员身份运行
+ui	Runs as root, outside its sandbox	以管理员权限在沙箱外运行
+ui	Runs in background	正在后台运行
+ui	Runs on when you leave it; it may draw over the screen	切换应用后继续运行，可能盖住当前画面
+ui	Save or discard your changes first	请先保存或放弃修改
+ui	Scroll up, down	向上、向下滚动
+ui	Set alarm time	设置闹钟时间
+ui	set by hand	由用户手动设置
+ui	Set one alarm for the next occurrence or every day. Saving a time turns it on. The alarm sounds while the system is running, even with the screen off.	可设置一次或每天响铃。保存时间即启用闹钟。系统运行时，即使息屏也会响铃。
+ui	Set separate alarms for one day, every day, weekdays or weekends. Alarms sound while the system is running, even with the screen off.	每个闹钟可设为仅一次、每天、工作日或周末。系统运行时，即使息屏也会响铃。
+ui	setting the clock needs Linux	需要在 Linux 上设置系统时钟
+ui	short packet	服务器发来的数据包不完整
+ui	Show desktop	显示桌面
+ui	Show next-word suggestions	显示下一词联想
+ui	Speaker	扬声器
+ui	Spotlight	聚焦搜索
+ui	ssh has no pipes	无法与 SSH 进程通信
+ui	SSH key	SSH 密钥
+ui	SSH off	SSH 已关闭
+ui	SSH on	SSH 已开启
+ui	Same folder on both sides	两侧显示同一文件夹
+ui	Same for the rest	其余全部同样处理
+ui	Saturday	星期六
+ui	Save	保存
+ui	Save as	另存为
+ui	Save over the file?	覆盖原文件吗？
+ui	Save {name}?	保存 {name}？
+ui	Saved	已保存
+ui	Saved Wi-Fi	已保存的 Wi-Fi
+ui	Saved password unavailable	无法读取已保存的密码
+ui	Saved {name}	已保存 {name}
+ui	Saved. Reconnect applies it	已保存，重新连接后生效
+ui	Saving	正在保存
+ui	Saving already	正在保存
+ui	Saving: close it when that is done	正在保存，完成后再关闭
+ui	Saving: edit when that is done	正在保存，完成后再编辑
+ui	Saving: open it when that is done	正在保存，完成后再打开
+ui	Saving…	正在保存…
+ui	Scan	扫描
+ui	Scan for devices	扫描设备
+ui	Scanning…	正在扫描…
+ui	Screen off after	熄屏时间
+ui	Screenshot	截图
+ui	Screenshot failed: {error}	截图失败：{error}
+ui	Screenshots	截图
+ui	Scroll back	回看输出
+ui	Scroll mode	滚动模式
+ui	Scroll mode: letters are shortcuts, h lists them	滚动模式下字母是快捷键，按 h 查看
+ui	Scroll up	向上滚动
+ui	Search	搜索
+ui	Secret menu on 8. Find Next lesson. Tell no one. Fn and H list every key.	按 8 打开菜单，选择下一课。Fn+H 可查看快捷键。
+ui	Secrets	秘密
+ui	Security	安全
+ui	Security: {mode}	安全性：{mode}
+ui	Select	选择
+ui	Select all	全选
+ui	Select mode	选择模式
+ui	Send Esc	发送 Esc
+ui	Send Home	发送 Home
+ui	Send device name	发送设备名称
+ui	Sep	9月
+ui	September	9月
+ui	Servers	服务器
+ui	Service	服务
+ui	Set by hand	手动设置
+ui	Set the date in Settings > System, then try again.	请在「设置 → 系统」中设置日期和时间，然后重试。
+ui	Set the side switch to Slave	将侧边开关切到从设备模式
+ui	Settings	设置
+ui	Setup	设置
+ui	Setup runs as root	安装脚本使用管理员权限
+ui	Share Wi-Fi	分享 Wi-Fi
+ui	Share this screenshot?	共享此截图？
+ui	Shoot	拍摄
+ui	Shots	截图
+ui	Show	显示
+ui	Show QR code	显示二维码
+ui	Show a secret	显示密钥
+ui	Show hidden files	显示隐藏文件
+ui	Show on home	在主页显示
+ui	Show what I type	显示输入内容
+ui	Shuffle	随机播放
+ui	Shutter sound	快门声
+ui	Shutting down in {count} s	{count} 秒后关机
+ui	Shutting down.\nThen turn the side switch off.	正在关机。\n然后关闭侧面的电源开关。
+ui	Shutting down…	正在关机…
+ui	Side by side	左右排列
+ui	Signal	信号
+ui	Simplified Chinese	简体中文
+ui	Simplified Chinese (简体中文)	简体中文
+ui	Six digits	六位数字
+ui	Six pairs, like 02:1A:2B:3C:4D:5E	请输入六组，例如 02:1A:2B:3C:4D:5E
+ui	Size	大小
+ui	Skip	跳过
+ui	Skip for now	暂时跳过
+ui	Skip it	跳过
+ui	Skip training	跳过训练
+ui	Skipped {first} and {count} more, which failed	已跳过无法访问的源 {first} 和另外 {count} 个源
+ui	Skipped {name}, which failed	已跳过无法访问的源 {name}
+ui	Slave turns off USB-A, Ethernet and the other USB-C.	从设备模式会关闭 USB-A、以太网和另一个 USB-C 接口。
+ui	Slide	反转片
+ui	Slide {n}	第 {n} 张幻灯片
+ui	Slides	幻灯片
+ui	Slideshow	幻灯片
+ui	Sober. Suspiciously sober.	走得很直，可疑地直。
+ui	Soft	柔和
+ui	Sort	排序
+ui	Sort by	排序方式
+ui	Sound	声音
+ui	Sound on	声音已开启
+ui	Sound track	音轨
+ui	Space marks where it starts	按空格标记起点
+ui	Speed	速度
+ui	Spreadsheet	电子表格
+ui	Stable	稳定版
+ui	Stacked	堆叠
+ui	Start	启动
+ui	Start a Vim count	开始输入 Vim 计数
+ui	Start here	从这里开始
+ui	Start menu	开始菜单
+ui	Start or pause the timer	启动或暂停计时
+ui	Start the show	开始放映
+ui	Start typing	开始输入
+ui	Starting	正在启动
+ui	Starting the desktop…	正在启动桌面…
+ui	Starting the hotspot…	正在启动热点…
+ui	Starting…	正在启动…
+ui	State	状态
+ui	Stay connected behind apps	在后台保持连接
+ui	Stock	原厂
+ui	Stop	停止
+ui	Stop desktop	关闭桌面
+ui	Stop recording	停止录像
+ui	Stop repeating	停止循环
+ui	Stopped	已停止
+ui	Stopping the hotspot…	正在关闭热点…
+ui	Stopping…	正在停止…
+ui	Storage	存储
+ui	Store	应用商店
+ui	Stored by	保存者
+ui	Subtitles	字幕
+ui	Sunday	星期日
+ui	Swap	交换空间
+ui	Swap size	交换空间大小
+ui	Swap: off	交换空间已关闭
+ui	Swap: {mb} MB	交换空间：{mb} MB
+ui	Swappiness	交换倾向
+ui	Swappiness: {word}	交换倾向：{word}
+ui	Swaps apps first	优先交换应用
+ui	Swaps apps sooner	更早交换应用
+ui	Switch app	切换应用
+ui	Switch apps	切换应用
+ui	Switch tab	切换标签页
+ui	Switch input method	切换输入法
+ui	Switch to Edge?	切换到 Edge 渠道？
+ui	Sworn in. We believe you. Mostly.	练习完成。我们暂且相信你。
+ui	Symbols	符号
+ui	System	系统
+ui	System error {code}	系统错误 {code}
+ui	System Tools	系统工具
+ui	System files	系统文件
+ui	System sets what Alt sends (Cmd on a Mac or an iPhone) and the shortcuts, for whatever the USB cable plugs into.	系统类型决定 Alt 发送的按键及其快捷键。例如连接 Mac 或 iPhone 时，Alt 会发送 Cmd。
+ui	System sets what Alt sends (Cmd on a Mac or an iPhone) and the shortcuts.\nStay connected keeps the host linked while another app is in front. It is off for a phone, so the phone's own keyboard comes back.	系统类型决定 Alt 发送的按键及其快捷键。连接 Mac 或 iPhone 时，Alt 会发送 Cmd。开启后台连接可在切换应用后保持连接。手机默认关闭此选项，方便切回手机自己的键盘。
+ui	System sounds	系统音效
+ui	Tabbed	标签页布局
+ui	Task Manager	任务管理器
+ui	TERMINAL	终端
+ui	Text and code	文本与代码
+ui	The editor view is too small	编辑区域太小
+ui	the Gh0st OS source has no Suites line	Gh0st OS 软件源缺少 Suites 字段
+ui	The new password does not meet system requirements	新密码不符合系统要求
+ui	The new password is too short	新密码太短
+ui	The new password is too similar to the old one	新密码与旧密码过于相似
+ui	the password has a NUL in it	密码含有空字符
+ui	The port is 1 to 65535	端口号必须在 1 到 65535 之间
+ui	The server changed mid-update. Try again	更新期间服务器内容发生变化，请重试
+ui	The update server's signature is out of date	更新服务器的签名已过期
+ui	The update source isn't signed right	更新源签名无效
+ui	Too long: 32 bytes at most	过长，最多 32 字节
+ui	Too long: 63 at most	过长，最多 63 个字符
+ui	Too short: 8 or more	过短，至少需要 8 个字符
+ui	TV	外接屏幕
+ui	Tabs	标签页
+ui	Take a photo	拍照
+ui	Taking care	慎用操作
+ui	Target reached after a detour.	绕了点路，挑战成功。
+ui	Target reached in three moves.	三步到达，挑战成功。
+ui	Terminal	终端
+ui	Terminal: {text}	终端：{text}
+ui	Text	文本编辑器
+ui	Text editor	文本编辑器
+ui	Text opens files of any size: only what is on screen is read. Changes stay in memory until you save.	文本编辑器可打开任意大小的文件，只读取当前屏幕所需内容。保存前，修改留在内存中。
+ui	Text size	字号
+ui	Text to type	要输入的文字
+ui	Text {cell}, grid {grid}	字符尺寸 {cell}，网格 {grid}
+ui	That app is gone.	该应用已移除。
+ui	That app isn't running	该应用尚未运行
+ui	That date can't be set	无法设置该日期
+ui	That drive is read only	此驱动器为只读
+ui	That file is gone	该文件已不存在
+ui	That file isn't here any more	文件已不在此处
+ui	That name is taken	该名称已被占用
+ui	That name is taken by the system	该名称由系统保留
+ui	That's on another drive	目标在另一个驱动器上
+ui	The Bluetooth adapter went away	蓝牙适配器已断开
+ui	The Esc key itself	发送 Esc 键
+ui	The Store may be installing. Try again soon.	商店可能正在安装应用，请稍后重试。
+ui	The TV's own	外接显示器原生分辨率
+ui	The Trash is empty	废纸篓是空的
+ui	The app list failed its signature check	应用列表未通过签名校验
+ui	The app list is out of date. Try again later	应用列表已过期，请稍后再试
+ui	The app {risks}.	应用{risks}。
+ui	The apps and their list come from M5Stack. Gh0st signs a copy of the list so it arrives unchanged, but doesn't review the apps. Each runs in its own sandbox, apart from your secrets and other apps. An app's setup can run as root, and some apps ask for root as they run, outside any sandbox: the Store asks before installing one that does. No account, no device ID.	应用和列表来自 M5Stack。Gh0st 为列表副本签名，供设备验证列表完整性。应用内容由发布者负责。通常，每个应用都在自己的沙箱内运行。若安装脚本或应用需要在沙箱外使用管理员权限，商店会在安装前询问。无需账户，也不发送设备 ID。
+ui	The archive has a password: Files can't open it yet	此压缩包有密码保护，「文件」暂时无法打开
+ui	The arrows move the pointer	用方向键移动鼠标指针
+ui	The bars	状态栏和操作栏
+ui	The battery is at {pct}%. Charge it, then install.\nA power cut here can stop the device booting.	电量为 {pct}%。请充电后再安装。\n安装时断电可能导致设备无法启动。
+ui	The camera helper is missing	找不到相机服务
+ui	The camera stopped	相机已停止
+ui	The card is full	存储卡已满
+ui	The clock is behind	系统时间偏早
+ui	The clock is behind: set it in Settings	系统时间落后，请在设置中校准
+ui	The connection closed	连接已关闭
+ui	The daily check skips metered networks.	每日检查会跳过按流量计费的网络。
+ui	The desktop can't make windows.	桌面无法创建窗口。
+ui	The desktop didn't start: {e}	桌面启动失败：{e}
+ui	The desktop ended as it started.	桌面启动后立即退出。
+ui	The desktop isn't up.	桌面尚未启动。
+ui	The desktop runs on a TV or monitor on the HDMI port. Its windows are listed here. Keys on TV sends every key to the focused window, Esc too; Fn+Tab comes back. Fn+Space turns the arrows into a mouse: Enter clicks, Space right-clicks, PgUp and PgDn scroll.	桌面显示在 HDMI 接口连接的电视或显示器上，窗口会列在这里。开启外接键盘控制后，所有按键都会发送到当前窗口，包括 Esc。按 Fn+Tab 返回。Fn+空格切换鼠标模式：回车单击，空格右击，PgUp 和 PgDn 滚动。
+ui	The device name stays private	设备名称不公开
+ui	The device restarts	设备将重启
+ui	The file is damaged	文件已损坏
+ui	The file there now is lost.	原有文件将丢失。
+ui	The file was deleted or moved	文件已删除或移动
+ui	The folder changed: nothing compressed	文件夹已变化，压缩已取消
+ui	The folder changed: nothing deleted	文件夹已变化，删除已取消
+ui	The folder changed: nothing renamed	文件夹已变化，重命名已取消
+ui	The folder isn't empty	文件夹非空
+ui	The host is asleep	对方设备已休眠
+ui	The host stopped pairing	对方设备已停止配对
+ui	The key needs the keyring: unlock it first	请先解锁钥匙串才能使用密钥
+ui	The keyboard is taken: can't ask	键盘正被占用，无法请求确认
+ui	The keyring can't read its file	钥匙串无法读取数据文件
+ui	The keyring isn't running.	钥匙串未运行。
+ui	The keyring stopped	钥匙串已停止
+ui	The media helper is missing	找不到媒体服务
+ui	The media helper keeps stopping	媒体服务反复停止
+ui	The name is for SSH and the terminal.	此用户名用于 SSH 和终端。
+ui	The neighbours heard. Fine.	这下邻居都听见了。
+ui	The new kernel and system start then	重启后启用新内核和系统
+ui	The password again	再次输入密码
+ui	The password is empty	密码不能为空
+ui	The passwords differ	两次输入的密码不一致
+ui	The photo wasn't saved	照片未保存
+ui	The rest is not shown	其余内容未显示
+ui	The rest is not shown.	其余内容未显示。
+ui	The server answered oddly	服务器响应异常
+ui	The server didn't take the user or password	服务器拒绝了用户名或密码
+ui	The server doesn't speak SFTP 3	服务器不支持 SFTP 3
+ui	The server has no SFTP	服务器不支持 SFTP
+ui	The server has no TLS	服务器不支持 TLS
+ui	The server has no home folder	服务器没有用户目录
+ui	The server is full	服务器存储空间已满
+ui	The server refused	服务器拒绝了操作
+ui	The server said: {detail}	服务器返回：{detail}
+ui	The server says no permission	服务器拒绝了访问权限
+ui	The server sent nonsense	服务器发来了无效数据
+ui	The server's certificate isn't trusted	服务器证书不受信任
+ui	The server's key changed since last time. Someone may be in the way, so Files won't connect.	服务器密钥与上次连接时不同。「文件」已断开连接，以防通信遭到拦截。
+ui	The server's key wasn't trusted	服务器密钥不受信任
+ui	The worker stopped	文件处理进程已停止
+ui	There is a key already	已有密钥
+ui	They differ. Type it again.	两次输入不同，请重试。
+ui	This app description contains characters the device can't display.	这段应用说明包含设备无法显示的字符。
+ui	This can't be undone.	此操作无法撤销。
+ui	This device	此设备
+ui	This drive has no Trash: delete it for good instead	此驱动器没有回收站，可以永久删除
+ui	This help	此帮助
+ui	This kind of file can't be shown	无法显示此类型的文件
+ui	This needs the worker	此操作需要后台文件服务
+ui	This security type cannot be shared	无法分享这种安全类型的网络
+ui	Thursday	星期四
+ui	Time	时间
+ui	Time (24 h)	时间（24 小时）
+ui	Time zone	时区
+ui	Time, 24 hour	时间（24 小时制）
+ui	Timer	定时
+ui	Tinfoil hat	锡纸帽
+ui	To {place}	目标：{place}
+ui	Today {time}	今天 {time}
+ui	Too heavy to play smoothly here	设备性能不足，无法流畅播放
+ui	Too large to show	文件太大，无法显示
+ui	Too long	内容过长
+ui	Too long for a QR code	内容太长，无法生成二维码
+ui	Too many attempts. Try again later	尝试次数过多，请稍后再试
+ui	Too many tries. Wait {secs} s	尝试次数过多，请等待 {secs} 秒
+ui	Too many tries: wait a little	尝试次数过多，请稍候
+ui	Too many tries: wait {secs} s	尝试次数过多，请等待 {secs} 秒
+ui	Too much to copy	要复制的内容过多
+ui	Too short: 4 or more	太短，至少 4 个字符
+ui	Tools	工具
+ui	Top bar	顶部栏
+ui	Top of file	文件开头
+ui	Training	训练
+ui	Training complete	训练完成
+ui	Transfers	传输
+ui	Trash	废纸篓
+ui	Trust {host}?	信任 {host}？
+ui	Try again in {count} s	{count} 秒后重试
+ui	Try fewer letters	试试缩短搜索词
+ui	Tuesday	星期二
+ui	Turn Bluetooth on first	请先打开蓝牙
+ui	Turn Wi-Fi on	打开 Wi-Fi
+ui	Turn it on first	请先开启
+ui	Turning Bluetooth on…	正在开启蓝牙…
+ui	Twin bell	机械双铃
+ui	Type	类型
+ui	Type a name	请输入名称
+ui	Type a name or address	输入名称或地址
+ui	Type it as 14:32	按 14:32 的格式输入
+ui	Type it as 2026-11-21	按 2026-11-21 的格式输入
+ui	Type it as 2026-11-21 14:32	请按 2026-11-21 14:32 的格式输入
+ui	Type the code {host} shows	输入 {host} 显示的配对码
+ui	Type the password again	请重新输入密码
+ui	Type the password on a keyboard here, then Enter	在键盘上输入密码，然后按回车
+ui	Type the server's address first	请先输入服务器地址
+ui	Type this code on {host}, then Enter there.	在 {host} 上输入这个配对码，然后按回车。
+ui	Type to find an app	输入应用名称以搜索
+ui	Type {code} on {name}, then Enter	在 {name} 上输入 {code}，然后按回车。
+ui	Typing	打字
+ui	Typing on {host}	正在向 {host} 输入
+ui	Typing over the cable	通过连接线输入
+ui	Typing {done} of {all}	正在输入 {done}/{all}
+ui	Typo. The van outside saw that.	有个错字，再试一次。
+ui	Undo / redo	撤销／重做
+ui	Unexpected end of file	文件意外结束
+ui	Uninstall	卸载
+ui	Unrecognized archive format	无法识别压缩包格式
+ui	Untitled	未命名
+ui	USB cable	USB 连接线
+ui	USB drive	U 盘
+ui	USB drive, {size}	U 盘，{size}
+ui	USB keyboard	USB 键盘
+ui	USB power saving	USB 省电
+ui	Under the screen	屏幕底部操作
+ui	Undo	撤销
+ui	Unknown	未知
+ui	Unlink	断开连接
+ui	Unlock	解锁
+ui	Unlock the keyring	解锁钥匙串
+ui	Unlock with password	使用密码解锁
+ui	Unpin	取消置顶
+ui	Unpin {name}	取消置顶 {name}
+ui	Unpinned	已取消置顶
+ui	Unpinned {name}	已取消置顶 {name}
+ui	Unsaved edits not kept: {e}	无法保留未保存的修改：{e}
+ui	Up	上
+ui	Up and Down move it; Enter when done	按上、下键移动，按 Enter 完成
+ui	Up to date	已是最新
+ui	Up to {n} IP addresses	最多 {n} 个 IP 地址
+ui	Up, down	向上、向下
+ui	Update	更新
+ui	Update Gh0st OS first	请先更新 Gh0st OS
+ui	Update all	全部更新
+ui	Update all, {apps}	更新全部（{apps}）
+ui	Update failed	更新失败
+ui	Update gh0st to open files	请更新 Gh0st OS 后再打开文件
+ui	Update installed	更新已安装
+ui	Update sources	更新来源
+ui	Update the keyring	更新钥匙串
+ui	Updates	更新
+ui	Updating	正在更新
+ui	Uptime	运行时间
+ui	USB power saving off	已关闭 USB 省电
+ui	USB power saving on	已开启 USB 省电
+ui	Use 24-hour time.	请使用 24 小时制。
+ui	Use as wallpaper?	用作壁纸？
+ui	Use F and X to scroll. Use Z, C or Tab to switch columns. Press Enter to keep the selected time.	按 F 或 X 滚动，按 Z、C 或 Tab 切换栏。按回车确认时间。
+ui	Use the right-hand USB-C port.	请使用右侧的 USB-C 接口。
+ui	User	用户
+ui	Uses {items}	使用 {items}
+ui	Version	版本
+ui	Video	视频
+ui	Videos	视频
+ui	View	视图
+ui	View, then edit	先浏览，再编辑
+ui	Viewing	查看模式
+ui	VISUAL	选择
+ui	Vivid	鲜艳
+ui	Volume	音量
+ui	Volume down	减小音量
+ui	Volume up	增大音量
+ui	Wait	请稍候
+ui	Wait for the install to finish	请等待安装完成
+ui	Wait for the transfers to end	请等待传输完成
+ui	Waiting	等待中
+ui	Waiting for Wi-Fi	正在等待 Wi-Fi
+ui	Waiting for a computer or phone	正在等待电脑或手机
+ui	Waiting for {host}	正在等待 {host}
+ui	Wake it and turn its Bluetooth on.	请唤醒对方设备并开启蓝牙。
+ui	Wallpaper	壁纸
+ui	Wallpaper set	已设置壁纸
+ui	We know nothing about you.\nLet's keep it that way.	我们不收集你的信息。\n你的隐私由你掌控。
+ui	Wednesday	星期三
+ui	Weekdays	工作日
+ui	Weekends	周末
+ui	Welcome	欢迎
+ui	Westminster chimes	西敏寺钟声
+ui	Whole lines	整行
+ui	Why	原因
+ui	Wi-Fi	Wi-Fi
+ui	Wi-Fi country	Wi-Fi 地区
+ui	Wi-Fi country: {name}	Wi-Fi 国家或地区：{name}
+ui	Wi-Fi is off	Wi-Fi 已关闭
+ui	Wi-Fi network not found	找不到 Wi-Fi 网络
+ui	Wi-Fi off in the dark	熄屏后关闭 Wi-Fi
+ui	Window	窗口
+ui	Windows	窗口
+ui	With one, servers that know it let Files in with no password.	将公钥添加到服务器后，文件管理器就可以用密钥登录。
+ui	Word left, right	向左、向右跳转一词
+ui	Word processor	文字处理器
+ui	Wrap long lines	长行自动换行
+ui	Wrong current password	当前密码错误
+ui	Wrong password	密码错误
+ui	You can leave. It carries on.	可以离开此页面，操作会继续。
+ui	You can set up to {count} alarms	最多可设置 {count} 个闹钟
+ui	You pressed it. Of course you did.	你果然按了。
+ui	You were never here.\nUnlocked: Phantom, a palette for ghosts.	训练完成。\n已解锁 Phantom 配色。
+ui	You will need it for the lock screen, SSH and changes in Settings.	解锁屏幕、连接 SSH 和修改设置时会用到这个密码。
+ui	Your changes are not saved.	你的改动尚未保存。
+ui	Your name	你的名字
+ui	Your name on this device	此设备上的用户名
+ui	Your password	你的密码
+ui	Your password changed outside Settings. Type the old one.	密码已在设置之外被修改。请输入旧密码。
+ui	Your password opens it for your apps.	用你的密码解锁应用的钥匙串。
+ui	Your picture	自选图片
+ui	Yours	自选
+ui	Gh0st OS default	系统默认
+ui	Gh0st OS restarts	Gh0st OS 将重启
+ui	Gh0st OS restarts. Open apps close	Gh0st OS 将重启，打开的应用会关闭
+ui	Gh0st and Debian	Gh0st OS和 Debian
+ui	Zigzag. We'll call it evasive driving.	走了弯路，就当是在闪避吧。
+ui	Zoom	缩放
+ui	Zoom in	放大
+ui	Zoom out	缩小
+ui	a secret	一项密钥
+ui	allow	允许
+ui	apply	应用
+ui	apps	应用
+ui	ask	每次询问
+ui	ask each time	每次询问
+ui	ask once	询问一次
+ui	back	返回
+ui	backspace	退格
+ui	bar	竖线
+ui	bell in tab {tab}	标签页 {tab} 发出提示音
+ui	block	方块
+ui	bsdtar failed	处理压缩包失败
+ui	bsdtar isn't installed	系统未安装 bsdtar
+ui	bsdtar stopped	处理压缩包时进程停止运行
+ui	camera	相机
+ui	cancel	取消
+ui	changes system files	会修改系统文件
+ui	check now	立即检查
+ui	clear	清除
+ui	click	单击
+ui	click, drag	单击或拖动
+ui	clock, battery, network	时间、电量、网络
+ui	close	关闭
+ui	compress	压缩
+ui	connect	连接
+ui	connected	已连接
+ui	connected (externally)	已连接（由外部管理）
+ui	connecting	正在连接
+ui	connecting (checking IP connectivity)	正在检查 IP 连通性
+ui	connecting (configuring)	正在配置连接
+ui	connecting (getting IP configuration)	正在获取 IP 配置
+ui	connecting (need authentication)	等待身份验证
+ui	connecting (prepare)	正在准备连接
+ui	connecting (starting secondary connections)	正在启动辅助连接
+ui	copy	复制
+ui	create	创建
+ui	curl failed ({detail})	curl 执行失败（退出码 {detail}）
+ui	cut	剪切
+ui	deactivating	正在断开
+ui	default	默认
+ui	delete	删除
+ui	delete {items}	删除 {items}
+ui	deny	拒绝
+ui	discard	放弃
+ui	disconnected	已断开
+ui	done	完成
+ui	down	下
+ui	download	下载
+ui	drop them	放弃修改
+ui	eject	弹出
+ui	empty	空
+ui	erase	擦除
+ui	external display	外接显示器
+ui	failed	连接失败
+ui	faster	更快
+ui	finish	完成
+ui	forget	忘记
+ui	get the list	获取列表
+ui	go on	继续
+ui	help	帮助
+ui	home	主目录
+ui	images	图像
+ui	install	安装
+ui	join	连接
+ui	keep	保留
+ui	keep editing	继续编辑
+ui	kernel {version}	内核 {version}
+ui	keys	按键
+ui	later	稍后
+ui	left	左
+ui	look again	重新扫描
+ui	make this your wallpaper	将此图片设为壁纸
+ui	microphone	麦克风
+ui	middle click	中键单击
+ui	modes	模式
+ui	motion sensor	运动传感器
+ui	mouse	鼠标
+ui	move	移动
+ui	move pin	移动置顶项
+ui	name	名称
+ui	nas.local	例如 nas.local
+ui	nas.local or 192.168.1.5	例如 nas.local 或 192.168.1.5
+ui	network	网络
+ui	new kernel	新内核
+ui	new {version}	新增 {version}
+ui	newer	较新
+ui	next	下一步
+ui	next field	下一栏
+ui	no	否
+ui	none	无
+ui	not now	暂不
+ui	off	关
+ui	ok	确定
+ui	older	较早
+ui	on	开
+ui	on {day} {month}	{month}{day}日
+ui	open	打开
+ui	opens the apps	打开应用菜单
+ui	pan	平移
+ui	panel	设备屏幕
+ui	paste	粘贴
+ui	pick	选取
+ui	pins and Grove	引脚和 Grove 接口
+ui	play	播放
+ui	read only	只读
+ui	read {items}	读取 {items}
+ui	reload	重新载入
+ui	remove	移除
+ui	rename	重命名
+ui	replace	替换
+ui	restart Gh0st OS	重启 Gh0st OS
+ui	restore	恢复
+ui	right	右
+ui	right click	右键单击
+ui	runs setup as root	以管理员权限执行安装脚本
+ui	save	保存
+ui	scan	扫描
+ui	scroll	滚动
+ui	search	搜索
+ui	see your name	查看你的名字
+ui	select	选择
+ui	set	设置
+ui	set in Network	在网络设置中配置
+ui	show	显示
+ui	shutter	快门
+ui	skip	跳过
+ui	ssh-keygen failed: {detail}	密钥生成失败：{detail}
+ui	start	开始
+ui	starts a service	会启动服务
+ui	take the training	开始训练
+ui	text	文本
+ui	the host	对方设备
+ui	the network's	使用网络设置
+ui	then	之后
+ui	to the HDMI port	请插入 HDMI 接口
+ui	today	今天
+ui	today at {time}	今天 {time}
+ui	trust	信任
+ui	try again	重试
+ui	turn it on first	请先开启
+ui	type to find	输入以搜索
+ui	unavailable	不可用
+ui	underline	下划线
+ui	unknown	未知
+ui	unlock	解锁
+ui	unmanaged	未托管
+ui	unused	未使用
+ui	up	上
+ui	view	退出编辑
+ui	volume	音量
+ui	wear it	应用主题
+ui	where you are	当前位置
+ui	with	替换为
+ui	with the next key	随下一个按键发送
+ui	world	全球默认
+ui	yes	是
+ui	yesterday	昨天
+ui	yesterday at {time}	昨天 {time}
+ui	{action} {file}	{action}：{file}
+ui	{action} {items}	{action}{items}
+ui	{app} asks again next time	{app} 下次使用时会再次请求授权
+ui	{app} asks for root. Your password lets it in.	{app} 请求管理员权限。输入密码后才可继续。
+ui	{app} asks.	{app} 请求授权。
+ui	{app} can't use it after this.	删除后，{app} 将无法继续使用。
+ui	{app} didn't start: {error}	无法启动 {app}：{error}
+ui	{app} holds the screen: can't ask	{app} 正占用屏幕，无法弹出确认
+ui	{app} installed	已安装 {app}
+ui	{app} needs sudo.	{app} 请求 sudo。
+ui	{app} removed	已卸载 {app}
+ui	{app} wants the keyring	{app} 请求访问密钥环
+ui	{app} wants to show “{label}”	{app} 请求显示「{label}」
+ui	{app} wants to {what}.	{app} 请求{what}。
+ui	{a} and {b}	{a}、{b}
+ui	{a}, {b} and {count} more	{a}、{b}及其他 {count} 项
+ui	{command} failed	{command} 执行失败
+ui	{count} alarms ringing	{count} 个闹钟正在响铃
+ui	{count} app updates	{count} 项应用更新
+ui	{count} apps	{count} 个应用
+ui	{count} copied	已复制 {count} 项
+ui	{count} cut	已剪切 {count} 项
+ui	{count} days ago	{count} 天前
+ui	{count} min	{count} 分钟
+ui	{count} more wait for the rest of their set	另有 {count} 个软件包在等待同组更新
+ui	{count} notifications	{count} 条通知
+ui	{count} of 4 bars	信号 {count}/4 格
+ui	{count} ready	{count} 项就绪
+ui	{count} s	{count} 秒
+ui	{count} security fixes	{count} 项安全修复
+ui	{count} unused packages	{count} 个未使用的软件包
+ui	{count} updates	{count} 项更新
+ui	{count} updates installed	已安装 {count} 项更新
+ui	{count} updates ready	有 {count} 项更新
+ui	{day} {month} {time}	{month}{day}日 {time}
+ui	{day} {month} {year}, {time}	{year}年{month}{day}日 {time}
+ui	{detail} didn't answer	{detail} 没有响应
+ui	{detail} refused the connection	{detail} 拒绝了连接
+ui	{device} is not paired	尚未与 {device} 配对
+ui	{done} of {total}	{done} / {total}
+ui	{exe} in {app}	{app} 中的 {exe}
+ui	{file} changed since. What you typed opens as a new file.	「{file}」后来有改动。你输入的内容将作为新文件打开。
+ui	{file} closed with {count} edits not saved.	关闭「{file}」时有 {count} 处改动未保存。
+ui	{hours} h {minutes} min	{hours} 小时 {minutes} 分钟
+ui	{items} and {last}	{items}、{last}
+ui	{items}. Empty the Trash to free the space.	{items}。清空回收站可释放空间。
+ui	{items}. This can't be undone.	{items}。此操作无法撤销。
+ui	{label} is ready	{label} 已就绪
+ui	{layout}, grid {grid}	{layout}，网格 {grid}
+ui	{minutes} min	{minutes} 分钟
+ui	{names}. Nothing needs them now. Frees {size}.	目前没有软件包依赖 {names}。移除后可释放 {size} 空间。
+ui	{name} can't be paused	无法暂停 {name}
+ui	{name} closed as it opened	{name} 启动后立即退出
+ui	{name} didn't answer. Is it on and in pairing mode?	{name} 没有响应。请确认设备已打开并进入配对模式。
+ui	{name} didn't take the file	{name} 未接收此文件
+ui	{name} has nothing this device can use	{name} 没有提供本机支持的蓝牙功能
+ui	{name} is closing	{name} 正在关闭
+ui	{name} is in use	{name} 正在使用中
+ui	{name} is not saved	尚未保存 {name}
+ui	{name} is safe to remove	现在可以安全拔出 {name}
+ui	{name} refused to pair	{name} 拒绝配对
+ui	{name} stopped pairing. Try again	{name} 已停止配对。请重试。
+ui	{name} was made before the power went. Its password:	上次断电前已创建账户 {name}。请输入此账户的密码：
+ui	{name} was removed	已拔出 {name}
+ui	{name} was removed without Eject	{name} 未安全弹出就被拔出
+ui	{name} {current} of {total}	{name} {current}/{total}
+ui	{n} characters a US keyboard can't type were left out	已跳过美式键盘无法输入的 {n} 个字符
+ui	{n} items	{n} 项
+ui	{n} more waiting	另有 {n} 项正在等待
+ui	{package} · {done} of {total}	{package} · {done} / {total}
+ui	{percent}%, charging	{percent}%，充电中
+ui	{programs} has files open on it. Close it and try again.	{programs} 正在使用此设备上的文件。请关闭文件后重试。
+ui	{reason}\nClear downloads from the menu (8).	{reason}\n可以在菜单（8）中清理下载。
+ui	{repeat} · Off	{repeat} · 已关闭
+ui	{size} free	剩余 {size}
+ui	{size} to download.	需要下载 {size}。
+ui	{title} changed. Try again	{title} 已变更，请重试
+ui	{title} didn't match the list. Nothing changed	{title} 与列表中的校验值不符，未安装
+ui	{title} needs a package Gh0st OS lacks	{title} 需要Gh0st OS当前没有的软件包
+ui	{title} needs root	{title} 需要管理员权限
+ui	{type} {device}	{type} · {device}
+ui	{used} MB of {total} MB used	已用 {used} MB，共 {total} MB
+ui	{used} of {total} used	已用 {used}，总计 {total}
+ui	{weekday} {day} {month}	{month}{day}日 {weekday}
+ui	{what}. Eject it in Files before you pull it out.	{what}。拔出前请在「文件」中弹出。
+ui	~ is your home folder there.	~ 表示你在服务器上的主目录。
+ui	“{detail}” is taken	名称「{detail}」已被占用
+ui	“{detail}” isn't there any more	「{detail}」已不存在
+ui	“{item}” and {count} more	「{item}」等（另有 {count} 项）
+ui	“{name}” is there.	「{name}」已存在。
+directory	Desktop	桌面
+directory	Documents	文档
+directory	Downloads	下载
+directory	Music	音乐
+directory	Pictures	图片
+directory	Public	公共
+directory	Templates	模板
+directory	Videos	视频
+territory	AC	阿森松岛
+territory	AD	安道尔
+territory	AE	阿拉伯联合酋长国
+territory	AF	阿富汗
+territory	AG	安提瓜和巴布达
+territory	AI	安圭拉
+territory	AL	阿尔巴尼亚
+territory	AM	亚美尼亚
+territory	AO	安哥拉
+territory	AQ	南极洲
+territory	AR	阿根廷
+territory	AS	美属萨摩亚
+territory	AT	奥地利
+territory	AU	澳大利亚
+territory	AW	阿鲁巴
+territory	AX	奥兰群岛
+territory	AZ	阿塞拜疆
+territory	BA	波斯尼亚和黑塞哥维那
+territory	BB	巴巴多斯
+territory	BD	孟加拉国
+territory	BE	比利时
+territory	BF	布基纳法索
+territory	BG	保加利亚
+territory	BH	巴林
+territory	BI	布隆迪
+territory	BJ	贝宁
+territory	BL	圣巴泰勒米
+territory	BM	百慕大
+territory	BN	文莱
+territory	BO	玻利维亚
+territory	BQ	荷属加勒比区
+territory	BR	巴西
+territory	BS	巴哈马
+territory	BT	不丹
+territory	BV	布韦岛
+territory	BW	博茨瓦纳
+territory	BY	白俄罗斯
+territory	BZ	伯利兹
+territory	CA	加拿大
+territory	CC	科科斯（基林）群岛
+territory	CD	刚果（金）
+territory	CF	中非共和国
+territory	CG	刚果（布）
+territory	CH	瑞士
+territory	CI	科特迪瓦
+territory	CK	库克群岛
+territory	CL	智利
+territory	CM	喀麦隆
+territory	CN	中国
+territory	CO	哥伦比亚
+territory	CP	克利珀顿岛
+territory	CQ	萨克岛
+territory	CR	哥斯达黎加
+territory	CU	古巴
+territory	CV	佛得角
+territory	CW	库拉索
+territory	CX	圣诞岛
+territory	CY	塞浦路斯
+territory	CZ	捷克
+territory	DE	德国
+territory	DG	迪戈加西亚岛
+territory	DJ	吉布提
+territory	DK	丹麦
+territory	DM	多米尼克
+territory	DO	多米尼加共和国
+territory	DZ	阿尔及利亚
+territory	EA	休达及梅利利亚
+territory	EC	厄瓜多尔
+territory	EE	爱沙尼亚
+territory	EG	埃及
+territory	EH	西撒哈拉
+territory	ER	厄立特里亚
+territory	ES	西班牙
+territory	ET	埃塞俄比亚
+territory	EU	欧盟
+territory	EZ	欧元区
+territory	FI	芬兰
+territory	FJ	斐济
+territory	FK	福克兰群岛
+territory	FM	密克罗尼西亚
+territory	FO	法罗群岛
+territory	FR	法国
+territory	GA	加蓬
+territory	GB	英国
+territory	GD	格林纳达
+territory	GE	格鲁吉亚
+territory	GF	法属圭亚那
+territory	GG	根西岛
+territory	GH	加纳
+territory	GI	直布罗陀
+territory	GL	格陵兰
+territory	GM	冈比亚
+territory	GN	几内亚
+territory	GP	瓜德罗普
+territory	GQ	赤道几内亚
+territory	GR	希腊
+territory	GS	南乔治亚和南桑威奇群岛
+territory	GT	危地马拉
+territory	GU	关岛
+territory	GW	几内亚比绍
+territory	GY	圭亚那
+territory	HK	中国香港特别行政区
+territory	HM	赫德岛和麦克唐纳群岛
+territory	HN	洪都拉斯
+territory	HR	克罗地亚
+territory	HT	海地
+territory	HU	匈牙利
+territory	IC	加纳利群岛
+territory	ID	印度尼西亚
+territory	IE	爱尔兰
+territory	IL	以色列
+territory	IM	马恩岛
+territory	IN	印度
+territory	IO	英属印度洋领地
+territory	IQ	伊拉克
+territory	IR	伊朗
+territory	IS	冰岛
+territory	IT	意大利
+territory	JE	泽西岛
+territory	JM	牙买加
+territory	JO	约旦
+territory	JP	日本
+territory	KE	肯尼亚
+territory	KG	吉尔吉斯斯坦
+territory	KH	柬埔寨
+territory	KI	基里巴斯
+territory	KM	科摩罗
+territory	KN	圣基茨和尼维斯
+territory	KP	朝鲜
+territory	KR	韩国
+territory	KW	科威特
+territory	KY	开曼群岛
+territory	KZ	哈萨克斯坦
+territory	LA	老挝
+territory	LB	黎巴嫩
+territory	LC	圣卢西亚
+territory	LI	列支敦士登
+territory	LK	斯里兰卡
+territory	LR	利比里亚
+territory	LS	莱索托
+territory	LT	立陶宛
+territory	LU	卢森堡
+territory	LV	拉脱维亚
+territory	LY	利比亚
+territory	MA	摩洛哥
+territory	MC	摩纳哥
+territory	MD	摩尔多瓦
+territory	ME	黑山
+territory	MF	法属圣马丁
+territory	MG	马达加斯加
+territory	MH	马绍尔群岛
+territory	MK	北马其顿
+territory	ML	马里
+territory	MM	缅甸
+territory	MN	蒙古
+territory	MO	中国澳门特别行政区
+territory	MP	北马里亚纳群岛
+territory	MQ	马提尼克
+territory	MR	毛里塔尼亚
+territory	MS	蒙特塞拉特
+territory	MT	马耳他
+territory	MU	毛里求斯
+territory	MV	马尔代夫
+territory	MW	马拉维
+territory	MX	墨西哥
+territory	MY	马来西亚
+territory	MZ	莫桑比克
+territory	NA	纳米比亚
+territory	NC	新喀里多尼亚
+territory	NE	尼日尔
+territory	NF	诺福克岛
+territory	NG	尼日利亚
+territory	NI	尼加拉瓜
+territory	NL	荷兰
+territory	NO	挪威
+territory	NP	尼泊尔
+territory	NR	瑙鲁
+territory	NU	纽埃
+territory	NZ	新西兰
+territory	OM	阿曼
+territory	PA	巴拿马
+territory	PE	秘鲁
+territory	PF	法属波利尼西亚
+territory	PG	巴布亚新几内亚
+territory	PH	菲律宾
+territory	PK	巴基斯坦
+territory	PL	波兰
+territory	PM	圣皮埃尔和密克隆群岛
+territory	PN	皮特凯恩群岛
+territory	PR	波多黎各
+territory	PS	巴勒斯坦领土
+territory	PT	葡萄牙
+territory	PW	帕劳
+territory	PY	巴拉圭
+territory	QA	卡塔尔
+territory	QO	大洋洲边远群岛
+territory	RE	留尼汪
+territory	RO	罗马尼亚
+territory	RS	塞尔维亚
+territory	RU	俄罗斯
+territory	RW	卢旺达
+territory	SA	沙特阿拉伯
+territory	SB	所罗门群岛
+territory	SC	塞舌尔
+territory	SD	苏丹
+territory	SE	瑞典
+territory	SG	新加坡
+territory	SH	圣赫勒拿
+territory	SI	斯洛文尼亚
+territory	SJ	斯瓦尔巴和扬马延
+territory	SK	斯洛伐克
+territory	SL	塞拉利昂
+territory	SM	圣马力诺
+territory	SN	塞内加尔
+territory	SO	索马里
+territory	SR	苏里南
+territory	SS	南苏丹
+territory	ST	圣多美和普林西比
+territory	SV	萨尔瓦多
+territory	SX	荷属圣马丁
+territory	SY	叙利亚
+territory	SZ	斯威士兰
+territory	TA	特里斯坦-达库尼亚群岛
+territory	TC	特克斯和凯科斯群岛
+territory	TD	乍得
+territory	TF	法属南部领地
+territory	TG	多哥
+territory	TH	泰国
+territory	TJ	塔吉克斯坦
+territory	TK	托克劳
+territory	TL	东帝汶
+territory	TM	土库曼斯坦
+territory	TN	突尼斯
+territory	TO	汤加
+territory	TR	土耳其
+territory	TT	特立尼达和多巴哥
+territory	TV	图瓦卢
+territory	TW	台湾
+territory	TZ	坦桑尼亚
+territory	UA	乌克兰
+territory	UG	乌干达
+territory	UM	美国本土外小岛屿
+territory	UN	联合国
+territory	US	美国
+territory	UY	乌拉圭
+territory	UZ	乌兹别克斯坦
+territory	VA	梵蒂冈
+territory	VC	圣文森特和格林纳丁斯
+territory	VE	委内瑞拉
+territory	VG	英属维尔京群岛
+territory	VI	美属维尔京群岛
+territory	VN	越南
+territory	VU	瓦努阿图
+territory	WF	瓦利斯和富图纳
+territory	WS	萨摩亚
+territory	XA	伪地区
+territory	XB	伪双向语言地区
+territory	XK	科索沃
+territory	YE	也门
+territory	YT	马约特
+territory	ZA	南非
+territory	ZM	赞比亚
+territory	ZW	津巴布韦
+territory	ZZ	未知地区
+city	Africa/Abidjan	阿比让
+city	Africa/Accra	阿克拉
+city	Africa/Addis_Ababa	亚的斯亚贝巴
+city	Africa/Algiers	阿尔及尔
+city	Africa/Asmara	内罗毕
+city	Africa/Asmera	阿斯马拉
+city	Africa/Bamako	巴马科
+city	Africa/Bangui	班吉
+city	Africa/Banjul	班珠尔
+city	Africa/Bissau	比绍
+city	Africa/Blantyre	布兰太尔
+city	Africa/Brazzaville	布拉柴维尔
+city	Africa/Bujumbura	布琼布拉
+city	Africa/Cairo	开罗
+city	Africa/Casablanca	卡萨布兰卡
+city	Africa/Ceuta	休达
+city	Africa/Conakry	科纳克里
+city	Africa/Dakar	达喀尔
+city	Africa/Dar_es_Salaam	达累斯萨拉姆
+city	Africa/Djibouti	吉布提
+city	Africa/Douala	杜阿拉
+city	Africa/El_Aaiun	阿尤恩
+city	Africa/Freetown	弗里敦
+city	Africa/Gaborone	哈博罗内
+city	Africa/Harare	哈拉雷
+city	Africa/Johannesburg	约翰内斯堡
+city	Africa/Juba	朱巴
+city	Africa/Kampala	坎帕拉
+city	Africa/Khartoum	喀土穆
+city	Africa/Kigali	基加利
+city	Africa/Kinshasa	金沙萨
+city	Africa/Lagos	拉各斯
+city	Africa/Libreville	利伯维尔
+city	Africa/Lome	洛美
+city	Africa/Luanda	罗安达
+city	Africa/Lubumbashi	卢本巴希
+city	Africa/Lusaka	卢萨卡
+city	Africa/Malabo	马拉博
+city	Africa/Maputo	马普托
+city	Africa/Maseru	马塞卢
+city	Africa/Mbabane	姆巴巴纳
+city	Africa/Mogadishu	摩加迪沙
+city	Africa/Monrovia	蒙罗维亚
+city	Africa/Nairobi	内罗毕
+city	Africa/Ndjamena	恩贾梅纳
+city	Africa/Niamey	尼亚美
+city	Africa/Nouakchott	努瓦克肖特
+city	Africa/Ouagadougou	瓦加杜古
+city	Africa/Porto-Novo	波多诺伏
+city	Africa/Sao_Tome	圣多美
+city	Africa/Timbuktu	阿比让
+city	Africa/Tripoli	的黎波里
+city	Africa/Tunis	突尼斯
+city	Africa/Windhoek	温得和克
+city	America/Adak	埃达克
+city	America/Anchorage	安克雷奇
+city	America/Anguilla	安圭拉
+city	America/Antigua	安提瓜
+city	America/Araguaina	阿拉瓜伊纳
+city	America/Argentina/Buenos_Aires	布宜诺斯艾利斯
+city	America/Argentina/Catamarca	卡塔马卡
+city	America/Argentina/ComodRivadavia	卡塔马卡
+city	America/Argentina/Cordoba	科尔多瓦
+city	America/Argentina/Jujuy	胡胡伊
+city	America/Argentina/La_Rioja	拉里奥哈
+city	America/Argentina/Mendoza	门多萨
+city	America/Argentina/Rio_Gallegos	里奥加耶戈斯
+city	America/Argentina/Salta	萨尔塔
+city	America/Argentina/San_Juan	圣胡安
+city	America/Argentina/San_Luis	圣路易斯
+city	America/Argentina/Tucuman	图库曼
+city	America/Argentina/Ushuaia	乌斯怀亚
+city	America/Aruba	阿鲁巴
+city	America/Asuncion	亚松森
+city	America/Atikokan	巴拿马
+city	America/Atka	埃达克
+city	America/Bahia	巴伊亚
+city	America/Bahia_Banderas	巴伊亚班德拉斯
+city	America/Barbados	巴巴多斯
+city	America/Belem	贝伦
+city	America/Belize	伯利兹
+city	America/Blanc-Sablon	布兰克萨布隆
+city	America/Boa_Vista	博阿维斯塔
+city	America/Bogota	波哥大
+city	America/Boise	博伊西
+city	America/Buenos_Aires	布宜诺斯艾利斯
+city	America/Cambridge_Bay	剑桥湾
+city	America/Campo_Grande	大坎普
+city	America/Cancun	坎昆
+city	America/Caracas	加拉加斯
+city	America/Catamarca	卡塔马卡
+city	America/Cayenne	卡宴
+city	America/Cayman	开曼
+city	America/Chicago	芝加哥
+city	America/Chihuahua	奇瓦瓦
+city	America/Ciudad_Juarez	华雷斯城
+city	America/Coral_Harbour	阿蒂科肯
+city	America/Cordoba	科尔多瓦
+city	America/Costa_Rica	哥斯达黎加
+city	America/Coyhaique	科伊艾克
+city	America/Creston	克雷斯顿
+city	America/Cuiaba	库亚巴
+city	America/Curacao	库拉索
+city	America/Danmarkshavn	丹马沙文
+city	America/Dawson	道森
+city	America/Dawson_Creek	道森克里克
+city	America/Denver	丹佛
+city	America/Detroit	底特律
+city	America/Dominica	多米尼加
+city	America/Edmonton	埃德蒙顿
+city	America/Eirunepe	依伦尼贝
+city	America/El_Salvador	萨尔瓦多
+city	America/Ensenada	蒂华纳
+city	America/Fort_Nelson	纳尔逊堡
+city	America/Fort_Wayne	印第安纳波利斯
+city	America/Fortaleza	福塔雷萨
+city	America/Glace_Bay	格莱斯贝
+city	America/Godthab	努克
+city	America/Goose_Bay	古斯湾
+city	America/Grand_Turk	大特克
+city	America/Grenada	格林纳达
+city	America/Guadeloupe	瓜德罗普
+city	America/Guatemala	危地马拉
+city	America/Guayaquil	瓜亚基尔
+city	America/Guyana	圭亚那
+city	America/Halifax	哈利法克斯
+city	America/Havana	哈瓦那
+city	America/Hermosillo	埃莫西约
+city	America/Indiana/Indianapolis	印第安纳波利斯
+city	America/Indiana/Knox	印第安纳州诺克斯
+city	America/Indiana/Marengo	印第安纳州马伦戈
+city	America/Indiana/Petersburg	印第安纳州彼得斯堡
+city	America/Indiana/Tell_City	印第安纳州特尔城
+city	America/Indiana/Vevay	印第安纳州维维市
+city	America/Indiana/Vincennes	印第安纳州温森斯
+city	America/Indiana/Winamac	印第安纳州威纳马克
+city	America/Indianapolis	印第安纳波利斯
+city	America/Inuvik	伊努维克
+city	America/Iqaluit	伊魁特
+city	America/Jamaica	牙买加
+city	America/Jujuy	胡胡伊
+city	America/Juneau	朱诺
+city	America/Kentucky/Louisville	路易斯维尔
+city	America/Kentucky/Monticello	肯塔基州蒙蒂塞洛
+city	America/Knox_IN	印第安纳州诺克斯
+city	America/Kralendijk	克拉伦代克
+city	America/La_Paz	拉巴斯
+city	America/Lima	利马
+city	America/Los_Angeles	洛杉矶
+city	America/Louisville	路易斯维尔
+city	America/Lower_Princes	下太子区
+city	America/Maceio	马塞约
+city	America/Managua	马那瓜
+city	America/Manaus	马瑙斯
+city	America/Marigot	马里戈特
+city	America/Martinique	马提尼克
+city	America/Matamoros	马塔莫罗斯
+city	America/Mazatlan	马萨特兰
+city	America/Mendoza	门多萨
+city	America/Menominee	梅诺米尼
+city	America/Merida	梅里达
+city	America/Metlakatla	梅特拉卡特拉
+city	America/Mexico_City	墨西哥城
+city	America/Miquelon	密克隆
+city	America/Moncton	蒙克顿
+city	America/Monterrey	蒙特雷
+city	America/Montevideo	蒙得维的亚
+city	America/Montreal	多伦多
+city	America/Montserrat	蒙特塞拉特
+city	America/Nassau	拿骚
+city	America/New_York	纽约
+city	America/Nipigon	多伦多
+city	America/Nome	诺姆
+city	America/Noronha	洛罗尼亚
+city	America/North_Dakota/Beulah	北达科他州比尤拉
+city	America/North_Dakota/Center	北达科他州申特
+city	America/North_Dakota/New_Salem	北达科他州新塞勒姆
+city	America/Nuuk	努克
+city	America/Ojinaga	奥希纳加
+city	America/Panama	巴拿马
+city	America/Pangnirtung	伊魁特
+city	America/Paramaribo	帕拉马里博
+city	America/Phoenix	凤凰城
+city	America/Port-au-Prince	太子港
+city	America/Port_of_Spain	西班牙港
+city	America/Porto_Acre	里奥布郎库
+city	America/Porto_Velho	波多韦柳
+city	America/Puerto_Rico	波多黎各
+city	America/Punta_Arenas	蓬塔阿雷纳斯
+city	America/Rainy_River	温尼伯
+city	America/Rankin_Inlet	兰今湾
+city	America/Recife	累西腓
+city	America/Regina	里贾纳
+city	America/Resolute	雷索卢特
+city	America/Rio_Branco	里奥布郎库
+city	America/Rosario	科尔多瓦
+city	America/Santa_Isabel	蒂华纳
+city	America/Santarem	圣塔伦
+city	America/Santiago	圣地亚哥
+city	America/Santo_Domingo	圣多明各
+city	America/Sao_Paulo	圣保罗
+city	America/Scoresbysund	斯科列斯比桑德
+city	America/Shiprock	丹佛
+city	America/Sitka	锡特卡
+city	America/St_Barthelemy	圣巴泰勒米岛
+city	America/St_Johns	圣约翰斯
+city	America/St_Kitts	圣基茨
+city	America/St_Lucia	圣卢西亚
+city	America/St_Thomas	圣托马斯
+city	America/St_Vincent	圣文森特
+city	America/Swift_Current	斯威夫特卡伦特
+city	America/Tegucigalpa	特古西加尔巴
+city	America/Thule	图勒
+city	America/Thunder_Bay	多伦多
+city	America/Tijuana	蒂华纳
+city	America/Toronto	多伦多
+city	America/Tortola	托尔托拉
+city	America/Vancouver	温哥华
+city	America/Virgin	波多黎各
+city	America/Whitehorse	怀特霍斯
+city	America/Winnipeg	温尼伯
+city	America/Yakutat	亚库塔特
+city	America/Yellowknife	埃德蒙顿
+city	Antarctica/Casey	卡塞
+city	Antarctica/Davis	戴维斯
+city	Antarctica/DumontDUrville	迪蒙·迪维尔
+city	Antarctica/Macquarie	麦夸里岛
+city	Antarctica/Mawson	莫森
+city	Antarctica/McMurdo	麦克默多
+city	Antarctica/Palmer	帕尔默
+city	Antarctica/Rothera	罗瑟拉
+city	Antarctica/South_Pole	奥克兰
+city	Antarctica/Syowa	昭和
+city	Antarctica/Troll	特罗尔
+city	Antarctica/Vostok	沃斯托克
+city	Arctic/Longyearbyen	朗伊尔城
+city	Asia/Aden	亚丁
+city	Asia/Almaty	阿拉木图
+city	Asia/Amman	安曼
+city	Asia/Anadyr	阿纳德尔
+city	Asia/Aqtau	阿克套
+city	Asia/Aqtobe	阿克托别
+city	Asia/Ashgabat	阿什哈巴德
+city	Asia/Ashkhabad	阿什哈巴德
+city	Asia/Atyrau	阿特劳
+city	Asia/Baghdad	巴格达
+city	Asia/Bahrain	巴林
+city	Asia/Baku	巴库
+city	Asia/Bangkok	曼谷
+city	Asia/Barnaul	巴尔瑙尔
+city	Asia/Beirut	贝鲁特
+city	Asia/Bishkek	比什凯克
+city	Asia/Brunei	文莱
+city	Asia/Calcutta	加尔各答
+city	Asia/Chita	赤塔
+city	Asia/Choibalsan	乌兰巴托
+city	Asia/Chongqing	上海
+city	Asia/Chungking	上海
+city	Asia/Colombo	科伦坡
+city	Asia/Dacca	达卡
+city	Asia/Damascus	大马士革
+city	Asia/Dhaka	达卡
+city	Asia/Dili	帝力
+city	Asia/Dubai	迪拜
+city	Asia/Dushanbe	杜尚别
+city	Asia/Famagusta	法马古斯塔
+city	Asia/Gaza	加沙
+city	Asia/Harbin	上海
+city	Asia/Hebron	希伯伦
+city	Asia/Ho_Chi_Minh	胡志明市
+city	Asia/Hong_Kong	香港
+city	Asia/Hovd	科布多
+city	Asia/Irkutsk	伊尔库茨克
+city	Asia/Istanbul	伊斯坦布尔
+city	Asia/Jakarta	雅加达
+city	Asia/Jayapura	查亚普拉
+city	Asia/Jerusalem	耶路撒冷
+city	Asia/Kabul	喀布尔
+city	Asia/Kamchatka	堪察加
+city	Asia/Karachi	卡拉奇
+city	Asia/Kashgar	乌鲁木齐
+city	Asia/Kathmandu	加德满都
+city	Asia/Katmandu	加德满都
+city	Asia/Khandyga	汉德加
+city	Asia/Kolkata	加尔各答
+city	Asia/Krasnoyarsk	克拉斯诺亚尔斯克
+city	Asia/Kuala_Lumpur	吉隆坡
+city	Asia/Kuching	古晋
+city	Asia/Kuwait	科威特
+city	Asia/Macao	澳门
+city	Asia/Macau	澳门
+city	Asia/Magadan	马加丹
+city	Asia/Makassar	望加锡
+city	Asia/Manila	马尼拉
+city	Asia/Muscat	马斯喀特
+city	Asia/Nicosia	尼科西亚
+city	Asia/Novokuznetsk	新库兹涅茨克
+city	Asia/Novosibirsk	新西伯利亚
+city	Asia/Omsk	鄂木斯克
+city	Asia/Oral	乌拉尔
+city	Asia/Phnom_Penh	金边
+city	Asia/Pontianak	坤甸
+city	Asia/Pyongyang	平壤
+city	Asia/Qatar	卡塔尔
+city	Asia/Qostanay	库斯塔奈
+city	Asia/Qyzylorda	克孜洛尔达
+city	Asia/Rangoon	仰光
+city	Asia/Riyadh	利雅得
+city	Asia/Saigon	胡志明市
+city	Asia/Sakhalin	萨哈林
+city	Asia/Samarkand	撒马尔罕
+city	Asia/Seoul	首尔
+city	Asia/Shanghai	上海
+city	Asia/Singapore	新加坡
+city	Asia/Srednekolymsk	中科雷姆斯克
+city	Asia/Taipei	台北
+city	Asia/Tashkent	塔什干
+city	Asia/Tbilisi	第比利斯
+city	Asia/Tehran	德黑兰
+city	Asia/Tel_Aviv	耶路撒冷
+city	Asia/Thimbu	廷布
+city	Asia/Thimphu	廷布
+city	Asia/Tokyo	东京
+city	Asia/Tomsk	托木斯克
+city	Asia/Ujung_Pandang	望加锡
+city	Asia/Ulaanbaatar	乌兰巴托
+city	Asia/Ulan_Bator	乌兰巴托
+city	Asia/Urumqi	乌鲁木齐
+city	Asia/Ust-Nera	乌斯内拉
+city	Asia/Vientiane	万象
+city	Asia/Vladivostok	海参崴
+city	Asia/Yakutsk	雅库茨克
+city	Asia/Yangon	可可斯
+city	Asia/Yekaterinburg	叶卡捷琳堡
+city	Asia/Yerevan	埃里温
+city	Atlantic/Azores	亚速尔群岛
+city	Atlantic/Bermuda	百慕大
+city	Atlantic/Canary	加那利
+city	Atlantic/Cape_Verde	佛得角
+city	Atlantic/Faeroe	法罗
+city	Atlantic/Faroe	法罗
+city	Atlantic/Jan_Mayen	柏林
+city	Atlantic/Madeira	马德拉
+city	Atlantic/Reykjavik	雷克雅未克
+city	Atlantic/South_Georgia	南乔治亚
+city	Atlantic/St_Helena	圣赫勒拿
+city	Atlantic/Stanley	斯坦利
+city	Australia/ACT	悉尼
+city	Australia/Adelaide	阿德莱德
+city	Australia/Brisbane	布里斯班
+city	Australia/Broken_Hill	布罗肯希尔
+city	Australia/Canberra	悉尼
+city	Australia/Currie	霍巴特
+city	Australia/Darwin	达尔文
+city	Australia/Eucla	尤克拉
+city	Australia/Hobart	霍巴特
+city	Australia/LHI	豪勋爵岛
+city	Australia/Lindeman	林德曼
+city	Australia/Lord_Howe	豪勋爵岛
+city	Australia/Melbourne	墨尔本
+city	Australia/NSW	悉尼
+city	Australia/North	达尔文
+city	Australia/Perth	珀斯
+city	Australia/Queensland	布里斯班
+city	Australia/South	阿德莱德
+city	Australia/Sydney	悉尼
+city	Australia/Tasmania	霍巴特
+city	Australia/Victoria	墨尔本
+city	Australia/West	珀斯
+city	Australia/Yancowinna	布罗肯希尔
+city	Brazil/Acre	里奥布郎库
+city	Brazil/DeNoronha	洛罗尼亚
+city	Brazil/East	圣保罗
+city	Brazil/West	马瑙斯
+city	CET	布鲁塞尔
+city	Canada/Atlantic	哈利法克斯
+city	Canada/Central	温尼伯
+city	Canada/Eastern	多伦多
+city	Canada/Mountain	埃德蒙顿
+city	Canada/Newfoundland	圣约翰斯
+city	Canada/Pacific	温哥华
+city	Canada/Saskatchewan	里贾纳
+city	Canada/Yukon	怀特霍斯
+city	Chile/Continental	圣地亚哥
+city	Chile/EasterIsland	复活节岛
+city	Cuba	哈瓦那
+city	EET	雅典
+city	EST	巴拿马
+city	Egypt	开罗
+city	Eire	都柏林
+city	Etc/Unknown	未知地点
+city	Europe/Amsterdam	阿姆斯特丹
+city	Europe/Andorra	安道尔
+city	Europe/Astrakhan	阿斯特拉罕
+city	Europe/Athens	雅典
+city	Europe/Belfast	伦敦
+city	Europe/Belgrade	贝尔格莱德
+city	Europe/Berlin	柏林
+city	Europe/Bratislava	布拉迪斯拉发
+city	Europe/Brussels	布鲁塞尔
+city	Europe/Bucharest	布加勒斯特
+city	Europe/Budapest	布达佩斯
+city	Europe/Busingen	布辛根
+city	Europe/Chisinau	基希讷乌
+city	Europe/Copenhagen	哥本哈根
+city	Europe/Dublin	都柏林
+city	Europe/Gibraltar	直布罗陀
+city	Europe/Guernsey	根西岛
+city	Europe/Helsinki	赫尔辛基
+city	Europe/Isle_of_Man	马恩岛
+city	Europe/Istanbul	伊斯坦布尔
+city	Europe/Jersey	泽西岛
+city	Europe/Kaliningrad	加里宁格勒
+city	Europe/Kiev	基辅
+city	Europe/Kirov	基洛夫
+city	Europe/Kyiv	基辅
+city	Europe/Lisbon	里斯本
+city	Europe/Ljubljana	卢布尔雅那
+city	Europe/London	伦敦
+city	Europe/Luxembourg	卢森堡
+city	Europe/Madrid	马德里
+city	Europe/Malta	马耳他
+city	Europe/Mariehamn	玛丽港
+city	Europe/Minsk	明斯克
+city	Europe/Monaco	摩纳哥
+city	Europe/Moscow	莫斯科
+city	Europe/Nicosia	尼科西亚
+city	Europe/Oslo	奥斯陆
+city	Europe/Paris	巴黎
+city	Europe/Podgorica	波德戈里察
+city	Europe/Prague	布拉格
+city	Europe/Riga	里加
+city	Europe/Rome	罗马
+city	Europe/Samara	萨马拉
+city	Europe/San_Marino	圣马力诺
+city	Europe/Sarajevo	萨拉热窝
+city	Europe/Saratov	萨拉托夫
+city	Europe/Simferopol	辛菲罗波尔
+city	Europe/Skopje	斯科普里
+city	Europe/Sofia	索非亚
+city	Europe/Stockholm	斯德哥尔摩
+city	Europe/Tallinn	塔林
+city	Europe/Tirane	地拉那
+city	Europe/Tiraspol	基希讷乌
+city	Europe/Ulyanovsk	乌里扬诺夫斯克
+city	Europe/Vaduz	瓦杜兹
+city	Europe/Vatican	梵蒂冈
+city	Europe/Vienna	维也纳
+city	Europe/Vilnius	维尔纽斯
+city	Europe/Volgograd	伏尔加格勒
+city	Europe/Warsaw	华沙
+city	Europe/Zagreb	萨格勒布
+city	Europe/Zurich	苏黎世
+city	GB	伦敦
+city	GB-Eire	伦敦
+city	HST	檀香山
+city	Hongkong	香港
+city	Iceland	阿比让
+city	Indian/Antananarivo	安塔那那利佛
+city	Indian/Chagos	查戈斯
+city	Indian/Christmas	圣诞岛
+city	Indian/Cocos	可可斯
+city	Indian/Comoro	科摩罗
+city	Indian/Kerguelen	凯尔盖朗
+city	Indian/Mahe	马埃岛
+city	Indian/Maldives	马尔代夫
+city	Indian/Mauritius	毛里求斯
+city	Indian/Mayotte	马约特
+city	Indian/Reunion	留尼汪
+city	Iran	德黑兰
+city	Israel	耶路撒冷
+city	Jamaica	牙买加
+city	Japan	东京
+city	Kwajalein	夸贾林
+city	Libya	的黎波里
+city	MET	布鲁塞尔
+city	MST	凤凰城
+city	Mexico/BajaNorte	蒂华纳
+city	Mexico/BajaSur	马萨特兰
+city	Mexico/General	墨西哥城
+city	NZ	奥克兰
+city	NZ-CHAT	查塔姆
+city	Navajo	丹佛
+city	PRC	上海
+city	Pacific/Apia	阿皮亚
+city	Pacific/Auckland	奥克兰
+city	Pacific/Bougainville	布干维尔
+city	Pacific/Chatham	查塔姆
+city	Pacific/Chuuk	莫尔兹比港
+city	Pacific/Easter	复活节岛
+city	Pacific/Efate	埃法特
+city	Pacific/Enderbury	坎顿岛
+city	Pacific/Fakaofo	法考福
+city	Pacific/Fiji	斐济
+city	Pacific/Funafuti	富纳富提
+city	Pacific/Galapagos	科隆群岛
+city	Pacific/Gambier	甘比尔
+city	Pacific/Guadalcanal	瓜达尔卡纳尔
+city	Pacific/Guam	关岛
+city	Pacific/Honolulu	檀香山
+city	Pacific/Johnston	檀香山
+city	Pacific/Kanton	坎顿岛
+city	Pacific/Kiritimati	基里地马地岛
+city	Pacific/Kosrae	库赛埃
+city	Pacific/Kwajalein	夸贾林
+city	Pacific/Majuro	马朱罗
+city	Pacific/Marquesas	马克萨斯
+city	Pacific/Midway	中途岛
+city	Pacific/Nauru	瑙鲁
+city	Pacific/Niue	纽埃
+city	Pacific/Norfolk	诺福克
+city	Pacific/Noumea	努美阿
+city	Pacific/Pago_Pago	帕果帕果
+city	Pacific/Palau	帕劳
+city	Pacific/Pitcairn	皮特凯恩
+city	Pacific/Pohnpei	瓜达尔卡纳尔
+city	Pacific/Ponape	波纳佩岛
+city	Pacific/Port_Moresby	莫尔兹比港
+city	Pacific/Rarotonga	拉罗汤加
+city	Pacific/Saipan	塞班
+city	Pacific/Samoa	帕果帕果
+city	Pacific/Tahiti	塔希提
+city	Pacific/Tarawa	塔拉瓦
+city	Pacific/Tongatapu	东加塔布
+city	Pacific/Truk	特鲁克群岛
+city	Pacific/Wake	威克
+city	Pacific/Wallis	瓦利斯
+city	Pacific/Yap	莫尔兹比港
+city	Poland	华沙
+city	Portugal	里斯本
+city	ROC	台北
+city	ROK	首尔
+city	Singapore	新加坡
+city	Turkey	伊斯坦布尔
+city	US/Alaska	安克雷奇
+city	US/Aleutian	埃达克
+city	US/Arizona	凤凰城
+city	US/Central	芝加哥
+city	US/Eastern	纽约
+city	US/Hawaii	檀香山
+city	US/Indiana-Starke	印第安纳州诺克斯
+city	US/Michigan	底特律
+city	US/Mountain	丹佛
+city	US/Pacific	洛杉矶
+city	US/Samoa	帕果帕果
+city	W-SU	莫斯科
+city	WET	里斯本
+app-name	alarm.desktop	闹钟
+app-comment	alarm.desktop	设置多个闹钟，分别选择重复日期
+app-name	camera.desktop	相机
+app-comment	camera.desktop	拍摄照片和视频
+app-name	desktop.desktop	桌面
+app-comment	desktop.desktop	在外接屏幕使用窗口和应用
+app-name	files.desktop	文件
+app-comment	files.desktop	浏览存储卡、压缩包和服务器
+app-name	keyboard.desktop	键盘
+app-comment	keyboard.desktop	向电脑或手机输入
+app-name	keyring.desktop	钥匙串
+app-comment	keyring.desktop	管理应用保存的密码及读取权限
+app-name	media.desktop	媒体
+app-comment	media.desktop	查看图片、视频和音乐
+app-name	settings.desktop	设置
+app-comment	settings.desktop	调整显示、声音和外观
+app-name	store.desktop	应用商店
+app-comment	store.desktop	查找和安装应用
+app-name	terminal.desktop	终端
+app-comment	terminal.desktop	使用命令行、标签页和历史记录
+app-name	text.desktop	文本编辑器
+app-comment	text.desktop	编辑代码和文本，支持大文件
+app-name	update.desktop	更新
+app-comment	update.desktop	更新 Gh0st OS 和软件包
+app-name	recorder.desktop	录音机
+app-comment	recorder.desktop	用麦克风录制声音
+ui	{verb} {items}. Paste with 6	{verb}{items}。按 6 粘贴
+ui	in {folder}	位置：{folder}
+ui	{name} · Hotspot	{name} · 热点
+ui	{name} needs a newer Gh0st OS	{name} 需要更新版本的 Gh0st OS
+ui	Couldn't open {name}: no keyboard	无法打开 {name}，找不到键盘
+ui	Its sandbox may be why. Settings > Apps > {name} turns Isolation off, with your password.	可能与沙箱有关。可在「设置 → 应用 → {name}」中输入密码关闭隔离。
+ui	Text {width}x{height}, grid {columns}x{rows}	字符 {width}×{height}，网格 {columns}×{rows}
+ui	{layout}, grid {columns}x{rows}	{layout}，网格 {columns}×{rows}
+ui	Kernel update needs {required}%, at {current}%	更新内核需要 {required}% 电量，当前为 {current}%
+ui	{channel} channel	{channel} 更新渠道
+ui	Kernel update needs {required}%	更新内核需要 {required}% 电量
+ui	The battery is at {current}%. Plug in the charger, then install.\nA power cut here can stop the device booting.	当前电量为 {current}%。请接上充电器再安装。\n此时断电可能导致设备无法启动。
+ui	This camera can't record	此相机无法录像
+ui	App scale	应用缩放
+ui	Save here	保存在此处
+ui	Couldn't share it	无法分享
+ui	Couldn't change it	无法更改
+ui	Input methods from its next open	下次打开应用时使用输入法
+ui	Reads every key from next open	下次打开应用时可读取所有按键
+ui	Direct keyboard	直接读取键盘
+ui	Network tools	网络工具
+ui	Welcome to Gh0st OS	欢迎使用 Gh0st OS
+ui	Couldn't save the answer	无法保存选择
+ui	Change it in Settings > Apps	可在「设置 → 应用」中更改
+ui	No folders yet: Enter names one	暂无文件夹。按回车新建
+ui	M5Stack's catalog lists the apps.\nNo account, no device ID.	应用清单来自 M5Stack。\n无需账号，也不收集设备标识。
+ui	Couldn't restart Gh0st	无法重启 Gh0st
+ui	 Gh0st restarts at the end.	完成后将重启 Gh0st 界面。
+ui	New folder…	新建文件夹…
+ui	Edge	尝鲜版
+ui	A system package has the same name. Installing replaces it.	系统已有同名软件包。安装会替换该软件包。
+ui	System packages have the same names. Installing replaces them.	系统已有同名软件包。安装会替换这些软件包。
+ui	Menu; hold to close	打开菜单，长按退出
+ui	Back; hold to close	返回，长按退出
+ui	The Store lists every app in M5Stack's catalog, read straight from M5. Each download must match the SHA-256 M5 gives for it. Gh0st doesn't review the apps. Each runs in its own sandbox, apart from your secrets and other apps. No account, no device ID.	商店直接从 M5Stack 获取应用目录，并按 M5Stack 提供的 SHA-256 校验下载。Gh0st 不审核应用。各应用在独立沙箱中运行，无法访问你的机密和其他应用的数据。无需账号，不收集设备 ID。
+ui	The desktop runs on a TV or monitor on the HDMI port. Its windows are listed here. Keys on TV sends every key to the focused window; Esc comes back, and Fn+Esc sends Esc. Fn+Space turns the arrows into a mouse: Enter clicks, Space right-clicks, PgUp and PgDn scroll.	桌面显示在通过 HDMI 连接的电视或显示器上。此处列出桌面的窗口。开启电视键盘控制后，按键会发送给当前窗口。Esc 返回，Fn+Esc 向窗口发送 Esc。Fn+空格切换鼠标模式：回车单击，空格右击，PgUp 和 PgDn 滚动。
+ui	Every key goes to the host.\nEsc goes back. Fn Esc sends Esc.\nFn Space picks a mode.\nFn 1 to 0: F1 to F10. Fn O, P: F11, F12.\nFn F Z X C: the arrows.\nFn L, M: page up, down. Fn N: End.\nFn K: Home. Fn Bksp: Delete.\nFn Q, W, E: play or pause, previous, next.\nFn then Alt: Win, Super or Option with the next key. Twice: alone.\nOn a Mac or an iPhone, Alt is Cmd.	所有按键都会发送到主机。\nEsc 返回。Fn+Esc 向主机发送 Esc。\nFn+空格选择模式。\nFn+数字键 1 到 0 对应 F1 到 F10。Fn+O 和 Fn+P 对应 F11 和 F12。\nFn+F、Z、X、C 对应方向键。\nFn+L 和 Fn+M 向上、向下翻页。Fn+N 对应 End。\nFn+K 对应 Home。Fn+退格对应 Delete。\nFn+Q、W、E 分别播放或暂停、上一首、下一首。\n先按 Fn 再按 Alt，配合下一个键发送 Win、Super 或 Option。按两次可单独发送。\n连接 Mac 或 iPhone 时，Alt 对应 Cmd。
+ui	Life	生活
+ui	Retro	模拟器
+ui	Search by name, country code, Pinyin or initials.	可用名称、地区代码、全拼或拼音首字母搜索。
+ui	Direct keyboard?	允许直接读取键盘？
+ui	now	刚刚
+ui	{count} h	{count} 小时
+ui	{count} d	{count} 天
+ui	Yes	是
+ui	No	否
+ui	Gh0st restarts. Open apps close	界面将重启，打开的应用会关闭。
+ui	Hold to close {name}	长按关闭 {name}
+ui	to close {name}	关闭 {name}
+ui	Closing {name}…	正在关闭 {name}…
+ui	Force closing {name}…	正在强制关闭 {name}…
+ui	Hold	长按
+ui	Let go of	松开
+ui	to lock	锁定
+ui	Hold 7 to self-destruct. Relax, it's a drill. Anything that erases wants a hold, never Enter. Leaving an app is a hold too: Esc. Fn and Tab switch apps.	长按 7 完成演练。擦除操作需要长按确认。长按 Esc 退出应用，按 Fn+Tab 切换应用。
+ui	Number keys	数字键
+ui	read every key typed while it runs, in any app	读取应用运行期间在所有应用中输入的按键
+ui	No keyring	钥匙串不可用
+ui	No session	没有可用会话
+ui	Plug in to cancel.	接入电源可取消关机。
+ui	Network tools: {error}	网络工具出错：{error}
+ui	Needs your password	需要你的密码
+ui	Turn on Network tools for this app in Settings > Apps	在「设置 → 应用」中为此应用启用网络工具
+ui	That tool isn't one of the Network tools	该工具未列在网络工具中
+ui	Kali isn't installed. In the Terminal: gh0st kali install	尚未安装 Kali。可在终端运行 gh0st kali install
+ui	{interface} is in use: a connection, the hotspot or another tool	{interface} 正被网络连接、热点或其他工具使用
+ui	Edge gets every test build. Things may break.	尝鲜版会接收每个测试版本，部分功能可能不稳定。
+ui	Edge: every build	已切换到尝鲜版，会接收所有测试版本
+ui	Stable channel	已切换到稳定版
+ui	Network tools on, from its next start	下次打开应用时启用网络工具
+ui	Network tools off	已关闭网络工具
+ui	No folder	无文件夹
+ui	Bluetooth device	蓝牙设备
+ui	Bluetooth is busy. Turn it off and on	蓝牙忙，请关闭后重新开启
+ui	Couldn't scan for devices. Try again	无法扫描设备，请重试
+ui	(The rest is not shown.)	（其余内容未显示。）
+ui	this device	本机
+ui	My apps	我的应用
+ui	M5's description of this app isn't in English yet.	当前字体无法显示此应用的说明。
+ui	Gh0st restarts	界面将重启
+ui	restart Gh0st	重启界面

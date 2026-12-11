@@ -1,0 +1,1877 @@
+# Gh0st locale 1 en
+# Section, stable key and display text, separated by tabs.
+ui	Give it root?	Give it root?
+ui	It could get you hacked. You wouldn't notice anyway.	It could get you hacked. You wouldn't notice anyway.
+ui	Its Root access is off, or its sandbox may be why: Settings > Apps > {name}.	Its Root access is off, or its sandbox may be why: Settings > Apps > {name}.
+ui	Root access	Root access
+ui	Root access off: sudo is blocked	Root access off: sudo is blocked
+ui	Root access on: sudo asks each time	Root access on: sudo asks each time
+ui	Run as root?	Run as root?
+ui	{name} wants to run: {command}	{name} wants to run: {command}
+ui	{name} · root	{name} · root
+ui	 The device restarts at the end.	 The device restarts at the end.
+ui	 Gh0st OS restarts at the end.	 Gh0st OS restarts at the end.
+ui	, 	, 
+ui	-- press any key --	-- press any key --
+ui	0 to {max} MB	0 to {max} MB
+ui	1 app	1 app
+ui	1 app update	1 app update
+ui	1 item	1 item
+ui	1 notification	1 notification
+ui	1 security fix	1 security fix
+ui	1 to 32 characters	1 to 32 characters
+ui	1 unused package	1 unused package
+ui	1 update	1 update
+ui	1 update ready	1 update ready
+ui	10 s	10 s
+ui	1080p sharp	1080p sharp
+ui	12 h	12 h
+ui	24 h	24 h
+ui	3 s	3 s
+ui	720p wide	720p wide
+ui	8 or more, no spaces	8 or more, no spaces
+ui	8 to 63 letters, digits or symbols, no spaces	8 to 63 letters, digits or symbols, no spaces
+ui	A ] is missing	A ] is missing
+ui	A beta test build	A beta test build
+ui	A folder can't go inside itself	A folder can't go inside itself
+ui	A folder has that name	A folder has that name
+ui	A letter first, then a to z, digits, - and _	A letter first, then a to z, digits, - and _
+ui	A name can't be empty	A name can't be empty
+ui	A name can't have a /	A name can't have a /
+ui	A name can't have a line break here	A name can't have a line break here
+ui	A password is needed	A password is needed
+ui	A program has files open on it. Close it and try again.	A program has files open on it. Close it and try again.
+ui	A screen down	A screen down
+ui	A screen up	A screen up
+ui	A word over a number key says what it does. See 7? It says Don't. So don't.	A word over a number key says what it does. See 7? It says Don't. So don't.
+ui	ABC	ABC
+ui	About	About
+ui	Above and below	Above and below
+ui	Access	Access
+ui	Account	Account
+ui	Activities	Activities
+ui	Add	Add
+ui	Address already in use	Address already in use
+ui	an install is running	an install is running
+ui	Authorization canceled	Authorization canceled
+ui	Broken pipe	Broken pipe
+ui	Can't run "{program}": {error}	Can't run "{program}": {error}
+ui	Clear selection history	Clear selection history
+ui	Connection aborted	Connection aborted
+ui	Connection refused	Connection refused
+ui	Connection reset	Connection reset
+ui	Connection timed out	Connection timed out
+ui	Correction for {spelling}	Correction for {spelling}
+ui	Couldn't clear selection history	Couldn't clear selection history
+ui	Couldn't get an IP address	Couldn't get an IP address
+ui	Couldn't write	Couldn't write
+ui	Directory not empty	Directory not empty
+ui	ffmpeg: no output	ffmpeg: no output
+ui	File already exists	File already exists
+ui	Home sort	Home sort
+ui	Host unreachable	Host unreachable
+ui	Invalid data	Invalid data
+ui	Invalid input	Invalid input
+ui	Is a directory	Is a directory
+ui	Learn from selections	Learn from selections
+ui	Network device disconnected	Network device disconnected
+ui	Network device is not ready	Network device is not ready
+ui	Network device is unmanaged	Network device is unmanaged
+ui	Network unreachable	Network unreachable
+ui	NetworkManager is not running	NetworkManager is not running
+ui	Next-word suggestions	Next-word suggestions
+ui	no app list yet	no app list yet
+ui	no cpufreq policy	no cpufreq policy
+ui	no device keyboard	no device keyboard
+ui	no folder	no folder
+ui	No network with SSID '{ssid}' found	No network with SSID '{ssid}' found
+ui	no session	no session
+ui	No space left on device	No space left on device
+ui	no stderr	no stderr
+ui	no stdout	no stdout
+ui	No such file or directory	No such file or directory
+ui	No suitable network device found	No suitable network device found
+ui	no USB device controller	no USB device controller
+ui	no user made yet	no user made yet
+ui	Not a directory	Not a directory
+ui	not a picture ffmpeg reads	not a picture ffmpeg reads
+ui	Operation interrupted	Operation interrupted
+ui	Operation not supported	Operation not supported
+ui	Permission denied	Permission denied
+ui	Read-only file system	Read-only file system
+ui	Resource temporarily unavailable	Resource temporarily unavailable
+ui	Rime Ice extension	Rime Ice extension
+ui	Select a candidate before typing more	Select a candidate before typing more
+ui	Selection history cleared	Selection history cleared
+ui	add	add
+ui	Add :port for another port.	Add :port for another port.
+ui	Add a password	Add a password
+ui	Add input method	Add input method
+ui	Add it to	Add it to
+ui	Add server	Add server
+ui	Add your first alarm.	Add your first alarm.
+ui	Address	Address
+ui	Advanced	Advanced
+ui	Africa	Africa
+ui	After	After
+ui	After restart, it can access your files.	After restart, it can access your files.
+ui	After {count} min	After {count} min
+ui	Ahead 10 s	Ahead 10 s
+ui	Ahead 5 s	Ahead 5 s
+ui	Alarm	Alarm
+ui	Alarm deleted	Alarm deleted
+ui	Alarm enabled	Alarm enabled
+ui	Alarm repeat	Repeat
+ui	Alarm ringing	Alarm ringing
+ui	Alarm set	Alarm set
+ui	Alarm set for {time}	Alarm set for {time}
+ui	Alarm time	Alarm time
+ui	All	All
+ui	All apps	All apps
+ui	All files	All files
+ui	Allow	Allow
+ui	Allow access?	Allow access?
+ui	Allow it without your password, as on stock firmware? Settings > Apps can undo it.	Allow it without your password, as on stock firmware? Settings > Apps can undo it.
+ui	Allow once	Allow once
+ui	Allow root?	Allow root?
+ui	Already there	Already there
+ui	Also installs {items}, which it uses.	Also installs {items}, which it uses.
+ui	Alt sends Esc	Alt sends Esc
+ui	Always	Always
+ui	Always type	Always type
+ui	Amber	Amber
+ui	America	America
+ui	An unknown program	An unknown program
+ui	Animations	Animations
+ui	Another app is using the camera	Another app is using the camera
+ui	Another install is running	Another install is running
+ui	Another install is running. Try again soon	Another install is running. Try again soon
+ui	Another program changed this file. Your edits stay until you save over it.	Another program changed this file. Your edits stay until you save over it.
+ui	Another server has that name	Another server has that name
+ui	Antarctica	Antarctica
+ui	Any key closes this.	Any key closes this.
+ui	App	App
+ui	App access	App access
+ui	App list	App list
+ui	App list is up to date	App list is up to date
+ui	App switcher	App switcher
+ui	Appearance	Appearance
+ui	Apply	Apply
+ui	Applying…	Applying…
+ui	Apps	Apps
+ui	Apps and updates leave them here	Apps and updates leave them here
+ui	Apps and windows on the TV	Apps and windows on the TV
+ui	Apps keep their passwords and tokens here, encrypted with your password. An app reads its own; to read another's it needs your yes.	Apps keep their passwords and tokens here, encrypted with your password. An app reads its own; to read another's it needs your yes.
+ui	Apr	Apr
+ui	April	April
+ui	apt failed	apt failed
+ui	Arctic	Arctic
+ui	Asia	Asia
+ui	At once	At once
+ui	At the next start	At the next start
+ui	Atlantic	Atlantic
+ui	Aug	Aug
+ui	August	August
+ui	Aurora	Aurora
+ui	Australia	Australia
+ui	Author	Author
+ui	Auto	Auto
+ui	Auto-mount drives	Auto-mount drives
+ui	Automatic	Automatic
+ui	Available	Available
+ui	Back	Back
+ui	Back 10 s	Back 10 s
+ui	Back 5 s	Back 5 s
+ui	Back to the panel	Back to the panel
+ui	Back to typing	Back to typing
+ui	Back; hold to exit	Back; hold to exit
+ui	Balanced	Balanced
+ui	Battery	Battery
+ui	Battery at {percent}%: charge it first	Battery at {percent}%: charge it first
+ui	Battery critically low	Battery critically low
+ui	Battery low	Battery low
+ui	Battery low: charge to install	Battery low: charge to install
+ui	Battery low: shutting down in {seconds} s	Battery low: shutting down in {seconds} s
+ui	Battery very low	Battery very low
+ui	Before you start	Before you start
+ui	Black	Black
+ui	Black screen	Black screen
+ui	Block root compatibility prompts	Block root compatibility prompts
+ui	Bluetooth	Bluetooth
+ui	Bluetooth didn't turn on	Bluetooth didn't turn on
+ui	Bluetooth is busy. Try again	Bluetooth is busy. Try again
+ui	Bluetooth is not running	Bluetooth is not running
+ui	Bluetooth is off	Bluetooth is off
+ui	Bluetooth isn't working	Bluetooth isn't working
+ui	Bluetooth isn't working: {reason}	Bluetooth isn't working: {reason}
+ui	Bluetooth isn’t working	Bluetooth isn’t working
+ui	Bluetooth name	Bluetooth name
+ui	Bluetooth off	Bluetooth off
+ui	Bluetooth refused the keyboard: {error}	Bluetooth refused the keyboard: {error}
+ui	Bluetooth sent something broken	Bluetooth sent something broken
+ui	Bluetooth stopped	Bluetooth stopped
+ui	Boom	Boom
+ui	Boom. Nothing happened. Breathe.	Boom. Nothing happened. Breathe.
+ui	Brightness	Brightness
+ui	Browser	Browser
+ui	Build	Build
+ui	Built in	Built in
+ui	Built-in choice	Built-in choice
+ui	By hand	By hand
+ui	Can't rename this	Can't rename this
+ui	Can't run ssh: {detail}	Can't run ssh: {detail}
+ui	Cannot verify the requested sudo command	Cannot verify the requested sudo command
+ui	CAPS	CAPS
+ui	Changed	Changed
+ui	China	China
+ui	Chinese (Pinyin)	Chinese (Pinyin)
+ui	Choose	Choose
+ui	Close help	Close help
+ui	Closing…	Closing…
+ui	COMMAND	COMMAND
+ui	Connecting…	Connecting…
+ui	Connection	Connection
+ui	Contour	Contour
+ui	Copy in a terminal	Copy in a terminal
+ui	Copying	Copying
+ui	Could not delete the alarm	Could not delete the alarm
+ui	Could not open the file	Could not open the file
+ui	Could not preview the ringtone	Could not preview the ringtone
+ui	Could not read alarm settings	Could not read alarm settings
+ui	Could not save the alarm	Could not save the alarm
+ui	Could not save the file	Could not save the file
+ui	Could not stop the alarm	Could not stop the alarm
+ui	Couldn't revoke	Couldn't revoke
+ui	CPU mode	CPU mode
+ui	CPU mode: {mode}	CPU mode: {mode}
+ui	Camera	Camera
+ui	Camera may fail	Camera may fail
+ui	Camera shutter	Camera shutter
+ui	Can't ask now	Can't ask now
+ui	Can't check the password	Can't check the password
+ui	Can't delete it	Can't delete it
+ui	Can't eject {name}	Can't eject {name}
+ui	Can't find {detail}	Can't find {detail}
+ui	Can't find {name}	Can't find {name}
+ui	Can't lock now	Can't lock now
+ui	Can't move this to the Trash	Can't move this to the Trash
+ui	Can't open that file	Can't open that file
+ui	Can't open this folder	Can't open this folder
+ui	Can't play this file	Can't play this file
+ui	Can't play this video	Can't play this video
+ui	Can't power off	Can't power off
+ui	Can't reach the desktop: {e}	Can't reach the desktop: {e}
+ui	Can't reach the server	Can't reach the server
+ui	Can't read the file	Can't read the file
+ui	Can't read this drive	Can't read this drive
+ui	Can't restart	Can't restart
+ui	Can't save to the card	Can't save to the card
+ui	Cancel	Cancel
+ui	Cancel Pinyin composition	cancel
+ui	Caps lock	Caps lock
+ui	Capture	Capture
+ui	Card	Card
+ui	Categories	Categories
+ui	Categories as	Categories as
+ui	Cell size	Cell size
+ui	Changed on disk	Changed on disk
+ui	Changing the password…	Changing the password…
+ui	Channel	Channel
+ui	Charge soon	Charge soon
+ui	Check	Check
+ui	Check daily	Check daily
+ui	Check for updates	Check for updates
+ui	Check now	Check now
+ui	Check the network, then try again	Check the network, then try again
+ui	Checked {time}	Checked {time}
+ui	Checking	Checking
+ui	Checking before installing	Checking before installing
+ui	Checking for updates	Checking for updates
+ui	Checking what it needs	Checking what it needs
+ui	Checking…	Checking…
+ui	Checks daily	Checks daily
+ui	Choose a country	Choose a country
+ui	Choose folder	Choose folder
+ui	Cine	Cine
+ui	Cleaning up	Cleaning up
+ui	Clear	Clear
+ui	Clear downloads	Clear downloads
+ui	Clear downloads, {size}	Clear downloads, {size}
+ui	Clear history	Clear history
+ui	Clear recent files	Clear recent files
+ui	Clear the clipboard	Clear the clipboard
+ui	Clearing the download cache	Clearing the download cache
+ui	Clock	Clock
+ui	Clock set	Clock set
+ui	Close	Close
+ui	Close all	Close all
+ui	Close app	Close app
+ui	Close file	Close file
+ui	Close tab	Close tab
+ui	Close window	Close window
+ui	Close without saving	Close without saving
+ui	Close {name} to open this file	Close {name} to open this file
+ui	Closing the desktop…	Closing the desktop…
+ui	Code and text editing for the 320×170 display	Code and text editing for the 320×170 display
+ui	Code on {name}	Code on {name}
+ui	Comment lines	Comment lines
+ui	Compress to zip	Compress to zip
+ui	Compress works on the card	Compress works on the card
+ui	Compressing	Compressing
+ui	Compression	Compression
+ui	Compression: {word}	Compression: {word}
+ui	Configured	Configured
+ui	Connect	Connect
+ui	Connect a TV or monitor	Connect a TV or monitor
+ui	Connect on its own	Connect on its own
+ui	Connected	Connected
+ui	Connected to {name}	Connected to {name}
+ui	Connecting to {server}	Connecting to {server}
+ui	Copied	Copied
+ui	Copied {count} character	Copied {count} character
+ui	Copied {count} characters	Copied {count} characters
+ui	Copied {count} line	Copied {count} line
+ui	Copied {count} lines	Copied {count} lines
+ui	Copied {items}. Paste with 6	Copied {items}. Paste with 6
+ui	Copy	Copy
+ui	Copy it to the card to open it	Copy it to the card to open it
+ui	Copy it to the card to read it	Copy it to the card to read it
+ui	Copy or Cut something first	Copy or Cut something first
+ui	Copy or Cut, open another folder, then Paste. Mark (4 or Space) takes more than one. Tab flips between two places, A and B. Server passwords stay in the keyring; deleted files wait in the Trash.	Copy or Cut, open another folder, then Paste. Mark (4 or Space) takes more than one. Tab flips between two places, A and B. Server passwords stay in the keyring; deleted files wait in the Trash.
+ui	Could not check password	Could not check password
+ui	Could not download the extension	Could not download the extension
+ui	Could not read network settings	Could not read network settings
+ui	Couldn't act as you	Couldn't act as you
+ui	Couldn't connect	Couldn't connect
+ui	Couldn't copy that	Couldn't copy that
+ui	Couldn't finish	Couldn't finish
+ui	Couldn't get the app list	Couldn't get the app list
+ui	Couldn't install {title}	Couldn't install {title}
+ui	Couldn't load the screenshot	Couldn't load the screenshot
+ui	Couldn't open that	Couldn't open that
+ui	Couldn't open {app}: no sandbox	Couldn't open {app}: no sandbox
+ui	Couldn't open {app}: {error}	Couldn't open {app}: {error}
+ui	Couldn't play there	Couldn't play there
+ui	Couldn't reach {name}	Couldn't reach {name}
+ui	Couldn't read that picture	Couldn't read that picture
+ui	Couldn't remove {title}	Couldn't remove {title}
+ui	Couldn't restart the Gh0st OS interface	Couldn't restart the Gh0st OS interface
+ui	Couldn't save	Couldn't save
+ui	Couldn't change input method	Couldn't change input method
+ui	Couldn't save Pinyin scheme	Couldn't save Pinyin scheme
+ui	Couldn't save language	Couldn't save language
+ui	Couldn't save the pins: {error}	Couldn't save the pins: {error}
+ui	Couldn't save the pins: {e}	Couldn't save the pins: {e}
+ui	Couldn't save the server list	Couldn't save the server list
+ui	Couldn't start the helper: {e}	Couldn't start the helper: {e}
+ui	Couldn't start the worker: {e}	Couldn't start the worker: {e}
+ui	Countries	Countries
+ui	Country	Country
+ui	Counts from the next time it opens	Counts from the next time it opens
+ui	Creative	Creative
+ui	Creative & Office	Creative & Office
+ui	Ctrl+Space	Ctrl+Space
+ui	Current password	Current password
+ui	Cursor	Cursor
+ui	Custom	Custom
+ui	Cut	Cut
+ui	Cut {items}. Paste with 6	Cut {items}. Paste with 6
+ui	Delete alarm?	Delete alarm?
+ui	Deleted	Deleted
+ui	Development	Development
+ui	Digital beep	Digital beep
+ui	Disconnecting…	Disconnecting…
+ui	DNS servers	DNS servers
+ui	Daily checks off	Daily checks off
+ui	Dark	Dark
+ui	Date	Date
+ui	Date and time	Date and time
+ui	Debian only	Debian only
+ui	Debian security	Debian security
+ui	Dec	Dec
+ui	December	December
+ui	Default	Default
+ui	Default apps	Default apps
+ui	Default, packs the most	Default, packs the most
+ui	Delete	Delete
+ui	Delete for good?	Delete for good?
+ui	Delete it?	Delete it?
+ui	Description	Description
+ui	Desktop	Desktop
+ui	Details	Details
+ui	Dev	Dev
+ui	Device	Device
+ui	Device and look	Device and look
+ui	Device name	Device name
+ui	Device name: {name}	Device name: {name}
+ui	Device or pipe	Device or pipe
+ui	Devices	Devices
+ui	Didn't start. Enter tries again	Didn't start. Enter tries again
+ui	Direct input	Direct input
+ui	Disconnected {name}	Disconnected {name}
+ui	Disabled	Disabled
+ui	Display	Display
+ui	Does {host} show this code?	Does {host} show this code?
+ui	Domain	Domain
+ui	Don't	Don't
+ui	Done	Done
+ui	Down	Down
+ui	Download	Download
+ui	Download from	Download from
+ui	Downloading	Downloading
+ui	Downloading {updates}	Downloading {updates}
+ui	Downloading · {done} of {total}	Downloading · {done} of {total}
+ui	Downloads	Downloads
+ui	Downloads cleared	Downloads cleared
+ui	Drops file cache first	Drops file cache first
+ui	EDGE	EDGE
+ui	Edit	Edit
+ui	Edit alarm	Edit alarm
+ui	Edit server	Edit server
+ui	Edited	Edited
+ui	Editing	Editing
+ui	Edition	Edition
+ui	Edits to {name}	Edits to {name}
+ui	Education	Education
+ui	Eject	Eject
+ui	Eject the drive	Eject the drive
+ui	Ejecting…	Ejecting…
+ui	Empty Trash	Empty Trash
+ui	Empty the Trash	Empty the Trash
+ui	Empty the Trash, {items}?	Empty the Trash, {items}?
+ui	Emulators	Emulators
+ui	Enabled	Enabled
+ui	Enable input method	Enable input method
+ui	End of file	End of file
+ui	English	English
+ui	Enter a time like 07:30	Enter a time like 07:30
+ui	Enter checks	Enter checks
+ui	Enter unlocks	Enter unlocks
+ui	Esc: menu. Fn Esc sends Esc	Esc: menu. Fn Esc sends Esc
+ui	Ethernet	Ethernet
+ui	Europe	Europe
+ui	Every day	Every day
+ui	Every key goes to the host.\nEsc goes back. Fn Esc sends Esc.\nFn Space picks a mode.\nFn 1 to 0: F1 to F10. Fn O, P: F11, F12.\nFn F Z X C: the arrows.\nFn L, M: page up, down. Fn N: End.\nFn Tab: Home. Fn Bksp: Delete.\nFn Q, W, E: play or pause, previous, next.\nFn then Alt: Win, Super or Option with the next key. Twice: alone.\nOn a Mac or an iPhone, Alt is Cmd.	Every key goes to the host.\nEsc goes back. Fn Esc sends Esc.\nFn Space picks a mode.\nFn 1 to 0: F1 to F10. Fn O, P: F11, F12.\nFn F Z X C: the arrows.\nFn L, M: page up, down. Fn N: End.\nFn Tab: Home. Fn Bksp: Delete.\nFn Q, W, E: play or pause, previous, next.\nFn then Alt: Win, Super or Option with the next key. Twice: alone.\nOn a Mac or an iPhone, Alt is Cmd.
+ui	Everywhere	Everywhere
+ui	Exposure	Exposure
+ui	Extract	Extract
+ui	Extract here	Extract here
+ui	Extracted	Extracted
+ui	Extracting	Extracting
+ui	F Z X C or the arrows move the pointer: hold to go faster.\nShift moves faster.\nSpace or Enter clicks; hold Space to drag.\nBksp is the right button, P the middle one.\nR and V scroll.\nFn Space picks a mode.\nAn iPhone shows the pointer only with AssistiveTouch on: Settings, Accessibility, Touch.	F Z X C or the arrows move the pointer: hold to go faster.\nShift moves faster.\nSpace or Enter clicks; hold Space to drag.\nBksp is the right button, P the middle one.\nR and V scroll.\nFn Space picks a mode.\nAn iPhone shows the pointer only with AssistiveTouch on: Settings, Accessibility, Touch.
+ui	F/X adjust · Tab switches column	F/X adjust · Tab switches column
+ui	Faded	Faded
+ui	Failed	Failed
+ui	Fashionable and unreadable.	Fashionable and unreadable.
+ui	Fast, packs less	Fast, packs less
+ui	Fastest, packs less	Fastest, packs less
+ui	Feb	Feb
+ui	February	February
+ui	Field sobriety test. Walk the dot to the ring. Straight line, agent.	Field sobriety test. Walk the dot to the ring. Straight line, agent.
+ui	File	File
+ui	File type	File type
+ui	Files	Files
+ui	Files couldn't finish	Files couldn't finish
+ui	Files needs an answer	Files needs an answer
+ui	Fill the screen	Fill the screen
+ui	Find	Find
+ui	Find an app	Find an app
+ui	Find and repeat	Find and repeat
+ui	Find in folder	Find in folder
+ui	Find next	Find next
+ui	Find: {query}	Find: {query}
+ui	Finding	Finding
+ui	Fine	Fine
+ui	Fit	Fit
+ui	Fitting the picture…	Fitting the picture…
+ui	Fixed	Fixed
+ui	Flash	Flash
+ui	Float	Float
+ui	Float or tile	Float or tile
+ui	Flypy	Flypy
+ui	Flypy (Double Pinyin)	Flypy (Double Pinyin)
+ui	Focused	Focused
+ui	Folder	Folder
+ui	Folder for {name}	Folder for {name}
+ui	Folder made	Folder made
+ui	Folder to open	Folder to open
+ui	Folders	Folders
+ui	Folders nest too deep	Folders nest too deep
+ui	Follows the load	Follows the load
+ui	Force quit	Force quit
+ui	Forget	Forget
+ui	Forgetting…	Forgetting…
+ui	Forgot {name}	Forgot {name}
+ui	Forgotten. Pair it again to use it.	Forgotten. Pair it again to use it.
+ui	Four files are open: close one first	Four files are open: close one first
+ui	Four files are open: close one to keep the edits	Four files are open: close one to keep the edits
+ui	Freed {size} left by the old Store	Freed {size} left by the old Store
+ui	Frees	Frees
+ui	Friday	Friday
+ui	From	From
+ui	From its next open, input methods read its keys	From its next open, input methods read its keys
+ui	From {time}	From {time}
+ui	Full Pinyin	Full Pinyin
+ui	Full screen	Full screen
+ui	Für Elise	Für Elise
+ui	GPU memory	GPU memory
+ui	GPU memory: {size} MB	GPU memory: {size} MB
+ui	Gallery	Gallery
+ui	Games	Games
+ui	Gateway	Gateway
+ui	Getting	Getting
+ui	Getting it already	Getting it already
+ui	Getting the app list…	Getting the app list…
+ui	Gh0st's server lists the apps, signed.\nNo account, no device ID.	Gh0st's server lists the apps, signed.\nNo account, no device ID.
+ui	Give it a name	Give it a name
+ui	Give us your email. Kidding. Type a fake one. Sym, then a key, types its symbol.	Give us your email. Kidding. Type a fake one. Sym, then a key, types its symbol.
+ui	Go to line	Go to line
+ui	Gone at restart	Gone at restart
+ui	Graduation	Graduation
+ui	Grid	Grid
+ui	Hardware	Hardware
+ui	Hardware & IoT	Hardware & IoT
+ui	Healthy	Healthy
+ui	Help	Help
+ui	Hex	Hex
+ui	Hidden	Hidden
+ui	Hidden files	Hidden files
+ui	Hidden network	Hidden network
+ui	Hide	Hide
+ui	History	History
+ui	Hold 7 to self-destruct. Relax, it's a drill. Anything that erases wants a hold, never Enter. Leaving an app is a hold too: Esc. Fn and K switch apps.	Hold 7 to self-destruct. Relax, it's a drill. Anything that erases wants a hold, never Enter. Leaving an app is a hold too: Esc. Fn and K switch apps.
+ui	hold 7 to {action}	hold 7 to {action}
+ui	Hold Esc for power	Hold Esc for power
+ui	Hold Esc to close the app	Hold Esc to close the app
+ui	Hold Tab to lock	Hold Tab to lock
+ui	Hold for power	Hold for power
+ui	Hold to clear all	Hold to clear all
+ui	Hold to close all	Hold to close all
+ui	Hold to exit	Hold to exit
+ui	Hold to restart	Hold to restart
+ui	Hold to {action}	Hold to {action}
+ui	Holds 1 GHz	Holds 1 GHz
+ui	Holds 600 MHz	Holds 600 MHz
+ui	Home	Home
+ui	Home (location)	Home
+ui	Home folder	Home folder
+ui	Home layout	Home layout
+ui	Host	Host
+ui	Host settings	Host settings
+ui	Hosts see it while pairing.	Hosts see it while pairing.
+ui	Hotspot	Hotspot
+ui	Hotspot is on	Hotspot is on
+ui	Hotspot name	Hotspot name
+ui	Hotspot off	Hotspot off
+ui	Hotspot on. Wi-Fi is off while it runs	Hotspot on. Wi-Fi is off while it runs
+ui	Hotspot password	Hotspot password
+ui	Hour	Hour
+ui	INSERT	INSERT
+ui	Insert / normal	Insert / normal
+ui	iPhone: turn on AssistiveTouch for a pointer	iPhone: turn on AssistiveTouch for a pointer
+ui	IPv6 privacy address	IPv6 privacy address
+ui	IPv6 privacy off	IPv6 privacy off
+ui	IPv6 privacy on	IPv6 privacy on
+ui	Icon	Icon
+ui	If it shows {code}, pair.	If it shows {code}, pair.
+ui	In	In
+ui	In {name} on home	In {name} on home
+ui	Indian	Indian
+ui	Info	Info
+ui	Input	Input
+ui	Input method enabled	Input method enabled
+ui	Input methods	Input methods
+ui	Install	Install
+ui	Install all	Install all
+ui	Install {app}?	Install {app}?
+ui	Install {updates}?	Install {updates}?
+ui	Installed	Installed
+ui	Installing	Installing
+ui	Installing {updates}	Installing {updates}
+ui	Isolated from the next time it opens	Isolated from the next time it opens
+ui	Isolation	Isolation
+ui	It asks for your password from now	It asks for your password from now
+ui	It can still break,\nand the SDK may change.	It can still break,\nand the SDK may change.
+ui	It didn't come back. Enter tries again.	It didn't come back. Enter tries again.
+ui	It ended at once	It ended at once
+ui	It has other links or its folder is read only. A crash while saving loses it.	It has other links or its folder is read only. A crash while saving loses it.
+ui	It is in that folder already	It is in that folder already
+ui	It is in this folder already	It is in this folder already
+ui	It isn't there any more	It isn't there any more
+ui	It kept failing to start. Restart the device.	It kept failing to start. Restart the device.
+ui	It stopped looking. Enter looks again.	It stopped looking. Enter looks again.
+ui	It was never secret. Act surprised.	It was never secret. Act surprised.
+ui	It {actions} and {last}.	It {actions} and {last}.
+ui	It {actions}.	It {actions}.
+ui	Its format, {type}, isn't one Gh0st OS reads.	Its format, {type}, isn't one Gh0st OS reads.
+ui	Its sandbox may be why. Settings > Apps > {name} turns Isolation off.	Its sandbox may be why. Settings > Apps > {name} turns Isolation off.
+ui	Jan	Jan
+ui	January	January
+ui	Join	Join
+ui	Join Wi-Fi in Settings, then try again.	Join Wi-Fi in Settings, then try again.
+ui	Join hidden network	Join hidden network
+ui	Join the hotspot	Join the hotspot
+ui	Join “{name}”	Join “{name}”
+ui	Join “{ssid}”	Join “{ssid}”
+ui	Joining…	Joining…
+ui	Jul	Jul
+ui	July	July
+ui	Jun	Jun
+ui	June	June
+ui	Keep RAW (DNG)	Keep RAW (DNG)
+ui	Keep both	Keep both
+ui	Keep copied text when locked	Keep copied text when locked
+ui	Keep it on until it is done.	Keep it on until it is done.
+ui	Keep logs	Keep logs
+ui	Keep the unsaved edits?	Keep the unsaved edits?
+ui	Keep {name} in pairing mode	Keep {name} in pairing mode
+ui	Kept on the card	Kept on the card
+ui	Kernel	Kernel
+ui	Kernel default	Kernel default
+ui	Kernel update needs over {battery}%	Kernel update needs over {battery}%
+ui	Kernel update needs over {required}%, at {current}%	Kernel update needs over {required}%, at {current}%
+ui	Key made	Key made
+ui	Key type	Key type
+ui	Keyboard	Keyboard
+ui	Keyboard mode: Type	Type
+ui	Keyring	Keyring
+ui	Keys	Keys
+ui	Keys go to the TV	Keys go to the TV
+ui	Keys on TV	Keys on TV
+ui	Kind	Kind
+ui	Launcher	Launcher
+ui	Leave full screen	Leave full screen
+ui	Letters, digits and symbols, no spaces	Letters, digits and symbols, no spaces
+ui	Lock screen	Lock screen
+ui	LOCKED	LOCKED
+ui	Language	Language
+ui	Last check	Last check
+ui	Later	Later
+ui	Layout	Layout
+ui	Learn	Learn
+ui	Leave root	Leave root
+ui	Left	Left
+ui	Left, right	Left, right
+ui	Less	Less
+ui	Less RAM for apps	Less RAM for apps
+ui	Less light	Less light
+ui	Let go of Tab to lock	Let go of Tab to lock
+ui	Letters, digits and hyphens	Letters, digits and hyphens
+ui	Letters, digits and hyphens only	Letters, digits and hyphens only
+ui	License	License
+ui	Lifestyle	Lifestyle
+ui	Light	Light
+ui	Line	Line
+ui	Line end	Line end
+ui	Line numbers	Line numbers
+ui	Line start	Line start
+ui	Link	Link
+ui	Link to a folder	Link to a folder
+ui	List	List
+ui	List packages	List packages
+ui	Loading screenshot…	Loading screenshot…
+ui	Lock	Lock
+ui	Lock after	Lock after
+ui	Locked. Unlock it with your password.	Locked. Unlock it with your password.
+ui	Login	Login
+ui	Logs	Logs
+ui	Logs: {mode}	Logs: {mode}
+ui	Look	Look
+ui	Look down	Look down
+ui	Look left	Look left
+ui	Look right	Look right
+ui	Look up	Look up
+ui	Low	Low
+ui	MAC address	MAC address
+ui	MB, 0 for off	MB, 0 for off
+ui	Macro name	Macro name
+ui	Macros	Macros
+ui	Made	Made
+ui	Made when first on	Made when first on
+ui	Magnify	Magnify
+ui	Magnify grid	Magnify grid
+ui	Mains	Mains
+ui	Make	Make
+ui	Making {name}	Making {name}
+ui	Manual	Manual
+ui	Mar	Mar
+ui	March	March
+ui	Mark	Mark
+ui	Mark all	Mark all
+ui	Marked	Marked
+ui	Max	Max
+ui	May	May
+ui	Media	Media
+ui	Media player	Media player
+ui	Memory	Memory
+ui	Menu	Menu
+ui	Menu and help	Menu and help
+ui	Mic	Mic
+ui	Microphone	Microphone
+ui	Minute	Minute
+ui	Mode	Mode
+ui	Modes	Modes
+ui	Monday	Monday
+ui	Mono	Mono
+ui	More	More
+ui	More light	More light
+ui	More settings	More settings
+ui	Motion	Motion
+ui	Mouse	Mouse
+ui	Mouse on TV	Mouse on TV
+ui	Move	Move
+ui	Move to Trash	Move to Trash
+ui	Move to the Trash?	Move to the Trash?
+ui	Move to workspace {n}	Move to workspace {n}
+ui	Moved	Moved
+ui	Moved to the Trash	Moved to the Trash
+ui	Moving	Moving
+ui	Music	Music
+ui	Mute	Mute
+ui	Muted	Muted
+ui	Name	Name
+ui	Name in Places	Name in Places
+ui	Name, empty for none	Name, empty for none
+ui	Name: {name}	Name: {name}
+ui	Needs a password	Needs a password
+ui	Needs a user name: join it from the terminal	Needs a user name: join it from the terminal
+ui	Needs {needed} free, {free} is	Needs {needed} free, {free} is
+ui	Neg	Neg
+ui	Network	Network
+ui	Network details	Network details
+ui	Network name	Network name
+ui	Network name unavailable	Network name unavailable
+ui	Network security unavailable	Network security unavailable
+ui	Network time	Network time
+ui	Networks see the device name	Networks see the device name
+ui	Never	Never
+ui	New	New
+ui	New alarm	New alarm
+ui	New file	New file
+ui	New folder	New folder
+ui	New key: {key}	New key: {key}
+ui	New macro	New macro
+ui	New password	New password
+ui	New password again	New password again
+ui	New tab	New tab
+ui	Newer	Newer
+ui	Newer match	Newer match
+ui	Newest	Newest
+ui	Next	Next
+ui	Next file	Next file
+ui	Next lesson	Next lesson
+ui	Next picture	Next picture
+ui	Next slide	Next slide
+ui	Next track	Next track
+ui	Nice try.	Nice try.
+ui	No : or / in a server's name	No : or / in a server's name
+ui	No alarms yet	No alarms yet
+ui	No Bluetooth here	No Bluetooth here
+ui	No network	No network
+ui	No passwords yet. Add one on 7 at home.	No passwords yet. Add one on 7 at home.
+ui	No recent files	No recent files
+ui	No runtime folder: is the session bus up?	No runtime folder: is the session bus up?
+ui	No spaces at the ends	No spaces at the ends
+ui	No SSH key yet	No SSH key yet
+ui	No Wi-Fi networks found	No Wi-Fi networks found
+ui	No app list yet	No app list yet
+ui	No app matches “{query}”	No app matches “{query}”
+ui	No app opens these	No app opens these
+ui	No app opens this	No app opens this
+ui	No app opens this file	No app opens this file
+ui	No app reads another's secrets.	No app reads another's secrets.
+ui	No app selected	No app selected
+ui	No apps	No apps
+ui	No askpass socket	No askpass socket
+ui	No camera on this device	No camera on this device
+ui	No camera or video	No camera or video
+ui	No candidates	No candidates
+ui	No countries found	No countries found
+ui	No country matches “{name}”	No country matches “{name}”
+ui	No file chooser	No file chooser
+ui	No files	No files
+ui	No free name	No free name
+ui	No more "{query}"	No more "{query}"
+ui	No more prompts	No more prompts
+ui	No name matches	No name matches
+ui	No network time yet. Check these.	No network time yet. Check these.
+ui	No network: join Wi-Fi in Settings	No network: join Wi-Fi in Settings
+ui	No new tab: {e}	No new tab: {e}
+ui	No notifications	No notifications
+ui	No password set	No password set
+ui	No permission	No permission
+ui	No permission to open this	No permission to open this
+ui	No pictures in ~/Pictures	No pictures in ~/Pictures
+ui	No randomness to make a key with	No randomness to make a key with
+ui	No results	No results
+ui	No saved networks	No saved networks
+ui	No server named {detail}	No server named {detail}
+ui	No such line yet	No such line yet
+ui	No system bus: {error}	No system bus: {error}
+ui	No updates	No updates
+ui	No virtual panel: {error}	No virtual panel: {error}
+ui	No Wi-Fi passwords yet.	No Wi-Fi passwords yet.
+ui	No windows yet	No windows yet
+ui	Nobody paired	Nobody paired
+ui	None	None
+ui	Normal	Normal
+ui	NORMAL	NORMAL
+ui	Not a place files can be	Not a place files can be
+ui	Not allowed	Not allowed
+ui	Not allowed: polkit rule missing	Not allowed: polkit rule missing
+ui	Not an IPv4 address	Not an IPv4 address
+ui	Not an archive Files can open	Not an archive Files can open
+ui	Not an archive this can open	Not an archive this can open
+ui	Not as root	Not as root
+ui	Not as root: copy it to the card first	Not as root: copy it to the card first
+ui	Not available yet	Not available yet
+ui	Not checked	Not checked
+ui	Not checked yet	Not checked yet
+ui	Not connected	Not connected
+ui	Not enough free space	Not enough free space
+ui	Not enough memory	Not enough memory
+ui	Not enough memory for the camera	Not enough memory for the camera
+ui	Not enough space	Not enough space
+ui	Not enough space: it needs {need}, {free} is free	Not enough space: it needs {need}, {free} is free
+ui	Not found	Not found
+ui	Not in the list any more	Not in the list any more
+ui	Not private	Not private
+ui	Not shown	Not shown
+ui	not there	not there
+ui	Nothing	Nothing
+ui	Nothing changed.	Nothing changed.
+ui	Nothing copied	Nothing copied
+ui	Nothing found. Is it in pairing mode?	Nothing found. Is it in pairing mode?
+ui	Nothing here	Nothing here
+ui	Nothing kept	Nothing kept
+ui	Nothing leaves an archive: Copy takes from it	Nothing leaves an archive: Copy takes from it
+ui	Nothing matches	Nothing matches
+ui	Nothing needs it now	Nothing needs it now
+ui	Nothing opened lately	Nothing opened lately
+ui	Nothing shot yet	Nothing shot yet
+ui	Nothing to compress	Nothing to compress
+ui	Nothing to copy	Nothing to copy
+ui	Nothing to show in this folder	Nothing to show in this folder
+ui	Nothing to update	Nothing to update
+ui	Nothing under way	Nothing under way
+ui	Notices	Notices
+ui	Notifications	Notifications
+ui	Notifications stopped	Notifications stopped
+ui	Nov	Nov
+ui	November	November
+ui	Now say it like you mean it. Press Shift twice for caps lock.	Now say it like you mean it. Press Shift twice for caps lock.
+ui	Once only	Once only
+ui	OPEN	OPEN
+ui	OS	OS
+ui	Oct	Oct
+ui	October	October
+ui	Off	Off
+ui	Off from the next time it opens: it can reach all your files	Off from the next time it opens: it can reach all your files
+ui	Off. Enter turns it on	Off. Enter turns it on
+ui	Older	Older
+ui	Older match	Older match
+ui	Oldest line, cursor	Oldest line, cursor
+ui	Oldest line, live	Oldest line, live
+ui	On	On
+ui	On home, in no folder	On home, in no folder
+ui	On it, open Bluetooth and pick {name}.	On it, open Bluetooth and pick {name}.
+ui	On the TV	On the TV
+ui	On the phone: Settings, Bluetooth, tap {name}.	On the phone: Settings, Bluetooth, tap {name}.
+ui	Once	Once
+ui	One moment	One moment
+ui	Only a plain file opens here	Only a plain file opens here
+ui	Only plain files copy as root	Only plain files copy as root
+ui	Only root mode reads for the page	Only root mode reads for the page
+ui	Open	Open
+ui	Open Files to go on	Open Files to go on
+ui	Open a file	Open a file
+ui	Open a folder to paste into	Open a folder to paste into
+ui	Open apps close first.	Open apps close first.
+ui	Open apps close first. To power off, turn the side switch off.	Open apps close first. To power off, turn the side switch off.
+ui	Open as root	Open as root
+ui	Open file	Open file
+ui	Open files	Open files
+ui	Open with	Open with
+ui	Open, or the main thing	Open, or the main thing
+ui	Opening the archive	Opening the archive
+ui	Order	Order
+ui	Other	Other
+ui	Other folder	Other folder
+ui	Other side	Other side
+ui	Other…	Other…
+ui	Out	Out
+ui	Output	Output
+ui	Own	Own
+ui	Pacific	Pacific
+ui	Package lists	Package lists
+ui	Package lists · {done} of {total}	Package lists · {done} of {total}
+ui	Packages	Packages
+ui	Page up, down	Page up, down
+ui	Pair	Pair
+ui	Pair a Bluetooth speaker to play there	Pair a Bluetooth speaker to play there
+ui	Pair a computer or phone	Pair a computer or phone
+ui	Pair adds a computer or phone over Bluetooth.	Pair adds a computer or phone over Bluetooth.
+ui	Pair with {host}?	Pair with {host}?
+ui	Pair with {name}?	Pair with {name}?
+ui	Paired	Paired
+ui	Paired with {host}	Paired with {host}
+ui	Paired with {name}	Paired with {name}
+ui	Pairing stopped	Pairing stopped
+ui	Pairing…	Pairing…
+ui	Palette	Palette
+ui	Pan left, right	Pan left, right
+ui	Paranoia	Paranoia
+ui	Password	Password
+ui	Password changed	Password changed
+ui	Password for {name}, 4 or more	Password for {name}, 4 or more
+ui	Password for {user}	Password for {user}
+ui	Password not changed	Password not changed
+ui	Password required	Password required
+ui	Password saved	Password saved
+ui	Password, 4 or more	Password, 4 or more
+ui	Password, empty if open	Password, empty if open
+ui	Passwords	Passwords
+ui	Paste	Paste
+ui	Paste here	Paste here
+ui	Paste in a terminal	Paste in a terminal
+ui	Pasted the first {n} KB	Pasted the first {n} KB
+ui	Pause	Pause
+ui	Pending	Pending
+ui	Perfect. We'll never write.	Perfect. We'll never write.
+ui	Performance	Performance
+ui	Persistent	Persistent
+ui	Photo	Photo
+ui	Pick a colour	Pick a colour
+ui	Pick an archive to extract	Pick an archive to extract
+ui	Pictures	Pictures
+ui	Pictures, video and music from the card. A helper decodes every file, so one that is damaged can't take the app down.	Pictures, video and music from the card. A helper decodes every file, so one that is damaged can't take the app down.
+ui	Pin	Pin
+ui	Pin an app to move it	Pin an app to move it
+ui	Pin {name}	Pin {name}
+ui	Pinned	Pinned
+ui	Pinned {name}	Pinned {name}
+ui	Pins	Pins
+ui	Pinyin	Pinyin
+ui	Pinyin scheme	Pinyin scheme
+ui	Pinyin unavailable	Pinyin unavailable
+ui	Places	Places
+ui	Play	Play
+ui	Play again	Play again
+ui	Play or pause	Play or pause
+ui	Playing	Playing
+ui	Plug in the charger	Plug in the charger
+ui	Plug in the charger to cancel.	Plug in the charger to cancel.
+ui	Plug into a computer or phone	Plug into a computer or phone
+ui	Points to	Points to
+ui	Power	Power
+ui	Power saver	Power saver
+ui	Power saving	Power saving
+ui	Power saving off	Power saving off
+ui	Power saving on	Power saving on
+ui	Press Enter.	Press Enter.
+ui	Press again	Press again
+ui	Prev	Prev
+ui	Preview	Preview
+ui	Previous	Previous
+ui	Previous slide	Previous slide
+ui	Previous track	Previous track
+ui	Previous, next prompt	Previous, next prompt
+ui	Privacy	Privacy
+ui	Properties	Properties
+ui	Put on your tinfoil hat. Turn paranoia up.	Put on your tinfoil hat. Turn paranoia up.
+ui	Quality	Quality
+ui	Queue	Queue
+ui	Queued	Queued
+ui	Quit app	Quit app
+ui	Quit safely	Quit safely
+ui	RAM only	RAM only
+ui	REC	REC
+ui	Radio	Radio
+ui	Radio & Comms	Radio & Comms
+ui	Raise your right hand. Promise you won't hack anything. Type opsec to swear.	Raise your right hand. Promise you won't hack anything. Type opsec to swear.
+ui	Random	Random
+ui	Read only	Read only
+ui	Reading	Reading
+ui	Reading network...	Reading network...
+ui	Reading…	Reading…
+ui	Reads the keys of apps you allow	Reads the keys of apps you allow
+ui	Ready	Ready
+ui	Recent	Recent
+ui	Recent (shortcut)	Recent
+ui	Recent apps	Recent apps
+ui	Recent changes on it may be lost.	Recent changes on it may be lost.
+ui	Recent files	Recent files
+ui	Recent files cleared	Recent files cleared
+ui	Reconnect	Reconnect
+ui	Reconnecting…	Reconnecting…
+ui	Record	Record
+ui	Recording	Recording
+ui	Recording without sound	Recording without sound
+ui	Redo	Redo
+ui	Refresh	Refresh
+ui	Refresh the list	Refresh the list
+ui	Reload	Reload
+ui	Reloaded: changed on disk	Reloaded: changed on disk
+ui	Remember it	Remember it
+ui	Remember recent files	Remember recent files
+ui	Remove	Remove
+ui	Remove the {time} alarm?	Remove the {time} alarm?
+ui	Remove unused	Remove unused
+ui	Remove unused, {size}	Remove unused, {size}
+ui	Remove {packages}?	Remove {packages}?
+ui	Removing	Removing
+ui	Removing unused packages	Removing unused packages
+ui	Rename	Rename
+ui	Renamed	Renamed
+ui	Repeat	Repeat
+ui	Repeat from here	Repeat from here
+ui	Repeat to here	Repeat to here
+ui	Replace	Replace
+ui	REPLACE	REPLACE
+ui	Replace all	Replace all
+ui	Replace it	Replace it
+ui	Replace {name}?	Replace {name}?
+ui	Replace “{text}”	Replace “{text}”
+ui	Replacing “{detail}” would delete what is copied	Replacing “{detail}” would delete what is copied
+ui	Replacing “{detail}” would delete what moves	Replacing “{detail}” would delete what moves
+ui	Replacing “{name}” would delete what is copied	Replacing “{name}” would delete what is copied
+ui	Replacing “{name}” would delete what moves	Replacing “{name}” would delete what moves
+ui	Reset	Reset
+ui	Reset timer	Reset timer
+ui	Resolution	Resolution
+ui	Restart	Restart
+ui	Restart needed	Restart needed
+ui	Restart once	Restart once
+ui	Restart outside the sandbox?	Restart outside the sandbox?
+ui	Restart to apply	Restart to apply
+ui	Restart to apply?	Restart to apply?
+ui	Restart to finish updating	Restart to finish updating
+ui	Restart to start the new system	Restart to start the new system
+ui	Restart?	Restart?
+ui	Restarting Gh0st OS closes open apps\nand locks the screen	Restarting Gh0st OS closes open apps\nand locks the screen
+ui	Restarting…	Restarting…
+ui	Restore unsaved edits?	Restore unsaved edits?
+ui	Restored {n} edits	Restored {n} edits
+ui	Retry	Retry
+ui	Revoke	Revoke
+ui	Right	Right
+ui	Ringing	Ringing
+ui	Ringtone	Ringtone
+ui	Ringtones	Ringtones
+ui	Root	Root
+ui	Root mode ended	Root mode ended
+ui	Root not allowed: {why}	Root not allowed: {why}
+ui	Root setup	Root setup
+ui	Root without a password from its next open	Root without a password from its next open
+ui	Root, no password	Root, no password
+ui	Row	Row
+ui	Rows	Rows
+ui	Run in background	Run in background
+ui	Runs as root	Runs as root
+ui	Runs as root, outside its sandbox	Runs as root, outside its sandbox
+ui	Runs in background	Runs in background
+ui	Runs on when you leave it; it may draw over the screen	Runs on when you leave it; it may draw over the screen
+ui	Save or discard your changes first	Save or discard your changes first
+ui	Scroll up, down	Scroll up, down
+ui	Set alarm time	Set alarm time
+ui	set by hand	set by hand
+ui	Set one alarm for the next occurrence or every day. Saving a time turns it on. The alarm sounds while the system is running, even with the screen off.	Set one alarm for the next occurrence or every day. Saving a time turns it on. The alarm sounds while the system is running, even with the screen off.
+ui	Set separate alarms for one day, every day, weekdays or weekends. Alarms sound while the system is running, even with the screen off.	Set separate alarms for one day, every day, weekdays or weekends. Alarms sound while the system is running, even with the screen off.
+ui	setting the clock needs Linux	setting the clock needs Linux
+ui	short packet	short packet
+ui	Show desktop	Show desktop
+ui	Show next-word suggestions	Show next-word suggestions
+ui	Speaker	Speaker
+ui	Spotlight	Spotlight
+ui	ssh has no pipes	ssh has no pipes
+ui	SSH key	SSH key
+ui	SSH off	SSH off
+ui	SSH on	SSH on
+ui	Same folder on both sides	Same folder on both sides
+ui	Same for the rest	Same for the rest
+ui	Saturday	Saturday
+ui	Save	Save
+ui	Save as	Save as
+ui	Save over the file?	Save over the file?
+ui	Save {name}?	Save {name}?
+ui	Saved	Saved
+ui	Saved Wi-Fi	Saved Wi-Fi
+ui	Saved password unavailable	Saved password unavailable
+ui	Saved {name}	Saved {name}
+ui	Saved. Reconnect applies it	Saved. Reconnect applies it
+ui	Saving	Saving
+ui	Saving already	Saving already
+ui	Saving: close it when that is done	Saving: close it when that is done
+ui	Saving: edit when that is done	Saving: edit when that is done
+ui	Saving: open it when that is done	Saving: open it when that is done
+ui	Saving…	Saving…
+ui	Scan	Scan
+ui	Scan for devices	Scan for devices
+ui	Scanning…	Scanning…
+ui	Screen off after	Screen off after
+ui	Screenshot	Screenshot
+ui	Screenshot failed: {error}	Screenshot failed: {error}
+ui	Screenshots	Screenshots
+ui	Scroll back	Scroll back
+ui	Scroll mode	Scroll mode
+ui	Scroll mode: letters are shortcuts, h lists them	Scroll mode: letters are shortcuts, h lists them
+ui	Scroll up	Scroll up
+ui	Search	Search
+ui	Secret menu on 8. Find Next lesson. Tell no one. Fn and H list every key.	Secret menu on 8. Find Next lesson. Tell no one. Fn and H list every key.
+ui	Secrets	Secrets
+ui	Security	Security
+ui	Security: {mode}	Security: {mode}
+ui	Select	Select
+ui	Select all	Select all
+ui	Select mode	Select mode
+ui	Send Esc	Send Esc
+ui	Send Home	Send Home
+ui	Send device name	Send device name
+ui	Sep	Sep
+ui	September	September
+ui	Servers	Servers
+ui	Service	Service
+ui	Set by hand	Set by hand
+ui	Set the date in Settings > System, then try again.	Set the date in Settings > System, then try again.
+ui	Set the side switch to Slave	Set the side switch to Slave
+ui	Settings	Settings
+ui	Setup	Setup
+ui	Setup runs as root	Setup runs as root
+ui	Share Wi-Fi	Share Wi-Fi
+ui	Share this screenshot?	Share this screenshot?
+ui	Shoot	Shoot
+ui	Shots	Shots
+ui	Show	Show
+ui	Show QR code	Show QR code
+ui	Show a secret	Show a secret
+ui	Show hidden files	Show hidden files
+ui	Show on home	Show on home
+ui	Show what I type	Show what I type
+ui	Shuffle	Shuffle
+ui	Shutter sound	Shutter sound
+ui	Shutting down in {count} s	Shutting down in {count} s
+ui	Shutting down.\nThen turn the side switch off.	Shutting down.\nThen turn the side switch off.
+ui	Shutting down…	Shutting down…
+ui	Side by side	Side by side
+ui	Signal	Signal
+ui	Simplified Chinese	Simplified Chinese
+ui	Simplified Chinese (简体中文)	简体中文
+ui	Six digits	Six digits
+ui	Six pairs, like 02:1A:2B:3C:4D:5E	Six pairs, like 02:1A:2B:3C:4D:5E
+ui	Size	Size
+ui	Skip	Skip
+ui	Skip for now	Skip for now
+ui	Skip it	Skip it
+ui	Skip training	Skip training
+ui	Skipped {first} and {count} more, which failed	Skipped {first} and {count} more, which failed
+ui	Skipped {name}, which failed	Skipped {name}, which failed
+ui	Slave turns off USB-A, Ethernet and the other USB-C.	Slave turns off USB-A, Ethernet and the other USB-C.
+ui	Slide	Slide
+ui	Slide {n}	Slide {n}
+ui	Slides	Slides
+ui	Slideshow	Slideshow
+ui	Sober. Suspiciously sober.	Sober. Suspiciously sober.
+ui	Soft	Soft
+ui	Sort	Sort
+ui	Sort by	Sort by
+ui	Sound	Sound
+ui	Sound on	Sound on
+ui	Sound track	Sound track
+ui	Space marks where it starts	Space marks where it starts
+ui	Speed	Speed
+ui	Spreadsheet	Spreadsheet
+ui	Stable	Stable
+ui	Stacked	Stacked
+ui	Start	Start
+ui	Start a Vim count	Start a Vim count
+ui	Start here	Start here
+ui	Start menu	Start menu
+ui	Start or pause the timer	Start or pause the timer
+ui	Start the show	Start the show
+ui	Start typing	Start typing
+ui	Starting	Starting
+ui	Starting the desktop…	Starting the desktop…
+ui	Starting the hotspot…	Starting the hotspot…
+ui	Starting…	Starting…
+ui	State	State
+ui	Stay connected behind apps	Stay connected behind apps
+ui	Stock	Stock
+ui	Stop	Stop
+ui	Stop desktop	Stop desktop
+ui	Stop recording	Stop recording
+ui	Stop repeating	Stop repeating
+ui	Stopped	Stopped
+ui	Stopping the hotspot…	Stopping the hotspot…
+ui	Stopping…	Stopping…
+ui	Storage	Storage
+ui	Store	Store
+ui	Stored by	Stored by
+ui	Subtitles	Subtitles
+ui	Sunday	Sunday
+ui	Swap	Swap
+ui	Swap size	Swap size
+ui	Swap: off	Swap: off
+ui	Swap: {mb} MB	Swap: {mb} MB
+ui	Swappiness	Swappiness
+ui	Swappiness: {word}	Swappiness: {word}
+ui	Swaps apps first	Swaps apps first
+ui	Swaps apps sooner	Swaps apps sooner
+ui	Switch app	Switch app
+ui	Switch apps	Switch apps
+ui	Switch tab	Switch tab
+ui	Switch input method	Switch input method
+ui	Switch to Edge?	Switch to Edge?
+ui	Sworn in. We believe you. Mostly.	Sworn in. We believe you. Mostly.
+ui	Symbols	Symbols
+ui	System	System
+ui	System error {code}	System error {code}
+ui	System Tools	System Tools
+ui	System files	System files
+ui	System sets what Alt sends (Cmd on a Mac or an iPhone) and the shortcuts, for whatever the USB cable plugs into.	System sets what Alt sends (Cmd on a Mac or an iPhone) and the shortcuts, for whatever the USB cable plugs into.
+ui	System sets what Alt sends (Cmd on a Mac or an iPhone) and the shortcuts.\nStay connected keeps the host linked while another app is in front. It is off for a phone, so the phone's own keyboard comes back.	System sets what Alt sends (Cmd on a Mac or an iPhone) and the shortcuts.\nStay connected keeps the host linked while another app is in front. It is off for a phone, so the phone's own keyboard comes back.
+ui	System sounds	System sounds
+ui	Tabbed	Tabbed
+ui	Task Manager	Task Manager
+ui	TERMINAL	TERMINAL
+ui	Text and code	Text and code
+ui	The editor view is too small	The editor view is too small
+ui	the Gh0st OS source has no Suites line	the Gh0st OS source has no Suites line
+ui	The new password does not meet system requirements	The new password does not meet system requirements
+ui	The new password is too short	The new password is too short
+ui	The new password is too similar to the old one	The new password is too similar to the old one
+ui	the password has a NUL in it	the password has a NUL in it
+ui	The port is 1 to 65535	The port is 1 to 65535
+ui	The server changed mid-update. Try again	The server changed mid-update. Try again
+ui	The update server's signature is out of date	The update server's signature is out of date
+ui	The update source isn't signed right	The update source isn't signed right
+ui	Too long: 32 bytes at most	Too long: 32 bytes at most
+ui	Too long: 63 at most	Too long: 63 at most
+ui	Too short: 8 or more	Too short: 8 or more
+ui	TV	TV
+ui	Tabs	Tabs
+ui	Take a photo	Take a photo
+ui	Taking care	Taking care
+ui	Target reached after a detour.	Target reached after a detour.
+ui	Target reached in three moves.	Target reached in three moves.
+ui	Terminal	Terminal
+ui	Terminal: {text}	Terminal: {text}
+ui	Text	Text
+ui	Text editor	Text editor
+ui	Text opens files of any size: only what is on screen is read. Changes stay in memory until you save.	Text opens files of any size: only what is on screen is read. Changes stay in memory until you save.
+ui	Text size	Text size
+ui	Text to type	Text to type
+ui	Text {cell}, grid {grid}	Text {cell}, grid {grid}
+ui	That app is gone.	That app is gone.
+ui	That app isn't running	That app isn't running
+ui	That date can't be set	That date can't be set
+ui	That drive is read only	That drive is read only
+ui	That file is gone	That file is gone
+ui	That file isn't here any more	That file isn't here any more
+ui	That name is taken	That name is taken
+ui	That name is taken by the system	That name is taken by the system
+ui	That's on another drive	That's on another drive
+ui	The Bluetooth adapter went away	The Bluetooth adapter went away
+ui	The Esc key itself	The Esc key itself
+ui	The Store may be installing. Try again soon.	The Store may be installing. Try again soon.
+ui	The TV's own	The TV's own
+ui	The Trash is empty	The Trash is empty
+ui	The app list failed its signature check	The app list failed its signature check
+ui	The app list is out of date. Try again later	The app list is out of date. Try again later
+ui	The app {risks}.	The app {risks}.
+ui	The apps and their list come from M5Stack. Gh0st signs a copy of the list so it arrives unchanged, but doesn't review the apps. Each runs in its own sandbox, apart from your secrets and other apps. An app's setup can run as root, and some apps ask for root as they run, outside any sandbox: the Store asks before installing one that does. No account, no device ID.	The apps and their list come from M5Stack. Gh0st signs a copy of the list so it arrives unchanged, but doesn't review the apps. Each runs in its own sandbox, apart from your secrets and other apps. An app's setup can run as root, and some apps ask for root as they run, outside any sandbox: the Store asks before installing one that does. No account, no device ID.
+ui	The archive has a password: Files can't open it yet	The archive has a password: Files can't open it yet
+ui	The arrows move the pointer	The arrows move the pointer
+ui	The bars	The bars
+ui	The battery is at {pct}%. Charge it, then install.\nA power cut here can stop the device booting.	The battery is at {pct}%. Charge it, then install.\nA power cut here can stop the device booting.
+ui	The camera helper is missing	The camera helper is missing
+ui	The camera stopped	The camera stopped
+ui	The card is full	The card is full
+ui	The clock is behind	The clock is behind
+ui	The clock is behind: set it in Settings	The clock is behind: set it in Settings
+ui	The connection closed	The connection closed
+ui	The daily check skips metered networks.	The daily check skips metered networks.
+ui	The desktop can't make windows.	The desktop can't make windows.
+ui	The desktop didn't start: {e}	The desktop didn't start: {e}
+ui	The desktop ended as it started.	The desktop ended as it started.
+ui	The desktop isn't up.	The desktop isn't up.
+ui	The desktop runs on a TV or monitor on the HDMI port. Its windows are listed here. Keys on TV sends every key to the focused window, Esc too; Fn+Tab comes back. Fn+Space turns the arrows into a mouse: Enter clicks, Space right-clicks, PgUp and PgDn scroll.	The desktop runs on a TV or monitor on the HDMI port. Its windows are listed here. Keys on TV sends every key to the focused window, Esc too; Fn+Tab comes back. Fn+Space turns the arrows into a mouse: Enter clicks, Space right-clicks, PgUp and PgDn scroll.
+ui	The device name stays private	The device name stays private
+ui	The device restarts	The device restarts
+ui	The file is damaged	The file is damaged
+ui	The file there now is lost.	The file there now is lost.
+ui	The file was deleted or moved	The file was deleted or moved
+ui	The folder changed: nothing compressed	The folder changed: nothing compressed
+ui	The folder changed: nothing deleted	The folder changed: nothing deleted
+ui	The folder changed: nothing renamed	The folder changed: nothing renamed
+ui	The folder isn't empty	The folder isn't empty
+ui	The host is asleep	The host is asleep
+ui	The host stopped pairing	The host stopped pairing
+ui	The key needs the keyring: unlock it first	The key needs the keyring: unlock it first
+ui	The keyboard is taken: can't ask	The keyboard is taken: can't ask
+ui	The keyring can't read its file	The keyring can't read its file
+ui	The keyring isn't running.	The keyring isn't running.
+ui	The keyring stopped	The keyring stopped
+ui	The media helper is missing	The media helper is missing
+ui	The media helper keeps stopping	The media helper keeps stopping
+ui	The name is for SSH and the terminal.	The name is for SSH and the terminal.
+ui	The neighbours heard. Fine.	The neighbours heard. Fine.
+ui	The new kernel and system start then	The new kernel and system start then
+ui	The password again	The password again
+ui	The password is empty	The password is empty
+ui	The passwords differ	The passwords differ
+ui	The photo wasn't saved	The photo wasn't saved
+ui	The rest is not shown	The rest is not shown
+ui	The rest is not shown.	The rest is not shown.
+ui	The server answered oddly	The server answered oddly
+ui	The server didn't take the user or password	The server didn't take the user or password
+ui	The server doesn't speak SFTP 3	The server doesn't speak SFTP 3
+ui	The server has no SFTP	The server has no SFTP
+ui	The server has no TLS	The server has no TLS
+ui	The server has no home folder	The server has no home folder
+ui	The server is full	The server is full
+ui	The server refused	The server refused
+ui	The server said: {detail}	The server said: {detail}
+ui	The server says no permission	The server says no permission
+ui	The server sent nonsense	The server sent nonsense
+ui	The server's certificate isn't trusted	The server's certificate isn't trusted
+ui	The server's key changed since last time. Someone may be in the way, so Files won't connect.	The server's key changed since last time. Someone may be in the way, so Files won't connect.
+ui	The server's key wasn't trusted	The server's key wasn't trusted
+ui	The worker stopped	The worker stopped
+ui	There is a key already	There is a key already
+ui	They differ. Type it again.	They differ. Type it again.
+ui	This app description contains characters the device can't display.	This app description contains characters the device can't display.
+ui	This can't be undone.	This can't be undone.
+ui	This device	This device
+ui	This drive has no Trash: delete it for good instead	This drive has no Trash: delete it for good instead
+ui	This help	This help
+ui	This kind of file can't be shown	This kind of file can't be shown
+ui	This needs the worker	This needs the worker
+ui	This security type cannot be shared	This security type cannot be shared
+ui	Thursday	Thursday
+ui	Time	Time
+ui	Time (24 h)	Time (24 h)
+ui	Time zone	Time zone
+ui	Time, 24 hour	Time, 24 hour
+ui	Timer	Timer
+ui	Tinfoil hat	Tinfoil hat
+ui	To {place}	To {place}
+ui	Today {time}	Today {time}
+ui	Too heavy to play smoothly here	Too heavy to play smoothly here
+ui	Too large to show	Too large to show
+ui	Too long	Too long
+ui	Too long for a QR code	Too long for a QR code
+ui	Too many attempts. Try again later	Too many attempts. Try again later
+ui	Too many tries. Wait {secs} s	Too many tries. Wait {secs} s
+ui	Too many tries: wait a little	Too many tries: wait a little
+ui	Too many tries: wait {secs} s	Too many tries: wait {secs} s
+ui	Too much to copy	Too much to copy
+ui	Too short: 4 or more	Too short: 4 or more
+ui	Tools	Tools
+ui	Top bar	Top bar
+ui	Top of file	Top of file
+ui	Training	Training
+ui	Training complete	Training complete
+ui	Transfers	Transfers
+ui	Trash	Trash
+ui	Trust {host}?	Trust {host}?
+ui	Try again in {count} s	Try again in {count} s
+ui	Try fewer letters	Try fewer letters
+ui	Tuesday	Tuesday
+ui	Turn Bluetooth on first	Turn Bluetooth on first
+ui	Turn Wi-Fi on	Turn Wi-Fi on
+ui	Turn it on first	Turn it on first
+ui	Turning Bluetooth on…	Turning Bluetooth on…
+ui	Twin bell	Twin bell
+ui	Type	Type
+ui	Type a name	Type a name
+ui	Type a name or address	Type a name or address
+ui	Type it as 14:32	Type it as 14:32
+ui	Type it as 2026-11-21	Type it as 2026-11-21
+ui	Type it as 2026-11-21 14:32	Type it as 2026-11-21 14:32
+ui	Type the code {host} shows	Type the code {host} shows
+ui	Type the password again	Type the password again
+ui	Type the password on a keyboard here, then Enter	Type the password on a keyboard here, then Enter
+ui	Type the server's address first	Type the server's address first
+ui	Type this code on {host}, then Enter there.	Type this code on {host}, then Enter there.
+ui	Type to find an app	Type to find an app
+ui	Type {code} on {name}, then Enter	Type {code} on {name}, then Enter
+ui	Typing	Typing
+ui	Typing on {host}	Typing on {host}
+ui	Typing over the cable	Typing over the cable
+ui	Typing {done} of {all}	Typing {done} of {all}
+ui	Typo. The van outside saw that.	Typo. The van outside saw that.
+ui	Undo / redo	Undo / redo
+ui	Unexpected end of file	Unexpected end of file
+ui	Uninstall	Uninstall
+ui	Unrecognized archive format	Unrecognized archive format
+ui	Untitled	Untitled
+ui	USB cable	USB cable
+ui	USB drive	USB drive
+ui	USB drive, {size}	USB drive, {size}
+ui	USB keyboard	USB keyboard
+ui	USB power saving	USB power saving
+ui	Under the screen	Under the screen
+ui	Undo	Undo
+ui	Unknown	Unknown
+ui	Unlink	Unlink
+ui	Unlock	Unlock
+ui	Unlock the keyring	Unlock the keyring
+ui	Unlock with password	Unlock with password
+ui	Unpin	Unpin
+ui	Unpin {name}	Unpin {name}
+ui	Unpinned	Unpinned
+ui	Unpinned {name}	Unpinned {name}
+ui	Unsaved edits not kept: {e}	Unsaved edits not kept: {e}
+ui	Up	Up
+ui	Up and Down move it; Enter when done	Up and Down move it; Enter when done
+ui	Up to date	Up to date
+ui	Up to {n} IP addresses	Up to {n} IP addresses
+ui	Up, down	Up, down
+ui	Update	Update
+ui	Update Gh0st OS first	Update Gh0st OS first
+ui	Update all	Update all
+ui	Update all, {apps}	Update all, {apps}
+ui	Update failed	Update failed
+ui	Update gh0st to open files	Update gh0st to open files
+ui	Update installed	Update installed
+ui	Update sources	Update sources
+ui	Update the keyring	Update the keyring
+ui	Updates	Updates
+ui	Updating	Updating
+ui	Uptime	Uptime
+ui	USB power saving off	USB power saving off
+ui	USB power saving on	USB power saving on
+ui	Use 24-hour time.	Use 24-hour time.
+ui	Use as wallpaper?	Use as wallpaper?
+ui	Use F and X to scroll. Use Z, C or Tab to switch columns. Press Enter to keep the selected time.	Use F and X to scroll. Use Z, C or Tab to switch columns. Press Enter to keep the selected time.
+ui	Use the right-hand USB-C port.	Use the right-hand USB-C port.
+ui	User	User
+ui	Uses {items}	Uses {items}
+ui	Version	Version
+ui	Video	Video
+ui	Videos	Videos
+ui	View	View
+ui	View, then edit	View, then edit
+ui	Viewing	Viewing
+ui	VISUAL	VISUAL
+ui	Vivid	Vivid
+ui	Volume	Volume
+ui	Volume down	Volume down
+ui	Volume up	Volume up
+ui	Wait	Wait
+ui	Wait for the install to finish	Wait for the install to finish
+ui	Wait for the transfers to end	Wait for the transfers to end
+ui	Waiting	Waiting
+ui	Waiting for Wi-Fi	Waiting for Wi-Fi
+ui	Waiting for a computer or phone	Waiting for a computer or phone
+ui	Waiting for {host}	Waiting for {host}
+ui	Wake it and turn its Bluetooth on.	Wake it and turn its Bluetooth on.
+ui	Wallpaper	Wallpaper
+ui	Wallpaper set	Wallpaper set
+ui	We know nothing about you.\nLet's keep it that way.	We know nothing about you.\nLet's keep it that way.
+ui	Wednesday	Wednesday
+ui	Weekdays	Weekdays
+ui	Weekends	Weekends
+ui	Welcome	Welcome
+ui	Westminster chimes	Westminster chimes
+ui	Whole lines	Whole lines
+ui	Why	Why
+ui	Wi-Fi	Wi-Fi
+ui	Wi-Fi country	Wi-Fi country
+ui	Wi-Fi country: {name}	Wi-Fi country: {name}
+ui	Wi-Fi is off	Wi-Fi is off
+ui	Wi-Fi network not found	Wi-Fi network not found
+ui	Wi-Fi off in the dark	Wi-Fi off in the dark
+ui	Window	Window
+ui	Windows	Windows
+ui	With one, servers that know it let Files in with no password.	With one, servers that know it let Files in with no password.
+ui	Word left, right	Word left, right
+ui	Word processor	Word processor
+ui	Wrap long lines	Wrap long lines
+ui	Wrong current password	Wrong current password
+ui	Wrong password	Wrong password
+ui	You can leave. It carries on.	You can leave. It carries on.
+ui	You can set up to {count} alarms	You can set up to {count} alarms
+ui	You pressed it. Of course you did.	You pressed it. Of course you did.
+ui	You were never here.\nUnlocked: Phantom, a palette for ghosts.	You were never here.\nUnlocked: Phantom, a palette for ghosts.
+ui	You will need it for the lock screen, SSH and changes in Settings.	You will need it for the lock screen, SSH and changes in Settings.
+ui	Your changes are not saved.	Your changes are not saved.
+ui	Your name	Your name
+ui	Your name on this device	Your name on this device
+ui	Your password	Your password
+ui	Your password changed outside Settings. Type the old one.	Your password changed outside Settings. Type the old one.
+ui	Your password opens it for your apps.	Your password opens it for your apps.
+ui	Your picture	Your picture
+ui	Yours	Yours
+ui	Gh0st OS default	Gh0st OS default
+ui	Gh0st OS restarts	Gh0st OS restarts
+ui	Gh0st OS restarts. Open apps close	Gh0st OS restarts. Open apps close
+ui	Gh0st and Debian	Gh0st and Debian
+ui	Zigzag. We'll call it evasive driving.	Zigzag. We'll call it evasive driving.
+ui	Zoom	Zoom
+ui	Zoom in	Zoom in
+ui	Zoom out	Zoom out
+ui	a secret	a secret
+ui	allow	allow
+ui	apply	apply
+ui	apps	apps
+ui	ask	ask
+ui	ask each time	ask each time
+ui	ask once	ask once
+ui	back	back
+ui	backspace	backspace
+ui	bar	bar
+ui	bell in tab {tab}	bell in tab {tab}
+ui	block	block
+ui	bsdtar failed	bsdtar failed
+ui	bsdtar isn't installed	bsdtar isn't installed
+ui	bsdtar stopped	bsdtar stopped
+ui	camera	camera
+ui	cancel	cancel
+ui	changes system files	changes system files
+ui	check now	check now
+ui	clear	clear
+ui	click	click
+ui	click, drag	click, drag
+ui	clock, battery, network	clock, battery, network
+ui	close	close
+ui	compress	compress
+ui	connect	connect
+ui	connected	connected
+ui	connected (externally)	connected (externally)
+ui	connecting	connecting
+ui	connecting (checking IP connectivity)	connecting (checking IP connectivity)
+ui	connecting (configuring)	connecting (configuring)
+ui	connecting (getting IP configuration)	connecting (getting IP configuration)
+ui	connecting (need authentication)	connecting (need authentication)
+ui	connecting (prepare)	connecting (prepare)
+ui	connecting (starting secondary connections)	connecting (starting secondary connections)
+ui	copy	copy
+ui	create	create
+ui	curl failed ({detail})	curl failed ({detail})
+ui	cut	cut
+ui	deactivating	deactivating
+ui	default	default
+ui	delete	delete
+ui	delete {items}	delete {items}
+ui	deny	deny
+ui	discard	discard
+ui	disconnected	disconnected
+ui	done	done
+ui	down	down
+ui	download	download
+ui	drop them	drop them
+ui	eject	eject
+ui	empty	empty
+ui	erase	erase
+ui	external display	external display
+ui	failed	failed
+ui	faster	faster
+ui	finish	finish
+ui	forget	forget
+ui	get the list	get the list
+ui	go on	go on
+ui	help	help
+ui	home	home
+ui	images	images
+ui	install	install
+ui	join	join
+ui	keep	keep
+ui	keep editing	keep editing
+ui	kernel {version}	kernel {version}
+ui	keys	keys
+ui	later	later
+ui	left	left
+ui	look again	look again
+ui	make this your wallpaper	make this your wallpaper
+ui	microphone	microphone
+ui	middle click	middle click
+ui	modes	modes
+ui	motion sensor	motion sensor
+ui	mouse	mouse
+ui	move	move
+ui	move pin	move pin
+ui	name	name
+ui	nas.local	nas.local
+ui	nas.local or 192.168.1.5	nas.local or 192.168.1.5
+ui	network	network
+ui	new kernel	new kernel
+ui	new {version}	new {version}
+ui	newer	newer
+ui	next	next
+ui	next field	next field
+ui	no	no
+ui	none	none
+ui	not now	not now
+ui	off	off
+ui	ok	ok
+ui	older	older
+ui	on	on
+ui	on {day} {month}	on {day} {month}
+ui	open	open
+ui	opens the apps	opens the apps
+ui	pan	pan
+ui	panel	panel
+ui	paste	paste
+ui	pick	pick
+ui	pins and Grove	pins and Grove
+ui	play	play
+ui	read only	read only
+ui	read {items}	read {items}
+ui	reload	reload
+ui	remove	remove
+ui	rename	rename
+ui	replace	replace
+ui	restart Gh0st OS	restart Gh0st OS
+ui	restore	restore
+ui	right	right
+ui	right click	right click
+ui	runs setup as root	runs setup as root
+ui	save	save
+ui	scan	scan
+ui	scroll	scroll
+ui	search	search
+ui	see your name	see your name
+ui	select	select
+ui	set	set
+ui	set in Network	set in Network
+ui	show	show
+ui	shutter	shutter
+ui	skip	skip
+ui	ssh-keygen failed: {detail}	ssh-keygen failed: {detail}
+ui	start	start
+ui	starts a service	starts a service
+ui	take the training	take the training
+ui	text	text
+ui	the host	the host
+ui	the network's	the network's
+ui	then	then
+ui	to the HDMI port	to the HDMI port
+ui	today	today
+ui	today at {time}	today at {time}
+ui	trust	trust
+ui	try again	try again
+ui	turn it on first	turn it on first
+ui	type to find	type to find
+ui	unavailable	unavailable
+ui	underline	underline
+ui	unknown	unknown
+ui	unlock	unlock
+ui	unmanaged	unmanaged
+ui	unused	unused
+ui	up	up
+ui	view	view
+ui	volume	volume
+ui	wear it	wear it
+ui	where you are	where you are
+ui	with	with
+ui	with the next key	with the next key
+ui	world	world
+ui	yes	yes
+ui	yesterday	yesterday
+ui	yesterday at {time}	yesterday at {time}
+ui	{action} {file}	{action} {file}
+ui	{action} {items}	{action} {items}
+ui	{app} asks again next time	{app} asks again next time
+ui	{app} asks for root. Your password lets it in.	{app} asks for root. Your password lets it in.
+ui	{app} asks.	{app} asks.
+ui	{app} can't use it after this.	{app} can't use it after this.
+ui	{app} didn't start: {error}	{app} didn't start: {error}
+ui	{app} holds the screen: can't ask	{app} holds the screen: can't ask
+ui	{app} installed	{app} installed
+ui	{app} needs sudo.	{app} needs sudo.
+ui	{app} removed	{app} removed
+ui	{app} wants the keyring	{app} wants the keyring
+ui	{app} wants to show “{label}”	{app} wants to show “{label}”
+ui	{app} wants to {what}.	{app} wants to {what}.
+ui	{a} and {b}	{a} and {b}
+ui	{a}, {b} and {count} more	{a}, {b} and {count} more
+ui	{command} failed	{command} failed
+ui	{count} alarms ringing	{count} alarms ringing
+ui	{count} app updates	{count} app updates
+ui	{count} apps	{count} apps
+ui	{count} copied	{count} copied
+ui	{count} cut	{count} cut
+ui	{count} days ago	{count} days ago
+ui	{count} min	{count} min
+ui	{count} more wait for the rest of their set	{count} more wait for the rest of their set
+ui	{count} notifications	{count} notifications
+ui	{count} of 4 bars	{count} of 4 bars
+ui	{count} ready	{count} ready
+ui	{count} s	{count} s
+ui	{count} security fixes	{count} security fixes
+ui	{count} unused packages	{count} unused packages
+ui	{count} updates	{count} updates
+ui	{count} updates installed	{count} updates installed
+ui	{count} updates ready	{count} updates ready
+ui	{day} {month} {time}	{day} {month} {time}
+ui	{day} {month} {year}, {time}	{day} {month} {year}, {time}
+ui	{detail} didn't answer	{detail} didn't answer
+ui	{detail} refused the connection	{detail} refused the connection
+ui	{device} is not paired	{device} is not paired
+ui	{done} of {total}	{done} of {total}
+ui	{exe} in {app}	{exe} in {app}
+ui	{file} changed since. What you typed opens as a new file.	{file} changed since. What you typed opens as a new file.
+ui	{file} closed with {count} edits not saved.	{file} closed with {count} edits not saved.
+ui	{hours} h {minutes} min	{hours} h {minutes} min
+ui	{items} and {last}	{items} and {last}
+ui	{items}. Empty the Trash to free the space.	{items}. Empty the Trash to free the space.
+ui	{items}. This can't be undone.	{items}. This can't be undone.
+ui	{label} is ready	{label} is ready
+ui	{layout}, grid {grid}	{layout}, grid {grid}
+ui	{minutes} min	{minutes} min
+ui	{names}. Nothing needs them now. Frees {size}.	{names}. Nothing needs them now. Frees {size}.
+ui	{name} can't be paused	{name} can't be paused
+ui	{name} closed as it opened	{name} closed as it opened
+ui	{name} didn't answer. Is it on and in pairing mode?	{name} didn't answer. Is it on and in pairing mode?
+ui	{name} didn't take the file	{name} didn't take the file
+ui	{name} has nothing this device can use	{name} has nothing this device can use
+ui	{name} is closing	{name} is closing
+ui	{name} is in use	{name} is in use
+ui	{name} is not saved	{name} is not saved
+ui	{name} is safe to remove	{name} is safe to remove
+ui	{name} refused to pair	{name} refused to pair
+ui	{name} stopped pairing. Try again	{name} stopped pairing. Try again
+ui	{name} was made before the power went. Its password:	{name} was made before the power went. Its password:
+ui	{name} was removed	{name} was removed
+ui	{name} was removed without Eject	{name} was removed without Eject
+ui	{name} {current} of {total}	{name} {current} of {total}
+ui	{n} characters a US keyboard can't type were left out	{n} characters a US keyboard can't type were left out
+ui	{n} items	{n} items
+ui	{n} more waiting	{n} more waiting
+ui	{package} · {done} of {total}	{package} · {done} of {total}
+ui	{percent}%, charging	{percent}%, charging
+ui	{programs} has files open on it. Close it and try again.	{programs} has files open on it. Close it and try again.
+ui	{reason}\nClear downloads from the menu (8).	{reason}\nClear downloads from the menu (8).
+ui	{repeat} · Off	{repeat} · Off
+ui	{size} free	{size} free
+ui	{size} to download.	{size} to download.
+ui	{title} changed. Try again	{title} changed. Try again
+ui	{title} didn't match the list. Nothing changed	{title} didn't match the list. Nothing changed
+ui	{title} needs a package Gh0st OS lacks	{title} needs a package Gh0st OS lacks
+ui	{title} needs root	{title} needs root
+ui	{type} {device}	{type} {device}
+ui	{used} MB of {total} MB used	{used} MB of {total} MB used
+ui	{used} of {total} used	{used} of {total} used
+ui	{weekday} {day} {month}	{weekday} {day} {month}
+ui	{what}. Eject it in Files before you pull it out.	{what}. Eject it in Files before you pull it out.
+ui	~ is your home folder there.	~ is your home folder there.
+ui	“{detail}” is taken	“{detail}” is taken
+ui	“{detail}” isn't there any more	“{detail}” isn't there any more
+ui	“{item}” and {count} more	“{item}” and {count} more
+ui	“{name}” is there.	“{name}” is there.
+directory	Desktop	Desktop
+directory	Documents	Documents
+directory	Downloads	Downloads
+directory	Music	Music
+directory	Pictures	Pictures
+directory	Public	Public
+directory	Templates	Templates
+directory	Videos	Videos
+app-name	alarm.desktop	Alarm
+app-comment	alarm.desktop	Set several alarms with independent repeat schedules
+app-name	camera.desktop	Camera
+app-comment	camera.desktop	Photos and video
+app-name	desktop.desktop	Desktop
+app-comment	desktop.desktop	Windows and apps on the TV
+app-name	files.desktop	Files
+app-comment	files.desktop	The card, archives and servers
+app-name	keyboard.desktop	Keyboard
+app-comment	keyboard.desktop	Type on a computer or phone
+app-name	keyring.desktop	Keyring
+app-comment	keyring.desktop	Passwords apps keep, and who may read them
+app-name	media.desktop	Media
+app-comment	media.desktop	Pictures, video and music
+app-name	settings.desktop	Settings
+app-comment	settings.desktop	Display, sound, appearance
+app-name	store.desktop	Store
+app-comment	store.desktop	Find and install apps
+app-name	terminal.desktop	Terminal
+app-comment	terminal.desktop	Shell, tabs, history
+app-name	text.desktop	Text
+app-comment	text.desktop	Code and text, any size
+app-name	update.desktop	Updates
+app-comment	update.desktop	Gh0st OS and every package
+app-name	recorder.desktop	Recorder
+app-comment	recorder.desktop	Record sound from the microphone
+ui	{verb} {items}. Paste with 6	{verb} {items}. Paste with 6
+ui	in {folder}	in {folder}
+ui	{name} · Hotspot	{name} · Hotspot
+ui	{name} needs a newer Gh0st OS	{name} needs a newer Gh0st OS
+ui	Couldn't open {name}: no keyboard	Couldn't open {name}: no keyboard
+ui	Its sandbox may be why. Settings > Apps > {name} turns Isolation off, with your password.	Its sandbox may be why. Settings > Apps > {name} turns Isolation off, with your password.
+ui	Text {width}x{height}, grid {columns}x{rows}	Text {width}x{height}, grid {columns}x{rows}
+ui	{layout}, grid {columns}x{rows}	{layout}, grid {columns}x{rows}
+ui	Kernel update needs {required}%, at {current}%	Kernel update needs {required}%, at {current}%
+ui	{channel} channel	{channel} channel
+ui	Kernel update needs {required}%	Kernel update needs {required}%
+ui	The battery is at {current}%. Plug in the charger, then install.\nA power cut here can stop the device booting.	The battery is at {current}%. Plug in the charger, then install.\nA power cut here can stop the device booting.
+ui	This camera can't record	This camera can't record
+ui	App scale	App scale
+ui	Save here	Save here
+ui	Couldn't share it	Couldn't share it
+ui	Couldn't change it	Couldn't change it
+ui	Input methods from its next open	Input methods from its next open
+ui	Reads every key from next open	Reads every key from next open
+ui	Direct keyboard	Direct keyboard
+ui	Network tools	Network tools
+ui	Welcome to Gh0st OS	Welcome to Gh0st OS
+ui	Couldn't save the answer	Couldn't save the answer
+ui	Change it in Settings > Apps	Change it in Settings > Apps
+ui	No folders yet: Enter names one	No folders yet: Enter names one
+ui	M5Stack's catalog lists the apps.\nNo account, no device ID.	M5Stack's catalog lists the apps.\nNo account, no device ID.
+ui	Couldn't restart Gh0st	Couldn't restart Gh0st
+ui	 Gh0st restarts at the end.	 Gh0st restarts at the end.
+ui	New folder…	New folder…
+ui	Edge	Edge
+ui	A system package has the same name. Installing replaces it.	A system package has the same name. Installing replaces it.
+ui	System packages have the same names. Installing replaces them.	System packages have the same names. Installing replaces them.
+ui	Menu; hold to close	Menu; hold to close
+ui	Back; hold to close	Back; hold to close
+ui	The Store lists every app in M5Stack's catalog, read straight from M5. Each download must match the SHA-256 M5 gives for it. Gh0st doesn't review the apps. Each runs in its own sandbox, apart from your secrets and other apps. No account, no device ID.	The Store lists every app in M5Stack's catalog, read straight from M5. Each download must match the SHA-256 M5 gives for it. Gh0st doesn't review the apps. Each runs in its own sandbox, apart from your secrets and other apps. No account, no device ID.
+ui	The desktop runs on a TV or monitor on the HDMI port. Its windows are listed here. Keys on TV sends every key to the focused window; Esc comes back, and Fn+Esc sends Esc. Fn+Space turns the arrows into a mouse: Enter clicks, Space right-clicks, PgUp and PgDn scroll.	The desktop runs on a TV or monitor on the HDMI port. Its windows are listed here. Keys on TV sends every key to the focused window; Esc comes back, and Fn+Esc sends Esc. Fn+Space turns the arrows into a mouse: Enter clicks, Space right-clicks, PgUp and PgDn scroll.
+ui	Every key goes to the host.\nEsc goes back. Fn Esc sends Esc.\nFn Space picks a mode.\nFn 1 to 0: F1 to F10. Fn O, P: F11, F12.\nFn F Z X C: the arrows.\nFn L, M: page up, down. Fn N: End.\nFn K: Home. Fn Bksp: Delete.\nFn Q, W, E: play or pause, previous, next.\nFn then Alt: Win, Super or Option with the next key. Twice: alone.\nOn a Mac or an iPhone, Alt is Cmd.	Every key goes to the host.\nEsc goes back. Fn Esc sends Esc.\nFn Space picks a mode.\nFn 1 to 0: F1 to F10. Fn O, P: F11, F12.\nFn F Z X C: the arrows.\nFn L, M: page up, down. Fn N: End.\nFn K: Home. Fn Bksp: Delete.\nFn Q, W, E: play or pause, previous, next.\nFn then Alt: Win, Super or Option with the next key. Twice: alone.\nOn a Mac or an iPhone, Alt is Cmd.
+ui	Life	Life
+ui	Retro	Retro
+ui	Search by name, country code, Pinyin or initials.	Search by name, country code, Pinyin or initials.
+ui	Direct keyboard?	Direct keyboard?
+ui	now	now
+ui	{count} h	{count} h
+ui	{count} d	{count} d
+ui	Yes	Yes
+ui	No	No
+ui	Gh0st restarts. Open apps close	Gh0st restarts. Open apps close
+ui	Hold to close {name}	Hold to close {name}
+ui	to close {name}	to close {name}
+ui	Closing {name}…	Closing {name}…
+ui	Force closing {name}…	Force closing {name}…
+ui	Hold	Hold
+ui	Let go of	Let go of
+ui	to lock	to lock
+ui	Hold 7 to self-destruct. Relax, it's a drill. Anything that erases wants a hold, never Enter. Leaving an app is a hold too: Esc. Fn and Tab switch apps.	Hold 7 to self-destruct. Relax, it's a drill. Anything that erases wants a hold, never Enter. Leaving an app is a hold too: Esc. Fn and Tab switch apps.
+ui	Number keys	Number keys
+ui	read every key typed while it runs, in any app	read every key typed while it runs, in any app
+ui	No keyring	No keyring
+ui	No session	No session
+ui	Plug in to cancel.	Plug in to cancel.
+ui	Network tools: {error}	Network tools: {error}
+ui	Needs your password	Needs your password
+ui	Turn on Network tools for this app in Settings > Apps	Turn on Network tools for this app in Settings > Apps
+ui	That tool isn't one of the Network tools	That tool isn't one of the Network tools
+ui	Kali isn't installed. In the Terminal: gh0st kali install	Kali isn't installed. In the Terminal: gh0st kali install
+ui	{interface} is in use: a connection, the hotspot or another tool	{interface} is in use: a connection, the hotspot or another tool
+ui	Edge gets every test build. Things may break.	Edge gets every test build. Things may break.
+ui	Edge: every build	Edge: every build
+ui	Stable channel	Stable channel
+ui	Network tools on, from its next start	Network tools on, from its next start
+ui	Network tools off	Network tools off
+ui	No folder	No folder
+ui	Bluetooth device	Bluetooth device
+ui	Bluetooth is busy. Turn it off and on	Bluetooth is busy. Turn it off and on
+ui	Couldn't scan for devices. Try again	Couldn't scan for devices. Try again
+ui	(The rest is not shown.)	(The rest is not shown.)
+ui	this device	this device
+ui	My apps	My apps
+ui	M5's description of this app isn't in English yet.	M5's description of this app isn't in English yet.
+ui	Gh0st restarts	Gh0st restarts
+ui	restart Gh0st	restart Gh0st
