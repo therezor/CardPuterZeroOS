@@ -37,8 +37,7 @@ const SINK: &str = "@DEFAULT_AUDIO_SINK@";
 /// What a dialog's answer is for.
 /// Root access's warning: short, and honest about who reads it.
 pub const ROOT_TITLE: &str = "Give it root?";
-pub const ROOT_WARNING: &str =
-    "It could do anything, like get you hacked. But you don't know what you're doing anyway.";
+pub const ROOT_WARNING: &str = "It could get you hacked. You wouldn't notice anyway.";
 
 enum Ask {
     Confirm(Command),
