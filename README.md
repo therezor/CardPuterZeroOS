@@ -230,8 +230,8 @@ GH0ST_HOST=<user>@<device> scripts/deploy.sh                # install on a devic
 ### 🧩 App skills for AI assistants
 
 Three drop-in skills teach Claude Code, Codex, Cursor and other assistants
-to make CardputerZero apps that run on M5's own system and on Gh0st OS, in
-any language, light on memory and battery:
+to make CardputerZero apps. The apps run on M5's own system and on Gh0st
+OS, in any language, and stay light on memory and battery:
 
 - **[gh0st-app](skills/gh0st-app)** makes a new app, from a starter in
   Python, C++ or Rust.
