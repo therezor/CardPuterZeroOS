@@ -268,7 +268,7 @@ On M5's LVGL template? Read `reference/lvgl-template.md` first.
   memory, pause and exit, storage.
 - `reference/services.md`: when an app needs a service, the helper
   pattern, socket activation, exit when idle.
-- `reference/lvgl-template.md`: the five fixes M5's LVGL template needs.
+- `reference/lvgl-template.md`: the fixes M5's LVGL template needs.
 - `tools/gh0st-app-check`: checks a source folder or a `.deb` against
   these rules. `--device` on a CardputerZero asks dpkg and apt too.
 - `starter/`: `python`, `cpp` and `rust` on SDK v1, and `plain-python`,

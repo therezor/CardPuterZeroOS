@@ -559,6 +559,7 @@ class Checker:
         return "%s:%d" % (path, line) if line else path
 
     def run(self):
+        self.check_listing()
         self.check_control()
         self.check_layout()
         self.check_desktops()
@@ -591,7 +592,7 @@ class Checker:
         for k, v in c.items():
             if v.upper().startswith("TODO"):
                 self.r.error("control", "DEBIAN/control", "%s still says TODO." % k)
-        if TEMPLATE_MAINTAINERS.search(c.get("Maintainer", "")):
+        if TEMPLATE_MAINTAINERS.search(c.get("Maintainer", "")) and not c.get("Maintainer", "").upper().startswith("TODO"):
             self.r.error("control", "DEBIAN/control",
                          "Maintainer is the template's: %s." % c.get("Maintainer"),
                          "Put your own name and email.")
@@ -618,6 +619,17 @@ class Checker:
                                 "tick background_service in the listing and say so in the description.")
 
     def cmake_depends(self):
+        for p in self.t.files:
+            if p.endswith(".cmake") or p.endswith("CMakeLists.txt"):
+                text = self.t.text(p) or ""
+                for n, line in enumerate(text.splitlines(), 1):
+                    m = re.search(r'(MAINTAINER|CPACK_PACKAGE_CONTACT)\w*\s+"([^"]*)"', line)
+                    if m and (m.group(2).upper().startswith("TODO") or TEMPLATE_MAINTAINERS.search(m.group(2))):
+                        self.r.error("control", self.where(p, n), "Maintainer is the template's: %s." % m.group(2),
+                                     "Put your own name and email.")
+                    if re.search(r"/dev/fb[0-9]", line):
+                        self.r.error("device", self.where(p, n), "Hardcoded /dev/fbN in the build. The number changes.",
+                                     "Default to empty and open $LV_LINUX_FBDEV_DEVICE, then /dev/fb_lcd.")
         found = None
         for p in self.t.files:
             if not (p.endswith(".cmake") or p.endswith("CMakeLists.txt")):
@@ -627,6 +639,47 @@ class Checker:
                                  r'string\(\s*APPEND\s+\w*DEPENDS\s+"([^"]*)"', text):
                 found = (found or set()) | parse_depends((m.group(1) or m.group(2) or "").lstrip(", "))
         return found
+
+    def check_listing(self):
+        p = next((f for f in sorted(self.t.files, key=lambda f: f.count("/"))
+                  if f.rsplit("/", 1)[-1] == "app-builder.json"), None)
+        if p is None or self.t.kind != "source":
+            return
+        try:
+            data = json.loads(self.t.text(p) or "")
+        except ValueError:
+            self.r.error("control", p, "app-builder.json is not valid JSON.")
+            return
+
+        def walk(v, key=""):
+            if isinstance(v, dict):
+                for k, x in v.items():
+                    walk(x, key + "." + k if key else k)
+            elif isinstance(v, list):
+                for x in v:
+                    walk(x, key)
+            elif isinstance(v, str) and v.strip().upper().startswith("TODO"):
+                self.r.error("control", p, "%s still says TODO." % key, "M5's Store rejects it.")
+        walk(data)
+        store = data.get("store") or {}
+        if str(store.get("share_code", "")).upper() == "TEMP":
+            self.r.error("control", p, "store.share_code is the template's TEMP.")
+        base = p.rsplit("/", 1)[0] + "/" if "/" in p else ""
+        for shot in store.get("screenshots") or []:
+            size = self.png_size(base + str(shot))
+            if size and size != (320, 170):
+                self.r.error("control", p, "Screenshot %s is %dx%d. The Store wants 320x170." % ((shot,) + size))
+        icon = store.get("icon")
+        size = self.png_size(base + str(icon)) if icon else None
+        if size and (size[0] != size[1] or not 128 <= size[0] <= 512):
+            self.r.error("control", p, "store.icon is %dx%d. The Store wants a square PNG of 128 to 512 px." % size)
+
+    def png_size(self, path):
+        entry = self.t.files.get(path)
+        data = entry[1] if entry else None
+        if not data or data[:8] != b"\x89PNG\r\n\x1a\n" or len(data) < 24:
+            return None
+        return struct.unpack(">II", data[16:24])
 
     def has(self, pkg):
         """pkg may list alternatives as a|b: any one of them is enough."""
@@ -670,7 +723,7 @@ class Checker:
                             "Do the work while the app is open, or on demand through a socket.")
             for shared in ("usr/share/APPLaunch/bin/", "usr/share/APPLaunch/applications/",
                            "usr/share/APPLaunch/share/images/", "usr/share/APPLaunch/apps/",
-                           "usr/share/doc/"):
+                           "usr/share/doc/", "usr/bin/"):
                 if p.startswith(shared) and pkg:
                     name = p[len(shared):].split("/")[0]
                     if not name.startswith(pkg):
@@ -856,6 +909,9 @@ class Checker:
             if "EVIOCGRAB" in line or re.search(r"\.grab\(\s*\)", line):
                 self.r.error("device", w, "Grabs the keyboard. The user loses Esc held and Fn+Tab.",
                              "Never grab.")
+            if re.search(r"hold\W{0,3}(esc|tab)\b", line, re.I):
+                self.r.warn("device", w, "The app uses a held Esc or Tab. The OS owns both on Gh0st OS.",
+                            "Use a short Esc on the first page, or a menu entry, to quit.")
             if re.search(r"['\"]/home/[a-z_][a-z0-9_-]*(/|['\"])", line):
                 self.r.warn("files", w, "Hardcoded home folder. The user's name differs.",
                             "Build paths from $HOME.")
@@ -870,13 +926,13 @@ class Checker:
                             "lv_timer_handler() returns, in poll (reference/lvgl-template.md).")
             if re.search(r"lv_freetype_font_create|lv_tiny_ttf_create|load_standard_font|ImageFont\.truetype|TTF_OpenFont|FT_New_Face", line):
                 font_load = True
-            if re.search(r"fallback|load_default|== *nullptr|!font|is None|except|== *NULL|if *\(\s*!", line):
+            if re.search(r"fallback|load_default|== *nullptr|!font|is None|except|== *NULL|if *\(\s*!|\?[^:;]+:|\?:", line):
                 font_guard = True
             if py:
                 self.scan_py_import(p, n, line)
             self.scan_commands(w, line, py, sh)
             self.scan_paths(p, line, n)
-        if font_load and not font_guard:
+        if font_load and not font_guard and e not in (".h", ".hpp", ".hh"):
             self.r.warn("deps", p, "Loads a font with no visible fallback.",
                         "Check every load. On failure use a built-in font. Never pass a null font on.")
 
@@ -1076,6 +1132,8 @@ class Checker:
     def check_units(self):
         for p in sorted(self.t.files):
             m = re.search(r"lib/systemd/(system|user)/([^/]+)$", p)
+            if not m and self.t.kind == "source":
+                m = re.search(r"()([^/]+\.(?:service|timer))\.in$", p)
             if not m:
                 continue
             text = self.t.text(p) or ""
@@ -1086,7 +1144,7 @@ class Checker:
             sec = self.unit_sections(text)
             if name.endswith(".service"):
                 svc = sec.get("Service", {})
-                if m.group(1) == "system" and "User" not in svc and svc.get("DynamicUser", "").lower() not in ("yes", "true", "1"):
+                if m.group(1) != "user" and "User" not in svc and svc.get("DynamicUser", "").lower() not in ("yes", "true", "1"):
                     self.r.error("service", p, "The service runs as root.",
                                  "Add DynamicUser=yes (or User=) and only the capabilities it needs "
                                  "(reference/services.md).")
@@ -1138,8 +1196,11 @@ class Checker:
             if self.has(pkg):
                 continue
             name = pkg.split("|")[0]
-            self.r.add(level, "deps", where, "%s: %s is not in Depends." % (why[:1].upper() + why[1:], name),
-                       "Add %s to Depends. Only Debian's Essential packages may be assumed." % name)
+            fix = "Add %s to Depends. Only Debian's Essential packages may be assumed." % name
+            if name == "fonts-noto-cjk-extra":
+                fix = ("Use NotoSansCJK-Bold.ttc instead and depend on fonts-noto-cjk: "
+                       "the -extra weights cost 215 MB more.")
+            self.r.add(level, "deps", where, "%s: %s is not in Depends." % (why[:1].upper() + why[1:], name), fix)
 
     # on the device
     def check_device(self):

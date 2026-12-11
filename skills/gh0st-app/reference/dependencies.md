@@ -49,7 +49,8 @@ starter builds) links nothing and needs none.
   by file name, suite trixie, arch arm64.
 - Depend on the package that has the file, not on a large group package.
 - Trixie renamed many libraries with a `t64` end: `libasound2t64`,
-  `libssl3t64`, `libcurl4t64`. Use the trixie name.
+  `libssl3t64`, `libcurl4t64`. Use the trixie name. The old name still
+  installs, because the new package provides it.
 - Add a version floor only for a feature you need: `python3 (>= 3.11)`.
   Never pin an exact version with `=`.
 

@@ -18,9 +18,11 @@ find different things: the source shows code, the `.deb` shows what
 really ships.
 
 ```sh
-python3 ../gh0st-app/tools/gh0st-app-check --json path/to/app
-python3 ../gh0st-app/tools/gh0st-app-check --json path/to/app_1.0_arm64.deb
+python3 <skills>/gh0st-app/tools/gh0st-app-check --json path/to/app
+python3 <skills>/gh0st-app/tools/gh0st-app-check --json path/to/app_1.0_arm64.deb
 ```
+
+`<skills>` is the folder the skills sit in, such as `.claude/skills`.
 
 Exit code 0 means no errors, 1 errors, 2 an input it can't read. Each
 finding has a level (`error`, `warning`, `note`), a file and line, a

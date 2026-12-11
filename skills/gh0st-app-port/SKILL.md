@@ -13,7 +13,9 @@ procedure to bring one into line.
 
 It needs the `gh0st-app` skill beside this one: the rules are in
 `../gh0st-app/SKILL.md`, the details in `../gh0st-app/reference/`, and
-the checker in `../gh0st-app/tools/`. Follow the steps in order. An app
+the checker in `../gh0st-app/tools/`. Below, `<skills>` is the folder the
+skills sit in, such as `.claude/skills`; run the commands from the app's
+folder. Follow the steps in order. An app
 is done only when the checker shows no errors and every box in
 `../gh0st-app/SKILL.md`, Before you ship, is ticked.
 
@@ -22,8 +24,8 @@ is done only when the checker shows no errors and every box in
 Run the checker on the source and on the `.deb`, if there is one:
 
 ```sh
-python3 ../gh0st-app/tools/gh0st-app-check path/to/app
-python3 ../gh0st-app/tools/gh0st-app-check path/to/app_1.0_arm64.deb
+python3 <skills>/gh0st-app/tools/gh0st-app-check .
+python3 <skills>/gh0st-app/tools/gh0st-app-check path/to/app_1.0_arm64.deb
 ```
 
 Every error needs a fix from step 2. Read every warning and note: each
@@ -39,8 +41,16 @@ grep -rnE 'sleep|usleep|lv_delay_ms|timer' .
 grep -nE 'systemctl|pip|wget|curl|fstab|swap|usermod|mask|/etc/' DEBIAN/*inst DEBIAN/*rm
 ```
 
+A CMake app has no `DEBIAN/` folder: CPack takes its install scripts
+from `CPACK_DEBIAN_PACKAGE_CONTROL_EXTRA`, and its units from the
+`install()` lines. Search those files instead.
+
+Ask the user before you choose anything that is theirs: the package
+name, the maintainer, the licence, Store text. Don't invent them. Leave
+a clear `TODO` and say so in your report.
+
 If the app is on M5's LVGL template, read
-`../gh0st-app/reference/lvgl-template.md` now: it has the five fixes that
+`../gh0st-app/reference/lvgl-template.md` now: it has the fixes that
 template needs.
 
 Then run the app once on the device with logs on (Gh0st OS: Settings >
@@ -54,6 +64,7 @@ error there names the next thing to fix.
 | `sudo`, `pkexec` or `doas` in `Exec` or the code | No app gets root. `sudo` fails in the Gh0st sandbox, so the app quits at once | Run the app as the user. Move the privileged work into a helper (step 3) |
 | A file in `/etc/sudoers.d`, a `NOPASSWD` line, a setuid file, a polkit rule | It gives root without a password to every program of the user, on stock too | Remove it. Move the privileged work into a helper (step 3) |
 | A root service written by `postinst` into `/etc/systemd/system`, enabled at boot | It runs all day outside any sandbox, and apt never removes it | Ship the unit in the `.deb` under `/usr/lib/systemd/system`, as a dynamic user, started by its socket (`services.md`) |
+| A unit shipped in the package that runs the app itself, or runs as root, with `WantedBy=multi-user.target` | The app starts at boot, as root, beside the launcher | Remove it. The launcher starts the app. A helper starts from its socket (`services.md`) |
 | `postinst` makes a swap file, edits `/etc/fstab` or other files it doesn't own | It changes the whole system and fills the user's card | Remove it. Use less memory (`architecture.md`) |
 | `postinst` runs `pip install`, `apt install`, `wget` or `curl` | Install fails offline, downloads unchecked code as root, can break Debian's Python | Put Debian packages in `Depends:`, or vendor the library in the app's folder |
 | `postinst` masks, stops or disables another package's service | It breaks something the user installed | Remove it. Pick a free port or a different resource |
@@ -70,7 +81,7 @@ error there names the next thing to fix.
 | A loop that sleeps a few milliseconds, or redraws on a timer | It drains the battery and holds the SPI bus | Wait in `poll`/`select`. Redraw only on a change (`architecture.md`) |
 | A timer unit or a cron job | It wakes the device all day | Do the work while the app is open, or on demand through a socket |
 | Units or files installed but not removed | They stay after the app is gone | Ship every file in the `.deb`. `prerm` disables every unit it enabled |
-| A file in a shared folder not named after the package (`template.png`) | Two apps own one file and apt refuses the second | Name it `<package>...` |
+| A file in a shared folder not named after the package (`template.png`) | Two apps own one file and apt refuses the second | Name it `<package>...`. Shared folders: `/usr/share/APPLaunch/{applications,bin,apps,share/images}`, `/usr/share/doc`, `/etc`, `/usr/bin`. An app already in the Store keeps its `.desktop` name: Gh0st's Store tells the app by it |
 
 The `reference/` paths above are in `../gh0st-app/reference/`.
 
