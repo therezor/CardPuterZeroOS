@@ -177,9 +177,10 @@ too.
 
 ## 🔑 Apps that need root
 
-Some developers write apps the unsafe way: they run `sudo` for root. In
-a sandbox that fails. If you trust such an app, give it root in Settings >
-Apps > the app > **Root access**:
+Some apps run `sudo`, which is fine, but some developers write apps the
+unsafe way: they expect `sudo` to need no password. Gh0st OS never gives
+that. Either kind works once you turn on Settings > Apps > the app >
+**Root access**, if you trust the app:
 
 > **Give it root?** It could get you hacked. You wouldn't notice anyway.
 
@@ -190,7 +191,8 @@ root command. The command stays in the app's sandbox and stops with it. A
 💀 in the top bar shows while one runs.
 
 > ⚠️ Once allowed, the app can do anything as root. Ask its developer to
-> fix it: the [app skills](skills/README.md) show how to work without root.
+> stop relying on passwordless `sudo`: the [app skills](skills/README.md)
+> show how.
 
 ## 🚧 Status
 
