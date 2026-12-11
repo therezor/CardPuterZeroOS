@@ -177,9 +177,9 @@ too.
 
 ## 🔑 Apps that need root
 
-Some Store apps run `sudo`: Zero Net Mon for monitor mode, and the Cap apps
-(NFC, SubG Chat, LoRa GPS) to start at all. In a sandbox that fails. Give
-one root in Settings > Apps > the app > **Root access**:
+Some developers write apps the unsafe way: they run `sudo` for root. In
+a sandbox that fails. If you trust such an app, give it root in Settings >
+Apps > the app > **Root access**:
 
 > **Give it root?** It could get you hacked. You wouldn't notice anyway.
 
@@ -189,10 +189,8 @@ One password lasts until the app closes, or until 5 minutes pass with no
 root command. The command stays in the app's sandbox and stops with it. A
 💀 in the top bar shows while one runs.
 
-> ⚠️ Turn it on only for an app you trust. Once allowed, it can do anything
-> as root. An app that needs root is poorly designed: report it to its
-> developer. The [app skills](skills/README.md) show them how to work
-> without it.
+> ⚠️ Once allowed, the app can do anything as root. Ask its developer to
+> fix it: the [app skills](skills/README.md) show how to work without root.
 
 ## 🚧 Status
 
