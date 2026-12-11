@@ -164,6 +164,11 @@ class FalseAlarms(unittest.TestCase):
             code, r = self.app(d, "libc6", {"scripts/gen.py": "import yaml\n", "main.c": "int main(){}\n"})
             self.assertEqual(r["errors"] + r["warnings"], 0, messages(r))
 
+    def test_sudo_in_a_build_script_still_shows(self):
+        with tempfile.TemporaryDirectory() as d:
+            code, r = self.app(d, "libc6", {"scripts/run.sh": "#!/bin/sh\nsudo ./app\n", "main.c": "int main(){}\n"})
+            self.assertIn("Runs sudo", "\n".join(messages(r, "warning")))
+
     def test_a_font_through_its_parent_package(self):
         with tempfile.TemporaryDirectory() as d:
             code, r = self.app(d, "python3, python3-pil, fonts-dejavu-core", {"app.py": (
@@ -198,6 +203,21 @@ class Deb(unittest.TestCase):
             code, r = run(deb)
             self.assertEqual(code, 1)
             self.assertIn("setuid or setgid", "\n".join(messages(r, "error")))
+
+    def test_names_m5_checks(self):
+        with tempfile.TemporaryDirectory() as d:
+            src = os.path.join(d, "src")
+            shutil.copytree(os.path.join(FIXTURES, "good"), src)
+            for rel in ("usr/bin/ls", "usr/share/APPLaunch/share/images/icon.png", "usr/bin/tidy_app-cli"):
+                os.makedirs(os.path.dirname(os.path.join(src, rel)), exist_ok=True)
+                open(os.path.join(src, rel), "w").close()
+            deb = os.path.join(d, "tidy-app_1.0.0_all.deb")
+            build_deb(src, deb)
+            code, r = run(deb)
+            errors, warnings = "\n".join(messages(r, "error")), "\n".join(messages(r, "warning"))
+            self.assertIn("usr/bin/ls", errors)
+            self.assertNotIn("tidy_app-cli", errors + warnings)
+            self.assertIn("icon.png", warnings)
 
     def test_not_a_deb(self):
         with tempfile.TemporaryDirectory() as d:

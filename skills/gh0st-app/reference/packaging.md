@@ -132,10 +132,14 @@ are the source for what follows.
      source repo's `app-builder.json`, or makes one from the deb.
 3. **M5's checks run.** The deb must unpack and have a `.desktop` file.
    No setuid files, and no systemd service that runs as root (give it
-   `User=` or `DynamicUser=yes`). Files in a shared folder must start
-   with the package name: `usr/share/APPLaunch/bin/myapp`,
-   `usr/share/doc/myapp/`. Nothing goes in `usr/local`. The version must
-   be higher than the one listed.
+   `User=` or `DynamicUser=yes`). A name in `/usr/bin`, `/etc`, the unit
+   folders, or a folder in `/usr/share`, `/usr/lib`, `/opt` or
+   `/var/lib` must start with the package name (case, `-`, `_` and `.`
+   ignored): `usr/bin/myapp-cli`, `usr/share/myapp/`. Nothing goes in
+   `usr/local`. The version must be higher than the one listed.
+   M5 doesn't check names in `/usr/share/APPLaunch` or
+   `/usr/share/doc`, but other apps share those folders too: name your
+   files there after the package as well.
 4. **A person merges the first release.** Post a short video of the app
    running on a real device in the pull request. Later versions merge by
    themselves once the checks pass.

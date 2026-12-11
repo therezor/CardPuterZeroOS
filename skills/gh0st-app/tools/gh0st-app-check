@@ -640,6 +640,31 @@ class Checker:
                 found = (found or set()) | parse_depends((m.group(1) or m.group(2) or "").lstrip(", "))
         return found
 
+    def check_name(self, p, pkg):
+        def ours(name):
+            norm = lambda x: re.sub(r"[-_.]", "", x.lower())
+            name = re.sub(r"\.(service|socket|timer|target|path|mount)$", "", name)
+            return norm(name).startswith(norm(pkg))
+        for shared in ("usr/share/APPLaunch/bin/", "usr/share/APPLaunch/applications/",
+                       "usr/share/APPLaunch/share/images/", "usr/share/APPLaunch/apps/", "usr/share/doc/"):
+            if p.startswith(shared):
+                if not ours(p[len(shared):].split("/")[0]):
+                    self.r.warn("layout", p, "Name files in a shared folder after the package (%s). "
+                                "Another app may ship the same name." % pkg)
+                return
+        m = re.match(r"(?:usr/)?lib/systemd/(?:system|user)/([^/]+)$", p)
+        if not m:
+            for skip in ("usr/share/APPLaunch/", "usr/share/man/", "usr/share/lintian/",
+                         "usr/share/bash-completion/", "usr/lib/udev/", "usr/lib/tmpfiles.d/",
+                         "etc/default/", "etc/logrotate.d/", "lib/systemd/", "usr/lib/systemd/"):
+                if p.startswith(skip):
+                    return
+            m = re.match(r"(?:usr/bin|etc|usr/share|usr/lib|opt|var/lib)/([^/]+)", p)
+        if m and not ours(m.group(1)):
+            self.r.error("layout", p, "M5's Store rejects this path: the name in /%s must start with "
+                         "the package name (%s)." % (p[:m.start(1)].rstrip("/"), pkg),
+                         "Use a %s... name. Case, -, _ and . are ignored." % pkg)
+
     def check_listing(self):
         p = next((f for f in sorted(self.t.files, key=lambda f: f.count("/"))
                   if f.rsplit("/", 1)[-1] == "app-builder.json"), None)
@@ -721,17 +746,8 @@ class Checker:
             elif p.startswith("etc/cron"):
                 self.r.warn("service", p, "A cron job wakes the device on a schedule, all day.",
                             "Do the work while the app is open, or on demand through a socket.")
-            for shared in ("usr/share/APPLaunch/bin/", "usr/share/APPLaunch/applications/",
-                           "usr/share/APPLaunch/share/images/", "usr/share/APPLaunch/apps/",
-                           "usr/share/doc/", "usr/bin/"):
-                if p.startswith(shared) and pkg:
-                    name = p[len(shared):].split("/")[0]
-                    if not name.startswith(pkg):
-                        self.r.warn("layout", p,
-                                    "Name files in a shared folder after the package (%s). "
-                                    "Another app may ship the same name, and M5's Store checks it." % pkg)
-            if len(top) == 2 and top[0] == "etc" and pkg and not top[1].startswith(pkg):
-                self.r.warn("layout", p, "Name files in /etc after the package (%s)." % pkg)
+            if pkg:
+                self.check_name(p, pkg)
             if mode & (stat.S_ISUID | stat.S_ISGID) and stat.S_ISREG(mode):
                 self.r.error("root", p, "This file is setuid or setgid.",
                              "Drop the bit. Move the privileged work into a helper (reference/services.md).")
@@ -873,8 +889,12 @@ class Checker:
             self.scan_code(p, text, e if e else ".sh")
 
     def scan_code(self, p, text, e):
-        if self.t.kind == "source" and build_only(p):
-            return
+        build = self.t.kind == "source" and build_only(p)
+        if build:
+            def err(cat, w, msg, fix=""):
+                self.r.warn(cat, w, msg + " (A build or test file: an error if it ships.)", fix)
+        else:
+            err = self.r.error
         py = e == ".py" or (e == ".sh" and text.startswith("#!") and "python" in text.split("\n", 1)[0])
         cxx = e in (".c", ".h", ".cc", ".cpp", ".cxx", ".hpp", ".hh")
         sh = e in (".sh", ".bash") and not py
@@ -883,10 +903,10 @@ class Checker:
         for n, line in code_lines(text, ".py" if py else e):
             w = self.where(p, n)
             if re.search(r"(^|[\s\"'(\[;&|`])(sudo|pkexec|doas)(\s|[\"'])", line):
-                self.r.error("root", w, "Runs sudo, pkexec or doas. No app gets root.",
+                err("root", w, "Runs sudo, pkexec or doas. No app gets root.",
                              "Run as the user. Move the privileged part into a helper (reference/services.md).")
             if re.search(r"['\"]/root(/|['\"])", line):
-                self.r.error("root", w, "Uses /root. The app runs as the user.", "Use paths under $HOME.")
+                err("root", w, "Uses /root. The app runs as the user.", "Use paths under $HOME.")
             if re.search(r"(geteuid|getuid)\s*\(\s*\)\s*(!=|==)\s*0", line):
                 self.r.warn("root", w, "Checks for root. The app never has it.")
             if re.search(r"/dev/fb[0-9]", line):
@@ -894,10 +914,10 @@ class Checker:
                     self.r.warn("device", w, "Falls back to /dev/fbN when the variable is unset.",
                                 "Fall back to /dev/fb_lcd.")
                 else:
-                    self.r.error("device", w, "Hardcoded /dev/fbN. The number changes.",
+                    err("device", w, "Hardcoded /dev/fbN. The number changes.",
                                  "Open $LV_LINUX_FBDEV_DEVICE, then /dev/fb_lcd.")
             if re.search(r"/dev/input/event[0-9]", line):
-                self.r.error("device", w, "Hardcoded /dev/input/eventN.",
+                err("device", w, "Hardcoded /dev/input/eventN.",
                              "Open $LV_LINUX_KEYBOARD_DEVICE, then /dev/input/cardputer-zero-internal, "
                              "then /dev/input/by-path/platform-3f804000.i2c-event.")
             if re.search(r"/proc/bus/input/devices|/proc/fb\b", line):
@@ -907,18 +927,21 @@ class Checker:
                 self.r.warn("device", w, "Scans /dev/input for keyboards.",
                             "Try $LV_LINUX_KEYBOARD_DEVICE first, then the two fixed paths.")
             if "EVIOCGRAB" in line or re.search(r"\.grab\(\s*\)", line):
-                self.r.error("device", w, "Grabs the keyboard. The user loses Esc held and Fn+Tab.",
+                err("device", w, "Grabs the keyboard. The user loses Esc held and Fn+Tab.",
                              "Never grab.")
-            if re.search(r"hold\W{0,3}(esc|tab)\b", line, re.I):
-                self.r.warn("device", w, "The app uses a held Esc or Tab. The OS owns both on Gh0st OS.",
-                            "Use a short Esc on the first page, or a menu entry, to quit.")
+            if re.search(r"hold\W{0,3}(esc|tab)\b", line, re.I) and "/gh0st_app/" not in "/" + p:
+                self.r.warn("device", w, "Mentions a held Esc or Tab. On Gh0st OS the OS acts on both, "
+                            "and the app never sees the hold.",
+                            "Don't act on a held Esc or Tab. Quit on a short Esc on the first page, or from a menu.")
             if re.search(r"['\"]/home/[a-z_][a-z0-9_-]*(/|['\"])", line):
                 self.r.warn("files", w, "Hardcoded home folder. The user's name differs.",
                             "Build paths from $HOME.")
             if re.search(r"""(open|fopen)\(\s*['"]/(usr|opt|etc|var/lib|srv)/[^'"]*['"]\s*,\s*['"][wa+]""", line) or \
                (sh and re.search(r">>?\s*/(usr|opt|etc|var/lib)/", line)):
-                self.r.error("files", w, "Writes outside the home folder. The app can't.",
+                err("files", w, "Writes outside the home folder. The app can't.",
                              "Data in ~/.local/share/<app>, settings in ~/.config/<app>.")
+            if build:
+                continue
             m = re.search(r"(time\.sleep|usleep|lv_delay_ms|sleep_for|nanosleep|(?<![\w.])sleep)\s*\(?\s*([0-9.]+)?", line)
             if m and self.short_sleep(m.group(1), m.group(2), line):
                 self.r.warn("idle", w, "A short sleep in a loop wakes the CPU all the time.",
@@ -932,7 +955,7 @@ class Checker:
                 self.scan_py_import(p, n, line)
             self.scan_commands(w, line, py, sh)
             self.scan_paths(p, line, n)
-        if font_load and not font_guard and e not in (".h", ".hpp", ".hh"):
+        if font_load and not font_guard and not build and e not in (".h", ".hpp", ".hh"):
             self.r.warn("deps", p, "Loads a font with no visible fallback.",
                         "Check every load. On failure use a built-in font. Never pass a null font on.")
 

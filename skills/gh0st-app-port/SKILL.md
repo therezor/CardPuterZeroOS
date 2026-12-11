@@ -81,7 +81,7 @@ error there names the next thing to fix.
 | A loop that sleeps a few milliseconds, or redraws on a timer | It drains the battery and holds the SPI bus | Wait in `poll`/`select`. Redraw only on a change (`architecture.md`) |
 | A timer unit or a cron job | It wakes the device all day | Do the work while the app is open, or on demand through a socket |
 | Units or files installed but not removed | They stay after the app is gone | Ship every file in the `.deb`. `prerm` disables every unit it enabled |
-| A file in a shared folder not named after the package (`template.png`) | Two apps own one file and apt refuses the second | Name it `<package>...`. Shared folders: `/usr/share/APPLaunch/{applications,bin,apps,share/images}`, `/usr/share/doc`, `/etc`, `/usr/bin`. An app already in the Store keeps its `.desktop` name: Gh0st's Store tells the app by it |
+| A file in a shared folder not named after the package (`template.png`) | Two apps own one file and apt refuses the second | Name it `<package>...`. Shared folders: `/usr/share/APPLaunch/{applications,bin,apps,share/images}`, `/usr/share/doc`, `/etc`, `/usr/bin`, and the folder you make in `/usr/share` or `/usr/lib`. M5's Store rejects the last four unless they start with the package name. An app already in the Store keeps its `.desktop` name: Gh0st's Store tells the app by it |
 
 The `reference/` paths above are in `../gh0st-app/reference/`.
 

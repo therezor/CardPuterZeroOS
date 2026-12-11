@@ -192,7 +192,8 @@ check for null; code you add may not.
 ## 9. Memory
 
 - `LV_COLOR_DEPTH 32` draws in 32-bit colour for a 16-bit panel. With 16,
-  LVGL's buffers are half the size.
+  LVGL's buffers are half the size. The template builds at 16; check
+  your images and gradients on the device after the change.
 - `LV_MEM_SIZE` is 32 MB. Pages count only once used, but set it to what
   the app needs.
 

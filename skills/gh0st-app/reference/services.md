@@ -114,7 +114,9 @@ COMMANDS = {"status", "reset"}
 def handle(conn):
     pid, uid, gid = struct.unpack("3i", conn.getsockopt(
         socket.SOL_SOCKET, socket.SO_PEERCRED, 12))
-    if not 1000 <= uid < 60000:  # people only, not system or dynamic users
+    # People and root only: not system services or dynamic users. Some
+    # stock images run the launcher, and so the app, as root.
+    if uid != 0 and not 1000 <= uid < 60000:
         return
     words = conn.recv(256).decode("utf-8", "replace").split("\t")
     if words[0] not in COMMANDS or len(words) != 1:
