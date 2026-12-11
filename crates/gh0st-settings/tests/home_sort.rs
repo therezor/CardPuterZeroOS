@@ -23,8 +23,8 @@ fn home_sort_steps_both_ways_and_is_saved() {
     let path = d.home().with_file_name("config.json");
     let sort = || Sort::of(&Config::load(&path));
     assert_eq!(sort(), Sort::Default);
-    // Home sort is the second row, under Home layout.
-    d.keys("down\nright");
+    // Home sort is below Language and Home layout.
+    d.keys("down\ndown\nright");
     assert_eq!(sort(), Sort::Name);
     d.keys("enter");
     assert_eq!(sort(), Sort::Installed);

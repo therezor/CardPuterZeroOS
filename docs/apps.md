@@ -20,6 +20,9 @@ launcher ships.
   must be `Application`), and our own `X-Gh0st-Background` (see Pausing)
   and `X-Gh0st-Sandbox`, which only our own apps
   may use (`isolation.md`, Leaving).
+- `Name[zh_CN]` and `Comment[zh_CN]` supply Simplified Chinese metadata.
+  The shell passes `GH0ST_LANGUAGE` to the app. See
+  [localization and Pinyin integration](i18n.md#third-party-apps).
 - `X-Gh0st-Permissions` names what the app needs from its sandbox. A
   request only: the shell asks the user about what is off by default
   before the first open (`isolation.md`, What an app asks for).

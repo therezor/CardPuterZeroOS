@@ -432,7 +432,13 @@ impl Editor {
                 ask::RESTORE,
                 Dialog::confirm(
                     "Restore unsaved edits?",
-                    &format!("{} closed with {n} edits not saved.", self.title),
+                    &gh0st_core::i18n::tr_args(
+                        "{file} closed with {count} edits not saved.",
+                        &[
+                            ("{file}", &self.title.to_string()),
+                            ("{count}", &n.to_string()),
+                        ],
+                    ),
                 )
                 .yes("restore")
                 .no("drop them"),
@@ -442,9 +448,10 @@ impl Editor {
                 ask::RECOVER,
                 Dialog::confirm(
                     "Keep the unsaved edits?",
-                    &format!(
-                        "{} changed since. What you typed opens as a new file.",
-                        self.title
+                    &gh0st_core::i18n::tr_arg(
+                        "{file} changed since. What you typed opens as a new file.",
+                        "{file}",
+                        &self.title,
                     ),
                 )
                 .yes("keep")
@@ -478,7 +485,11 @@ impl Editor {
                 if let Some(j) = &mut self.journal {
                     j.resume(r.good);
                 }
-                cx.toast(&format!("Restored {} edits", r.changes.len()));
+                cx.toast(&gh0st_core::i18n::tr_arg(
+                    "Restored {n} edits",
+                    "{n}",
+                    r.changes.len(),
+                ));
             }
             (ask::RECOVER, true) => {
                 if self.files.len() >= FILES {
@@ -494,7 +505,7 @@ impl Editor {
                 if let Some(j) = &mut self.journal {
                     j.discard();
                 }
-                let name = format!("Edits to {}", self.title);
+                let name = gh0st_core::i18n::tr_arg("Edits to {name}", "{name}", &self.title);
                 let mut p = Editor::open(None, self.opts.clone()).take_file();
                 p.doc.buf = Buffer::from_bytes(&typed);
                 p.title = name;
@@ -545,7 +556,10 @@ impl Editor {
         if let Some(j) = &mut self.journal {
             if dirty {
                 if let Err(e) = j.flush(durable) {
-                    cx.toast_tone(Tone::Warning, &format!("Unsaved edits not kept: {e}"));
+                    cx.toast_tone(
+                        Tone::Warning,
+                        &gh0st_core::i18n::tr_arg("Unsaved edits not kept: {e}", "{e}", &e),
+                    );
                 }
             } else {
                 j.discard();
@@ -641,9 +655,10 @@ impl Editor {
         if let Some((_, w)) = self.watch.take() {
             cx.unwatch(w);
         }
-        self.title = path
-            .file_name()
-            .map_or("Text".into(), |n| n.to_string_lossy().into_owned());
+        self.title = path.file_name().map_or_else(
+            || gh0st_core::i18n::tr("Text").into(),
+            |n| n.to_string_lossy().into_owned(),
+        );
         let first = {
             let mut d = self.doc.borrow_mut();
             let end = d.buf.line_end(0).unwrap_or(0).min(256);
@@ -2247,9 +2262,10 @@ impl Editor {
                     cx.ask(
                         ask::REPLACE,
                         Dialog::text(
-                            &format!(
-                                "Replace \u{201c}{}\u{201d}",
-                                String::from_utf8_lossy(&self.needle)
+                            &gh0st_core::i18n::tr_arg(
+                                "Replace “{text}”",
+                                "{text}",
+                                String::from_utf8_lossy(&self.needle),
                             ),
                             "with",
                         )
@@ -2342,7 +2358,7 @@ impl Editor {
             cmd::CLOSE_FILE if self.dirty() => cx.ask(
                 ask::QUIT,
                 Dialog::confirm(
-                    &format!("Save {}?", self.title),
+                    &gh0st_core::i18n::tr_arg("Save {name}?", "{name}", &self.title),
                     "Your changes are not saved.",
                 )
                 .yes("save")
@@ -2440,11 +2456,11 @@ impl Page for Editor {
 
     fn status(&self) -> Option<(&str, Tone)> {
         if self.binary {
-            Some(("Hex", Tone::Info))
+            Some((gh0st_core::i18n::tr("Hex"), Tone::Info))
         } else if self.read_only {
-            Some(("Read only", Tone::Info))
+            Some((gh0st_core::i18n::tr("Read only"), Tone::Info))
         } else if self.dirty() {
-            Some(("Edited", Tone::Warning))
+            Some((gh0st_core::i18n::tr("Edited"), Tone::Warning))
         } else {
             None
         }
@@ -2547,6 +2563,9 @@ impl Page for Editor {
     }
 
     fn start(&mut self, cx: &mut Cx) {
+        if self.path.as_deref().and_then(Path::file_name).is_none() {
+            self.title = gh0st_core::i18n::tr("Text").into();
+        }
         let s = cx.settings();
         self.model = match self.opts.keys {
             Some(m) => m,
@@ -2598,7 +2617,13 @@ impl Page for Editor {
                 ask::RESTORE,
                 Dialog::confirm(
                     "Restore unsaved edits?",
-                    &format!("{} closed with {n} edits not saved.", self.title),
+                    &gh0st_core::i18n::tr_args(
+                        "{file} closed with {count} edits not saved.",
+                        &[
+                            ("{file}", &self.title.to_string()),
+                            ("{count}", &n.to_string()),
+                        ],
+                    ),
                 )
                 .yes("restore")
                 .no("discard"),
@@ -2668,6 +2693,24 @@ impl Page for Editor {
         matches!(self.mode, Mode::Edit | Mode::Find | Mode::Goto)
     }
 
+    fn pinyin_input(&self) -> bool {
+        self.mode == Mode::Find || (self.mode == Mode::Edit && !self.binary && !self.read_only)
+    }
+
+    fn insert_pinyin(&mut self, text: &str, cx: &mut Cx) {
+        if self.mode == Mode::Find {
+            for c in text.chars() {
+                self.search.key(Key::Char(c));
+            }
+        } else if self.pinyin_input() && !self.held(cx) {
+            self.doc.borrow_mut().buf.seal();
+            self.type_bytes(text.as_bytes());
+            self.doc.borrow_mut().buf.seal();
+        }
+        self.settle(cx);
+        cx.redraw();
+    }
+
     fn raw(&mut self, k: &RawKey, cx: &mut Cx) {
         self.raw_key(k, cx);
         self.settle(cx);
@@ -2700,7 +2743,7 @@ impl Page for Editor {
             cx.ask(
                 ask::QUIT,
                 Dialog::confirm(
-                    &format!("Save {}?", self.title),
+                    &gh0st_core::i18n::tr_arg("Save {name}?", "{name}", &self.title),
                     "Your changes are not saved.",
                 )
                 .yes("save")
@@ -2962,8 +3005,8 @@ impl Page for Editor {
                 })
                 .collect();
             let mut rows = vec![
-                Row::link("Open a file").icon("folder-open"),
-                Row::text("New file").icon("file"),
+                Row::link(gh0st_core::i18n::tr("Open a file")).icon("folder-open"),
+                Row::text(gh0st_core::i18n::tr("New file")).icon("file"),
             ];
             rows.extend(
                 names

@@ -12,19 +12,23 @@ pub fn explain(err: &str, name: &str) -> String {
         "Host is down",
         "DoesNotExist",
     ]) {
-        format!("{name} didn't answer. Is it on and in pairing mode?")
+        gh0st_core::i18n::tr_arg(
+            "{name} didn't answer. Is it on and in pairing mode?",
+            "{name}",
+            name,
+        )
     } else if has(&["AuthenticationFailed", "AuthenticationRejected", "Rejected"]) {
-        format!("{name} refused to pair")
+        gh0st_core::i18n::tr_arg("{name} refused to pair", "{name}", name)
     } else if has(&["AuthenticationCanceled", "AuthenticationTimeout"]) {
-        format!("{name} stopped pairing. Try again")
+        gh0st_core::i18n::tr_arg("{name} stopped pairing. Try again", "{name}", name)
     } else if has(&["profile-unavailable"]) {
-        format!("{name} has nothing this device can use")
+        gh0st_core::i18n::tr_arg("{name} has nothing this device can use", "{name}", name)
     } else if has(&["InProgress", "Busy"]) {
         "Bluetooth is busy. Try again".into()
     } else if has(&["NotReady"]) {
         "Bluetooth is off".into()
     } else {
-        format!("Couldn't reach {name}")
+        gh0st_core::i18n::tr_arg("Couldn't reach {name}", "{name}", name)
     }
 }
 
@@ -32,11 +36,11 @@ pub fn explain(err: &str, name: &str) -> String {
 pub fn scan_failed(err: &str) -> String {
     let has = |words: &[&str]| words.iter().any(|w| err.contains(w));
     if has(&["Busy", "InProgress"]) {
-        "Bluetooth is busy. Turn it off and on".into()
+        gh0st_core::i18n::tr("Bluetooth is busy. Turn it off and on").into()
     } else if has(&["NotReady"]) {
         "Bluetooth is off".into()
     } else {
-        "Couldn't scan for devices. Try again".into()
+        gh0st_core::i18n::tr("Couldn't scan for devices. Try again").into()
     }
 }
 
@@ -69,7 +73,7 @@ pub fn label(name: &str, mac: &str, icon: &str) -> String {
     if named {
         return name.to_string();
     }
-    let kind = kind(icon);
+    let kind = gh0st_core::i18n::tr(kind(icon));
     // By char: a slice by byte would panic on what is not an address.
     let skip = mac.chars().count().saturating_sub(5);
     let end: String = mac.chars().skip(skip).collect();

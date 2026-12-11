@@ -1,6 +1,7 @@
 //! What setup keeps across a power cut: the step and the answers so far,
 //! never the password. Root only.
 
+use gh0st_core::i18n::Language;
 use std::os::unix::fs::PermissionsExt;
 
 pub const FILE: &str = "/var/lib/gh0st/setup.state";
@@ -8,6 +9,7 @@ pub const FILE: &str = "/var/lib/gh0st/setup.state";
 pub struct Answers {
     /// The step open now, counting from 0.
     pub step: usize,
+    pub language: Option<Language>,
     /// The user took the tour rather than going straight to the settings.
     pub tour: bool,
     /// The account name typed so far.
@@ -20,6 +22,7 @@ impl Default for Answers {
     fn default() -> Answers {
         Answers {
             step: 0,
+            language: None,
             tour: true,
             name: String::new(),
             password: String::new(),
@@ -38,6 +41,7 @@ pub fn parse(text: &str) -> Answers {
     for line in text.lines() {
         match line.split_once('=') {
             Some(("step", v)) => a.step = v.parse().unwrap_or(0),
+            Some(("language", v)) => a.language = Language::from_code(v),
             Some(("tour", v)) => a.tour = v != "0",
             Some(("name", v)) if gh0st_core::sysconf::valid_user_name(v) => a.name = v.into(),
             _ => {}
@@ -49,8 +53,9 @@ pub fn parse(text: &str) -> Answers {
 /// Everything but the password.
 pub fn format(a: &Answers) -> String {
     format!(
-        "step={}\ntour={}\nname={}\n",
+        "step={}\nlanguage={}\ntour={}\nname={}\n",
         a.step,
+        a.language.map_or("", Language::code),
         u8::from(a.tour),
         a.name
     )
@@ -82,6 +87,7 @@ mod tests {
     fn the_password_never_reaches_the_file() {
         let a = Answers {
             step: 13,
+            language: Some(Language::SimplifiedChinese),
             tour: false,
             name: "alex".into(),
             password: "hunter22".into(),
@@ -90,6 +96,7 @@ mod tests {
         assert!(!text.contains("hunter22"));
         let b = parse(&text);
         assert_eq!((b.step, b.tour, b.name.as_str()), (13, false, "alex"));
+        assert_eq!(b.language, a.language);
         assert!(b.password.is_empty());
     }
 

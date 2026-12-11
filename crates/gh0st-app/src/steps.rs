@@ -2,6 +2,7 @@
 
 use crate::page::{Cx, Page, Request};
 use crate::ui::Ui;
+use gh0st_core::i18n::{tr, tr_args};
 
 type Maker = Box<dyn FnMut(&str) -> Option<Box<dyn Page>>>;
 
@@ -109,7 +110,14 @@ impl Steps {
         }
         let first = self.makers.iter().position(|m| m.1 == part).unwrap_or(i);
         let n = self.makers.iter().filter(|m| m.1 == part).count();
-        format!("{name} {} of {n}", i - first + 1)
+        tr_args(
+            "{name} {current} of {total}",
+            &[
+                ("{name}", tr(name)),
+                ("{current}", &(i - first + 1).to_string()),
+                ("{total}", &n.to_string()),
+            ],
+        )
     }
 
     /// Opens at step `i`, counting from 0, as when resuming after a power
@@ -170,7 +178,7 @@ impl Steps {
 
 impl Page for Steps {
     fn title(&self) -> &str {
-        self.parts.last().map_or("", String::as_str)
+        self.parts.last().map_or("", |name| tr(name))
     }
 
     /// A step is always on top, so this shows only between two of them.

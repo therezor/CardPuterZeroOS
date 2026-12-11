@@ -352,7 +352,8 @@ fn wifi_password(t: &Theme) -> Canvas {
         text: "hunter22".into(),
         masked: true,
         secret: true,
-    });
+    })
+    .yes("join");
     d.draw(&mut c, t, widgets::body(t));
     let hints: Vec<Hint> = d
         .hints()

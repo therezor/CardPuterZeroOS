@@ -4,7 +4,9 @@
 <policyconfig>
   <action id="org.gh0st.helper">
     <description>Change system settings from Gh0st OS</description>
+    <description xml:lang="zh_CN">通过 Gh0st OS 更改系统设置</description>
     <message>Gh0st OS wants to change a system setting</message>
+    <message xml:lang="zh_CN">Gh0st OS 请求更改一项系统设置</message>
     <defaults>
       <allow_any>no</allow_any>
       <allow_inactive>no</allow_inactive>

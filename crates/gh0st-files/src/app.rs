@@ -568,7 +568,7 @@ impl Files {
         cx.ask(
             ASK_REPLACE,
             Dialog::confirm(
-                &format!("Replace {}?", name.unwrap_or_default()),
+                &gh0st_core::i18n::tr_arg("Replace {name}?", "{name}", name.unwrap_or_default()),
                 "The file there now is lost.",
             )
             .yes("replace")
@@ -580,7 +580,11 @@ impl Files {
     fn ask_save(&mut self, name: &str, error: Option<&str>, cx: &mut Cx) {
         let mut d = Dialog::text("Save as", "name")
             .value(name)
-            .line(&format!("in {}", self.shown()))
+            .line(&gh0st_core::i18n::tr_arg(
+                "in {folder}",
+                "{folder}",
+                self.shown(),
+            ))
             .yes("save")
             .no("back");
         if let Some(why) = error {
@@ -836,18 +840,24 @@ impl Files {
     }
 
     fn retitle(&mut self) {
+        use gh0st_core::i18n::{tr, tr_arg};
+
         let shown = self.shown();
         // The end of a path says more than its start.
         // A plain-text server says so first: it matters more than progress.
         (self.status, self.status_tone) = match (self.transfers.first(), &self.clip) {
             // What runs as root says so first, over everything else.
-            _ if self.root.is_some() => ("Root".into(), Tone::Critical),
-            _ if self.plain_here() => ("Not private".into(), Tone::Warning),
+            _ if self.root.is_some() => (tr("Root").into(), Tone::Critical),
+            _ if self.plain_here() => (tr("Not private").into(), Tone::Warning),
             (Some(t), _) if t.total > 0 => (format!("{}%", t.done * 100 / t.total), Tone::Info),
             (Some(_), _) => ("\u{2026}".into(), Tone::Info),
             (None, Some(c)) => {
-                let verb = if c.cut { "cut" } else { "copied" };
-                (format!("{} {verb}", c.names.len()), Tone::Info)
+                let message = if c.cut {
+                    "{count} cut"
+                } else {
+                    "{count} copied"
+                };
+                (tr_arg(message, "{count}", c.names.len()), Tone::Info)
             }
             (None, None) => (String::new(), Tone::Info),
         };
@@ -1170,7 +1180,7 @@ impl Files {
             id,
             verb: "Getting",
             what: format!("\u{201c}{}\u{201d}", e.name),
-            to: "this device".into(),
+            to: gh0st_core::i18n::tr("this device").into(),
             done: 0,
             total: e.size,
             name: e.name.clone(),
@@ -1217,7 +1227,8 @@ impl Files {
 
     fn show_text(&mut self, name: &str, mut text: String, size: u64) {
         if size > VIEW_MAX {
-            text.push_str("\n\n(The rest is not shown.)");
+            text.push_str("\n\n");
+            text.push_str(gh0st_core::i18n::tr("(The rest is not shown.)"));
         }
         self.view = View::Viewer {
             name: name.to_string(),
@@ -1237,7 +1248,10 @@ impl Files {
             Kind::Other => "Device or pipe",
             Kind::File => "File",
         };
-        let mut rows = vec![("Name", e.name.clone()), ("Kind", kind.to_string())];
+        let mut rows = vec![
+            ("Name", e.name.clone()),
+            ("Kind", gh0st_core::i18n::tr(kind).into()),
+        ];
         if !e.kind.is_dir() {
             rows.push(("Size", model::size_text(e.size)));
         }
@@ -1408,7 +1422,11 @@ impl Files {
             self.leave_drives(&points, cx);
         }
         if let Some(name) = pulled.first() {
-            cx.toast(&format!("{name} was removed"));
+            cx.toast(&gh0st_core::i18n::tr_arg(
+                "{name} was removed",
+                "{name}",
+                name,
+            ));
         }
         let places = self.places();
         for (i, k) in keep.into_iter().enumerate() {
@@ -1474,7 +1492,11 @@ impl Files {
             return;
         };
         match code {
-            Some(0) => cx.toast(&format!("{name} is safe to remove")),
+            Some(0) => cx.toast(&gh0st_core::i18n::tr_arg(
+                "{name} is safe to remove",
+                "{name}",
+                &name,
+            )),
             Some(14) => {
                 let who: Vec<String> = self
                     .eject_said
@@ -1485,18 +1507,27 @@ impl Files {
                 let line = if who.is_empty() || who == ["?"] {
                     "A program has files open on it. Close it and try again.".to_string()
                 } else {
-                    format!(
-                        "{} has files open on it. Close it and try again.",
-                        who.join(", ")
+                    gh0st_core::i18n::tr_arg(
+                        "{programs} has files open on it. Close it and try again.",
+                        "{programs}",
+                        who.join(", "),
                     )
                 };
                 self.target_disk = Some(disk);
                 cx.ask(
                     ASK_EJECT,
-                    Dialog::confirm(&format!("{name} is in use"), &line).yes("try again"),
+                    Dialog::confirm(
+                        &gh0st_core::i18n::tr_arg("{name} is in use", "{name}", &name),
+                        &line,
+                    )
+                    .yes("try again"),
                 );
             }
-            _ => cx.toast(&format!("Can't eject {name}")),
+            _ => cx.toast(&gh0st_core::i18n::tr_arg(
+                "Can't eject {name}",
+                "{name}",
+                &name,
+            )),
         }
         self.drives_changed(cx);
     }
@@ -1727,7 +1758,7 @@ impl Files {
             }
             (Pending::Read(..), Event::Error { text, .. }) => {
                 self.pending.remove(&id);
-                cx.toast_tone(Tone::Critical, &text);
+                cx.toast_tone(Tone::Critical, &words::failure(&text));
             }
             (Pending::List(i), Event::Resolved { path, .. }) => {
                 // "~" was the server's home: the side and its base go there.
@@ -1766,11 +1797,21 @@ impl Files {
                         "Compressing" => "Made",
                         _ => "Copied",
                     };
-                    let say = format!("{past} {}", t.what);
+                    let say = gh0st_core::i18n::tr_args(
+                        "{action} {items}",
+                        &[
+                            ("{action}", gh0st_core::i18n::tr(past)),
+                            ("{items}", &t.what),
+                        ],
+                    );
                     if cx.in_front() {
                         cx.toast_tone(Tone::Ok, &say);
                     } else {
-                        cx.post("transfer", &say, &format!("To {}", t.to));
+                        cx.post(
+                            "transfer",
+                            &say,
+                            &gh0st_core::i18n::tr_arg("To {place}", "{place}", &t.to),
+                        );
                     }
                 }
                 cx.keep_awake(!self.transfers.is_empty());
@@ -1838,10 +1879,15 @@ impl Files {
 
     /// A failure: a toast, or a notice when the app is behind.
     fn say_failed(&mut self, text: &str, cx: &mut Cx) {
+        let text = words::failure(text);
         if cx.in_front() {
-            cx.toast_tone(Tone::Critical, text);
+            cx.toast_tone(Tone::Critical, &text);
         } else {
-            cx.post("failed", "Files couldn't finish", text);
+            cx.post(
+                "failed",
+                gh0st_core::i18n::tr("Files couldn't finish"),
+                &text,
+            );
         }
     }
 
@@ -1922,7 +1968,11 @@ impl Files {
         };
         if let Some((id, ask)) = self.queued.remove(i) {
             if !cx.in_front() {
-                cx.post("ask", "Files needs an answer", "Open Files to go on");
+                cx.post(
+                    "ask",
+                    gh0st_core::i18n::tr("Files needs an answer"),
+                    gh0st_core::i18n::tr("Open Files to go on"),
+                );
             }
             self.ask_now(id, ask, cx);
             // Answered at once, from what is known: on to the next.
@@ -1991,9 +2041,10 @@ impl Files {
                     }
                 }
                 let (title, host) = match &srv {
-                    Some(s) if !s.user.is_empty() => {
-                        (format!("Password for {}", s.user), s.address())
-                    }
+                    Some(s) if !s.user.is_empty() => (
+                        gh0st_core::i18n::tr_arg("Password for {user}", "{user}", &s.user),
+                        s.address(),
+                    ),
                     Some(s) => ("Password".to_string(), s.address()),
                     None => ("Password".to_string(), server.clone()),
                 };
@@ -2007,10 +2058,18 @@ impl Files {
                 host, fingerprint, ..
             } => {
                 // Every character of the key shows: it is what the user checks.
-                let line = format!("New key: {}", words::grouped(fingerprint));
+                let line = gh0st_core::i18n::tr_arg(
+                    "New key: {key}",
+                    "{key}",
+                    words::grouped(fingerprint),
+                );
                 cx.ask(
                     ASK_HOSTKEY,
-                    Dialog::confirm(&format!("Trust {host}?"), &line).yes("trust"),
+                    Dialog::confirm(
+                        &gh0st_core::i18n::tr_arg("Trust {host}?", "{host}", host),
+                        &line,
+                    )
+                    .yes("trust"),
                 );
             }
             Ask::Passphrase => {
@@ -2122,7 +2181,13 @@ impl Files {
         });
         self.side_mut().marks.clear();
         let verb = if cut { "Cut" } else { "Copied" };
-        cx.toast(&format!("{verb} {}. Paste with 6", words::items(n)));
+        cx.toast(&gh0st_core::i18n::tr_args(
+            "{verb} {items}. Paste with 6",
+            &[
+                ("{verb}", gh0st_core::i18n::tr(verb)),
+                ("{items}", &words::items(n)),
+            ],
+        ));
     }
 
     /// Paste: what Copy or Cut took, into this folder.
@@ -2214,7 +2279,7 @@ impl Files {
         let d = if for_good {
             Dialog::confirm(
                 "Delete for good?",
-                &format!("{what}. This can't be undone."),
+                &gh0st_core::i18n::tr_arg("{items}. This can't be undone.", "{items}", &what),
             )
             .yes("delete")
             .danger()
@@ -2222,7 +2287,11 @@ impl Files {
         } else {
             Dialog::confirm(
                 "Move to the Trash?",
-                &format!("{what}. Empty the Trash to free the space."),
+                &gh0st_core::i18n::tr_arg(
+                    "{items}. Empty the Trash to free the space.",
+                    "{items}",
+                    &what,
+                ),
             )
             .yes("delete")
         };
@@ -2383,7 +2452,7 @@ impl Files {
                 ASK_ADDRESS,
                 Dialog::text("Address", "nas.local or 192.168.1.5")
                     .value(&f.s.address())
-                    .line("Add :port for another port."),
+                    .line(gh0st_core::i18n::tr("Add :port for another port.")),
             ),
             (2, _) => cx.ask(ASK_USER, Dialog::text("User", "name").value(&f.s.user)),
             (3, _) => cx.ask(ASK_SECRET, Dialog::password("Password").yes("set")),
@@ -2392,7 +2461,7 @@ impl Files {
                 ASK_FOLDER,
                 Dialog::text("Folder to open", "/")
                     .value(&f.s.path)
-                    .line("~ is your home folder there."),
+                    .line(gh0st_core::i18n::tr("~ is your home folder there.")),
             ),
             (6, _) => {
                 let name = if f.s.name.is_empty() {
@@ -2515,7 +2584,11 @@ impl Files {
                 let _ = self.kr.delete(&item);
             }
         }
-        cx.toast(&format!("Forgot {}", s.name));
+        cx.toast(&gh0st_core::i18n::tr_arg(
+            "Forgot {name}",
+            "{name}",
+            &s.name,
+        ));
     }
 
     fn browse_key(&mut self, key: Key, cx: &mut Cx) {
@@ -2676,13 +2749,7 @@ fn io_words(e: &std::io::Error) -> String {
     match e.kind() {
         std::io::ErrorKind::PermissionDenied => "No permission to open this".into(),
         std::io::ErrorKind::NotFound => "It isn't there any more".into(),
-        _ => {
-            let s = e.to_string();
-            match s.split_once(" (os error") {
-                Some((head, _)) => head.to_string(),
-                None => s,
-            }
-        }
+        _ => gh0st_core::i18n::diagnostic(&e.to_string()),
     }
 }
 
@@ -2690,15 +2757,15 @@ impl Page for Files {
     fn title(&self) -> &str {
         match &self.view {
             View::Viewer { name, .. } => name,
-            View::Info { .. } => "Info",
-            View::Server(f) if f.editing.is_some() => "Edit server",
-            View::Server(_) => "Add server",
-            View::Transfers => "Transfers",
-            View::Key(_) => "SSH key",
-            View::Conflict { .. } => "Already there",
-            View::OpenWith { .. } => "Open with",
-            View::Recent { .. } => "Recent",
-            View::Filters { .. } => "File type",
+            View::Info { .. } => gh0st_core::i18n::tr("Info"),
+            View::Server(f) if f.editing.is_some() => gh0st_core::i18n::tr("Edit server"),
+            View::Server(_) => gh0st_core::i18n::tr("Add server"),
+            View::Transfers => gh0st_core::i18n::tr("Transfers"),
+            View::Key(_) => gh0st_core::i18n::tr("SSH key"),
+            View::Conflict { .. } => gh0st_core::i18n::tr("Already there"),
+            View::OpenWith { .. } => gh0st_core::i18n::tr("Open with"),
+            View::Recent { .. } => gh0st_core::i18n::tr("Recent"),
+            View::Filters { .. } => gh0st_core::i18n::tr("File type"),
             View::Browse => &self.title,
         }
     }
@@ -2717,6 +2784,10 @@ impl Page for Files {
 
     fn typing(&self) -> bool {
         matches!(self.view, View::Browse) && self.side().search.active()
+    }
+
+    fn pinyin_input(&self) -> bool {
+        self.typing()
     }
 
     fn start(&mut self, cx: &mut Cx) {
@@ -3358,7 +3429,11 @@ impl Page for Files {
                 cx.ask(
                     ASK_EMPTY,
                     Dialog::confirm(
-                        &format!("Empty the Trash, {}?", words::items(n)),
+                        &gh0st_core::i18n::tr_arg(
+                            "Empty the Trash, {items}?",
+                            "{items}",
+                            words::items(n),
+                        ),
                         "This can't be undone.",
                     )
                     .yes("empty")
@@ -3377,7 +3452,7 @@ impl Page for Files {
             return Vec::new();
         };
         let first = if e.kind.is_dir() {
-            ("Kind", "Folder".to_string())
+            ("Kind", gh0st_core::i18n::tr("Folder").into())
         } else {
             ("Size", model::size_text(e.size))
         };
@@ -3398,7 +3473,7 @@ impl Page for Files {
                     .iter()
                     .map(|h| {
                         let r = if h.default {
-                            Row::info(&h.name, "default")
+                            Row::info(&h.name, gh0st_core::i18n::tr("default"))
                         } else {
                             Row::text(&h.name)
                         };
@@ -3440,10 +3515,16 @@ impl Page for Files {
                 if let Some((_, name)) = rows.first() {
                     ui.note(name);
                 }
-                let r: Vec<Row> = rows.iter().skip(1).map(|(k, v)| Row::info(k, v)).collect();
+                let r: Vec<Row> = rows
+                    .iter()
+                    .skip(1)
+                    .map(|(k, v)| Row::info(gh0st_core::i18n::tr(k), v))
+                    .collect();
                 ui.list(list, &r);
             }
             View::Server(f) => {
+                use gh0st_core::i18n::tr;
+
                 let address = f.s.address();
                 let pw = match (&f.password, f.s.remember) {
                     (Some(_), _) => "set",
@@ -3455,26 +3536,33 @@ impl Page for Files {
                 } else {
                     f.s.name.as_str()
                 };
-                let none = |s: &str| if s.is_empty() { "none" } else { "" };
                 let rows = [
-                    Row::choice("Type", f.s.proto.word()).icon("server"),
-                    Row::link("Address")
-                        .value(if address.is_empty() { "none" } else { &address })
+                    Row::choice(tr("Type"), f.s.proto.word()).icon("server"),
+                    Row::link(tr("Address"))
+                        .value(if address.is_empty() {
+                            tr("none")
+                        } else {
+                            &address
+                        })
                         .icon("globe"),
-                    Row::link("User")
+                    Row::link(tr("User"))
                         .value(if f.s.user.is_empty() {
-                            none(&f.s.user)
+                            tr("none")
                         } else {
                             &f.s.user
                         })
                         .icon("user"),
-                    Row::link("Password").value(pw).icon("key-round"),
-                    Row::toggle("Remember it", f.s.remember).icon("lock"),
-                    Row::link("Folder")
-                        .value(if f.s.path == "~" { "home" } else { &f.s.path })
+                    Row::link(tr("Password")).value(tr(pw)).icon("key-round"),
+                    Row::toggle(tr("Remember it"), f.s.remember).icon("lock"),
+                    Row::link(tr("Folder"))
+                        .value(if f.s.path == "~" {
+                            tr("home")
+                        } else {
+                            &f.s.path
+                        })
                         .icon("folder"),
-                    Row::link("Name")
-                        .value(if name.is_empty() { "none" } else { name })
+                    Row::link(tr("Name"))
+                        .value(if name.is_empty() { tr("none") } else { name })
                         .icon("tag"),
                 ];
                 ui.list(&f.list, &rows);
@@ -3497,12 +3585,22 @@ impl Page for Files {
                 // One shows whole; the rest wait their turn.
                 let waiting = self.transfers.len() - 1;
                 if waiting > 0 {
-                    ui.note(&format!("{} more waiting", waiting));
+                    ui.note(&gh0st_core::i18n::tr_arg(
+                        "{n} more waiting",
+                        "{n}",
+                        waiting,
+                    ));
                 }
                 for t in self.transfers.iter().take(1) {
                     let pct = (t.total > 0).then(|| (t.done * 100 / t.total) as u8);
-                    ui.text(&format!("{} {}", t.verb, t.what));
-                    ui.note(&format!("To {}", t.to));
+                    ui.text(&gh0st_core::i18n::tr_args(
+                        "{action} {items}",
+                        &[
+                            ("{action}", gh0st_core::i18n::tr(t.verb)),
+                            ("{items}", &t.what),
+                        ],
+                    ));
+                    ui.note(&gh0st_core::i18n::tr_arg("To {place}", "{place}", &t.to));
                     let label = if t.name.is_empty() {
                         "Starting".to_string()
                     } else {
@@ -3510,10 +3608,12 @@ impl Page for Files {
                     };
                     ui.progress(&label, pct, 0);
                     if t.total > 0 {
-                        ui.note(&format!(
-                            "{} of {}",
-                            model::size_text(t.done),
-                            model::size_text(t.total)
+                        ui.note(&gh0st_core::i18n::tr_args(
+                            "{done} of {total}",
+                            &[
+                                ("{done}", &model::size_text(t.done)),
+                                ("{total}", &model::size_text(t.total)),
+                            ],
                         ));
                     }
                 }
@@ -3528,12 +3628,17 @@ impl Page for Files {
                 } else {
                     name.clone()
                 };
-                ui.note(&format!("\u{201c}{short}\u{201d} is there."));
+                ui.note(&gh0st_core::i18n::tr_arg(
+                    "“{name}” is there.",
+                    "{name}",
+                    &short,
+                ));
                 let rows = [
-                    Row::text("Replace it").icon("copy"),
-                    Row::text("Keep both").icon("copy-x"),
-                    Row::text("Skip it").icon("skip-forward"),
-                    Row::toggle("Same for the rest", *all).icon("check-check"),
+                    Row::text(gh0st_core::i18n::tr("Replace it")).icon("copy"),
+                    Row::text(gh0st_core::i18n::tr("Keep both")).icon("copy-x"),
+                    Row::text(gh0st_core::i18n::tr("Skip it")).icon("skip-forward"),
+                    Row::toggle(gh0st_core::i18n::tr("Same for the rest"), *all)
+                        .icon("check-check"),
                 ];
                 ui.list(list, &rows);
             }
@@ -3766,37 +3871,45 @@ impl Files {
 
 impl Files {
     fn draw_browse(&self, ui: &mut Ui) {
+        use gh0st_core::i18n::tr;
+
         let s = self.side();
         if s.loc == Loc::Places {
             let places = self.places();
             let labels: Vec<(String, String, &str)> = places
                 .iter()
                 .map(|p| match p {
-                    Place::Home => ("Home".into(), String::new(), "house"),
-                    Place::Card => ("Card".into(), String::new(), "hard-drive"),
+                    Place::Home => (tr("Home (location)").into(), String::new(), "house"),
+                    Place::Card => (tr("Card").into(), String::new(), "hard-drive"),
                     Place::Drive(i) => {
                         let d = &self.drive_rows[*i];
                         let v = if self.ejecting.as_ref().is_some_and(|e| e.1 == d.disk) {
-                            "Ejecting…".to_string()
+                            tr("Ejecting…").into()
                         } else if d.read_only {
-                            "read only".into()
+                            tr("read only").into()
                         } else {
                             d.free
-                                .map(|b| format!("{} free", model::size_text(b)))
+                                .map(|b| {
+                                    gh0st_core::i18n::tr_arg(
+                                        "{size} free",
+                                        "{size}",
+                                        model::size_text(b),
+                                    )
+                                })
                                 .unwrap_or_default()
                         };
                         (d.name.clone(), v, "usb")
                     }
-                    Place::Downloads => ("Downloads".into(), String::new(), "download"),
-                    Place::Recent => ("Recent".into(), String::new(), "clock"),
+                    Place::Downloads => (tr("Downloads").into(), String::new(), "download"),
+                    Place::Recent => (tr("Recent").into(), String::new(), "clock"),
                     Place::Trash => {
                         let n = self.trash_n;
                         let v = if n == 0 {
-                            "empty".into()
+                            tr("empty").into()
                         } else {
                             n.to_string()
                         };
-                        ("Trash".into(), v, "trash-2")
+                        (tr("Trash").into(), v, "trash-2")
                     }
                     Place::Server(i) => {
                         let srv = &self.servers[*i];
@@ -3806,7 +3919,7 @@ impl Files {
                         };
                         (srv.name.clone(), srv.proto.word().into(), icon)
                     }
-                    Place::Add => ("Add server".into(), String::new(), "plus"),
+                    Place::Add => (tr("Add server").into(), String::new(), "plus"),
                 })
                 .collect();
             let rows: Vec<Row> = labels
@@ -3838,7 +3951,9 @@ impl Files {
             State::Loading(_) => {
                 let what = match &s.loc {
                     Loc::Archive { .. } => "Opening the archive".to_string(),
-                    Loc::Remote { server, .. } => format!("Connecting to {server}"),
+                    Loc::Remote { server, .. } => {
+                        gh0st_core::i18n::tr_arg("Connecting to {server}", "{server}", server)
+                    }
                     _ => "Reading".to_string(),
                 };
                 ui.message("refresh-cw", &what);
@@ -3860,7 +3975,7 @@ impl Files {
                     "triangle-alert",
                     Some(Tone::Critical),
                     what,
-                    why,
+                    &words::failure(why),
                     &[("Esc", esc)],
                 );
                 return;
@@ -3870,7 +3985,9 @@ impl Files {
         let shown = s.shown();
         let up = Row::text("..").icon("folder-up").plain();
         let save_name = self.spec().map(|p| p.name.as_str()).unwrap_or("");
-        let here = Row::link("Save here").icon("download").value(save_name);
+        let here = Row::link(gh0st_core::i18n::tr("Save here"))
+            .icon("download")
+            .value(save_name);
         if s.entries.is_empty() {
             if s.here_row() {
                 ui.list(&s.list, &[here, up]);
@@ -3910,7 +4027,14 @@ impl Files {
                 _ => e.sort().icon(),
             };
             let row = if e.kind.is_dir() {
-                Row::link(&e.name)
+                let label = match &s.loc {
+                    Loc::Local(dir) if dir == &self.home => {
+                        gh0st_core::i18n::directory_alias(&self.home, &dir.join(&e.name))
+                            .unwrap_or(&e.name)
+                    }
+                    _ => &e.name,
+                };
+                Row::link(label)
             } else {
                 Row::info(&e.name, size)
             };
@@ -3924,7 +4048,7 @@ impl Files {
         }));
         if s.more && !s.search.active() {
             rows.push(
-                Row::text("The rest is not shown")
+                Row::text(gh0st_core::i18n::tr("The rest is not shown"))
                     .icon("info")
                     .dim()
                     .plain(),

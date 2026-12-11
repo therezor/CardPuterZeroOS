@@ -1,7 +1,9 @@
 [Desktop Entry]
 Type=Application
 Name=Kali
+Name[zh_CN]=Kali
 Comment=Kali Linux, as root, in the Terminal
+Comment[zh_CN]=在终端中以管理员身份打开 Kali Linux
 Exec=/usr/bin/gh0st kali
 Icon=gh0st:skull
 Terminal=true

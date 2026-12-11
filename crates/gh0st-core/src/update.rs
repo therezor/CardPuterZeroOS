@@ -221,6 +221,41 @@ impl Outcome {
     }
 }
 
+/// Display the known engine diagnostics without changing their stored text.
+pub fn failure_message(outcome: Outcome, detail: &str) -> String {
+    use crate::i18n::{diagnostic, tr_arg, tr_args};
+
+    match outcome {
+        Outcome::Battery => {
+            if let Some(percent) = detail
+                .strip_prefix("Battery at ")
+                .and_then(|text| text.strip_suffix("%: charge it first"))
+                .and_then(|text| text.parse::<u8>().ok())
+            {
+                return tr_arg(
+                    "Battery at {percent}%: charge it first",
+                    "{percent}",
+                    percent,
+                );
+            }
+        }
+        Outcome::Space => {
+            if let Some((needed, free)) = detail
+                .strip_prefix("Needs ")
+                .and_then(|text| text.strip_suffix(" is"))
+                .and_then(|text| text.split_once(" free, "))
+            {
+                return tr_args(
+                    "Needs {needed} free, {free} is",
+                    &[("{needed}", needed), ("{free}", free)],
+                );
+            }
+        }
+        _ => {}
+    }
+    diagnostic(detail)
+}
+
 /// The engine's last word.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct State {
@@ -582,6 +617,39 @@ pub fn write_atomic(path: &Path, data: &str) -> std::io::Result<()> {
 /// The channel's name for the user.
 pub fn channel_name(c: &str) -> &'static str {
     if c == "edge" { "Edge" } else { "Stable" }
+}
+
+pub fn ready_notice(count: u32) -> String {
+    use crate::i18n::{tr, tr_arg};
+    if count == 1 {
+        tr("1 update ready").into()
+    } else {
+        tr_arg("{count} updates ready", "{count}", count)
+    }
+}
+
+/// The update notification summary in the current display language.
+pub fn notice_summary(st: &State) -> String {
+    use crate::i18n::{tr, tr_arg};
+    let mut parts = Vec::new();
+    if let Some(g) = st.packages.iter().find(|p| p.name == "gh0st") {
+        let version = g.to.split('+').next().unwrap_or(&g.to);
+        parts.push(format!("Gh0st {version}"));
+    }
+    if st.kernel() {
+        parts.push(tr("new kernel").into());
+    }
+    match st.count(Group::Security) {
+        0 => {}
+        1 => parts.push(tr("1 security fix").into()),
+        count => parts.push(tr_arg("{count} security fixes", "{count}", count)),
+    }
+    let size = size_text(st.download());
+    if parts.is_empty() {
+        size
+    } else {
+        format!("{} · {size}", parts.join(tr(", ")))
+    }
 }
 
 /// "34 MB", "820 kB": a size for the user, in decimal units as apt shows.

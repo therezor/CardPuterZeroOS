@@ -18,6 +18,7 @@ use gh0st_core::apps::{self, Dirs, Layout, Sort};
 use gh0st_core::backlight::Backlight;
 use gh0st_core::config::{self, Config, key};
 use gh0st_core::hotspot;
+use gh0st_core::input_methods::{InputMethod, InputMethodState};
 use gh0st_core::sysconf::{self, CpuMode, GpuMem};
 use gh0st_core::{desktop, rfkill, rt};
 use gh0st_ui::theme;
@@ -410,6 +411,13 @@ impl Settings {
         s.dark_secs = config.dark_secs();
         s.layout = Layout::of(&config);
         s.sort = Sort::of(&config);
+        s.language = gh0st_core::i18n::Language::of(&config);
+        s.input_method_states = InputMethod::ALL
+            .into_iter()
+            .map(|method| (method, method.state(&config)))
+            .collect();
+        s.pinyin_scheme = gh0st_app::PinyinScheme::of(&config);
+        s.pinyin_learn = config.get_bool(key::PINYIN_LEARN).unwrap_or(true);
         // The SDK switches the theme only after this key is handled, so the
         // file, not the theme, has the palette just picked.
         s.palette = config
@@ -469,8 +477,8 @@ impl Settings {
                     background: apps::runs_behind(&config, &a.file, a.entry.background),
                     pinned: pins.contains(&a.file),
                     folder: apps::folder(&config, &a.file),
+                    name: a.display_name().to_string(),
                     file: a.file,
-                    name: a.entry.name,
                     shown: a.shown,
                 })
                 .collect();
@@ -693,6 +701,14 @@ impl Settings {
                 cx.settings()
                     .set_str(key::WALLPAPER, all[cycle(i, d, all.len())]);
             }
+            Setting::InputMethod(method) => {
+                let enabled = self.state.input_method_state(*method) == InputMethodState::Enabled;
+                self.set_input_method(*method, !enabled, cx);
+            }
+            Setting::PinyinLearn => {
+                cx.settings()
+                    .set_bool(key::PINYIN_LEARN, !self.state.pinyin_learn);
+            }
             Setting::Animations => {
                 cx.settings()
                     .set_bool(key::ANIMATIONS, !self.state.animations);
@@ -794,9 +810,9 @@ impl Settings {
                 let on = !self.app(file).is_some_and(|a| a.isolation.grants.nettools);
                 let stem = file.strip_suffix(".desktop").unwrap_or(file).to_string();
                 let done = if on {
-                    "Network tools on, from its next start"
+                    gh0st_core::i18n::tr("Network tools on, from its next start")
                 } else {
-                    "Network tools off"
+                    gh0st_core::i18n::tr("Network tools off")
                 };
                 self.helper(
                     cx,
@@ -814,7 +830,7 @@ impl Settings {
                     self.helper(
                         cx,
                         &["root", &stem, "off"],
-                        "Root access off: sudo is blocked",
+                        gh0st_core::i18n::tr("Root access off: sudo is blocked"),
                     );
                 } else {
                     self.ask(
@@ -831,11 +847,18 @@ impl Settings {
             Setting::AppPinned(file) => {
                 let name = self.app(file).map(|a| a.name.clone()).unwrap_or_default();
                 match apps::toggle_pin(file) {
-                    Ok((_, true)) => cx.toast(&format!("Pinned {name}")),
-                    Ok((_, false)) => cx.toast(&format!("Unpinned {name}")),
-                    Err(e) => {
-                        cx.toast_tone(Tone::Critical, &format!("Couldn't save the pins: {e}"))
+                    Ok((_, true)) => {
+                        cx.toast(&gh0st_core::i18n::tr_arg("Pinned {name}", "{name}", &name))
                     }
+                    Ok((_, false)) => cx.toast(&gh0st_core::i18n::tr_arg(
+                        "Unpinned {name}",
+                        "{name}",
+                        &name,
+                    )),
+                    Err(e) => cx.toast_tone(
+                        Tone::Critical,
+                        &gh0st_core::i18n::tr_arg("Couldn't save the pins: {e}", "{e}", &e),
+                    ),
                 }
             }
             Setting::LockPassword => {
@@ -877,12 +900,36 @@ impl Settings {
     fn choose(&mut self, cx: &mut Cx, c: Choice, word: &str) {
         let s = &self.state;
         let call = match c {
+            Choice::Language => {
+                let Some(language) = gh0st_core::i18n::Language::from_code(word) else {
+                    return;
+                };
+                cx.settings().set_str(key::LANGUAGE, language.code());
+                if cx.settings().get_str(key::LANGUAGE) != Some(language.code()) {
+                    cx.toast(gh0st_core::i18n::tr("Couldn't save language"));
+                }
+                self.refresh(cx);
+                return;
+            }
+            Choice::PinyinScheme => {
+                let Some(scheme) = gh0st_app::PinyinScheme::from_code(word) else {
+                    return;
+                };
+                cx.settings().set_str(key::PINYIN_SCHEME, scheme.code());
+                if cx.settings().get_str(key::PINYIN_SCHEME) != Some(scheme.code()) {
+                    cx.toast(gh0st_core::i18n::tr("Couldn't save Pinyin scheme"));
+                }
+                self.refresh(cx);
+                return;
+            }
             Choice::GpuMem => {
                 if word.parse().ok().map(GpuMem::Set) == Some(s.gpu_mem) {
                     return;
                 }
-                let mut call =
-                    HelperCall::new(&["gpu-mem", word], format!("GPU memory: {word} MB"));
+                let mut call = HelperCall::new(
+                    &["gpu-mem", word],
+                    gh0st_core::i18n::tr_arg("GPU memory: {size} MB", "{size}", word),
+                );
                 call.restart = true;
                 call
             }
@@ -893,7 +940,14 @@ impl Settings {
                 if CpuMode::from_governor(&s.governor) == Some(m) {
                     return;
                 }
-                HelperCall::new(&["cpu", word], format!("CPU mode: {}", m.label()))
+                HelperCall::new(
+                    &["cpu", word],
+                    gh0st_core::i18n::tr_arg(
+                        "CPU mode: {mode}",
+                        "{mode}",
+                        gh0st_core::i18n::tr(m.label()),
+                    ),
+                )
             }
             Choice::Logs => {
                 let Some(l) = Logs::ALL.into_iter().find(|l| l.verb() == word) else {
@@ -902,15 +956,24 @@ impl Settings {
                 if l == s.logs {
                     return;
                 }
-                HelperCall::new(&["logs", word], format!("Logs: {}", l.label()))
+                HelperCall::new(
+                    &["logs", word],
+                    gh0st_core::i18n::tr_arg(
+                        "Logs: {mode}",
+                        "{mode}",
+                        gh0st_core::i18n::tr(l.label()),
+                    ),
+                )
             }
             Choice::Compression => {
                 let now = s.swap_comp.as_deref().or(s.swap_comp_running.as_deref());
                 if !sysconf::COMPRESSIONS.contains(&word) || now == Some(word) {
                     return;
                 }
-                let mut call =
-                    HelperCall::new(&["swap-comp", word], format!("Compression: {word}"));
+                let mut call = HelperCall::new(
+                    &["swap-comp", word],
+                    gh0st_core::i18n::tr_arg("Compression: {word}", "{word}", word),
+                );
                 call.restart = true;
                 call
             }
@@ -918,7 +981,10 @@ impl Settings {
                 if word.parse().ok() == s.swappiness {
                     return;
                 }
-                HelperCall::new(&["swappiness", word], format!("Swappiness: {word}"))
+                HelperCall::new(
+                    &["swappiness", word],
+                    gh0st_core::i18n::tr_arg("Swappiness: {word}", "{word}", word),
+                )
             }
             // Not gated: the SDK follows the key and redraws in it.
             Choice::Palette => {
@@ -963,7 +1029,11 @@ impl Settings {
             cx.toast("On home, in no folder");
         } else {
             cx.settings().set_str(&key, name);
-            cx.toast(&format!("In {name} on home"));
+            cx.toast(&gh0st_core::i18n::tr_arg(
+                "In {name} on home",
+                "{name}",
+                name,
+            ));
         }
         self.stack
             .retain(|(p, _)| !matches!(p, PageId::AppFolder(_)));
@@ -1122,12 +1192,19 @@ impl Settings {
             }
             Setting::UpdateChannel => {
                 if self.state.updates.channel == "edge" {
-                    self.helper(cx, &["update-channel", "stable"], "Stable channel");
+                    self.helper(
+                        cx,
+                        &["update-channel", "stable"],
+                        gh0st_core::i18n::tr("Stable channel"),
+                    );
                 } else {
                     self.ask(
                         Dialog::Confirm {
-                            title: "Switch to Edge?".into(),
-                            line: "Edge gets every test build. Things may break.".into(),
+                            title: gh0st_core::i18n::tr("Switch to Edge?").into(),
+                            line: gh0st_core::i18n::tr(
+                                "Edge gets every test build. Things may break.",
+                            )
+                            .into(),
                             yes: "switch",
                             no: "cancel",
                         },
@@ -1163,7 +1240,11 @@ impl Settings {
                 let all = hotspot::Security::ALL;
                 let now = all.iter().position(|s| *s == self.state.hotspot.security);
                 let next = all[cycle(now.unwrap_or(0), d, all.len())];
-                let done = format!("Security: {}", next.label());
+                let done = gh0st_core::i18n::tr_arg(
+                    "Security: {mode}",
+                    "{mode}",
+                    gh0st_core::i18n::tr(next.label()),
+                );
                 self.helper(cx, &["hotspot", "security", next.verb()], &done);
             }
             _ => cx.toast("Not available yet"),
@@ -1191,8 +1272,35 @@ impl Settings {
         }
     }
 
+    fn set_input_method(&self, method: InputMethod, enabled: bool, cx: &mut Cx) -> bool {
+        cx.settings().set_bool(method.config_key(), enabled);
+        let saved = method.enabled(cx.settings().config()) == enabled;
+        if !saved {
+            cx.toast(gh0st_core::i18n::tr("Couldn't change input method"));
+        }
+        saved
+    }
+
     fn run_command(&mut self, c: Command, cx: &mut Cx) {
         match c {
+            Command::EnableInputMethod(method) => {
+                if self.set_input_method(method, true, cx) {
+                    self.open(PageId::InputMethod(method), cx);
+                    cx.toast(gh0st_core::i18n::tr("Input method enabled"));
+                }
+            }
+            Command::ClearPinyin => {
+                if self.pressed_again(&Act::Run(Command::ClearPinyin)) {
+                    let ok = gh0st_app::clear_pinyin_history(&gh0st_core::pinyin::home()).is_ok();
+                    let message = if ok {
+                        "Selection history cleared"
+                    } else {
+                        "Couldn't clear selection history"
+                    };
+                    said(cx, ok, gh0st_core::i18n::tr(message));
+                    self.refresh(cx);
+                }
+            }
             Command::Restart => self.ask(
                 Dialog::Confirm {
                     title: "Restart?".into(),
@@ -1340,14 +1448,11 @@ impl Settings {
             Command::SetCountry(cc) => {
                 let change = self.state.country.as_deref() != Some(cc.as_str());
                 if change {
-                    let name = self
-                        .state
-                        .countries
-                        .iter()
-                        .find(|(c, _)| *c == cc)
-                        .map_or_else(|| cc.clone(), |(_, n)| n.clone());
-                    let mut call =
-                        HelperCall::new(&["regdom", &cc], format!("Wi-Fi country: {name}"));
+                    let name = self.state.country_name(&cc);
+                    let mut call = HelperCall::new(
+                        &["regdom", &cc],
+                        gh0st_core::i18n::tr_arg("Wi-Fi country: {name}", "{name}", name),
+                    );
                     // Setup goes on; the country applies from the next boot.
                     call.restart = self.embed.is_none();
                     self.helper_call(cx, call);
@@ -1373,7 +1478,7 @@ impl Settings {
                 let name = self.app(&file).map(|a| a.name.clone()).unwrap_or_default();
                 self.ask(
                     Dialog::Text {
-                        title: format!("Folder for {name}"),
+                        title: gh0st_core::i18n::tr_arg("Folder for {name}", "{name}", name),
                         placeholder: "Name, empty for none",
                         text: String::new(),
                         masked: false,
@@ -1441,11 +1546,14 @@ impl Settings {
 
     /// Hands a dialog the page wants to the SDK, once.
     fn flush(&mut self, cx: &mut Cx) {
-        let Some((d, _)) = self.dialog.as_ref().filter(|_| !self.asked) else {
+        let Some((d, ask)) = self.dialog.as_ref().filter(|_| !self.asked) else {
             return;
         };
         self.asked = true;
         let mut sd = model::sdk_dialog(d);
+        if matches!(ask, Ask::WifiPassword(_) | Ask::HiddenPassword(_)) {
+            sd = sd.yes("join");
+        }
         if let Some(why) = self.dialog_error.take() {
             sd = sd.error(&why);
         }
@@ -1472,13 +1580,17 @@ impl Settings {
                 _ => self.reject(cx, "Six digits", Ask::BtPasskey, &text),
             },
             Ask::Confirm(_) => {}
-            Ask::EdgeChannel => self.helper(cx, &["update-channel", "edge"], "Edge: every build"),
+            Ask::EdgeChannel => self.helper(
+                cx,
+                &["update-channel", "edge"],
+                gh0st_core::i18n::tr("Edge: every build"),
+            ),
             Ask::RootAccess(file) => {
                 let stem = file.strip_suffix(".desktop").unwrap_or(&file).to_string();
                 self.helper(
                     cx,
                     &["root", &stem, "on"],
-                    "Root access on: sudo asks each time",
+                    gh0st_core::i18n::tr("Root access on: sudo asks each time"),
                 );
             }
             Ask::SharePassword(name) => {
@@ -1499,7 +1611,7 @@ impl Settings {
             }
             Ask::HiddenName if !text.is_empty() => self.ask(
                 Dialog::Text {
-                    title: format!("Join \u{201c}{text}\u{201d}"),
+                    title: gh0st_core::i18n::tr_arg("Join “{ssid}”", "{ssid}", &text),
                     placeholder: "Password, empty if open",
                     text: String::new(),
                     masked: true,
@@ -1583,7 +1695,7 @@ impl Settings {
                         &name,
                     );
                 } else if name != self.state.hostname {
-                    let done = format!("Device name: {name}");
+                    let done = gh0st_core::i18n::tr_arg("Device name: {name}", "{name}", &name);
                     self.helper(cx, &["hostname", &name], &done);
                 }
             }
@@ -1592,7 +1704,8 @@ impl Settings {
                 Some(list) if list == self.state.nm.dns => {}
                 Some(list) => self.set_dns(cx, &list),
                 None => {
-                    let why = format!("Up to {} IP addresses", sysconf::DNS_MAX);
+                    let why =
+                        gh0st_core::i18n::tr_arg("Up to {n} IP addresses", "{n}", sysconf::DNS_MAX);
                     self.reject(cx, &why, Ask::Dns, &text);
                 }
             },
@@ -1602,7 +1715,7 @@ impl Settings {
                     let name = name.to_string();
                     self.reject(cx, why, Ask::HotspotName, &name);
                 } else if self.state.hotspot.name.as_deref() != Some(name) {
-                    let done = format!("Name: {name}");
+                    let done = gh0st_core::i18n::tr_arg("Name: {name}", "{name}", name);
                     self.helper(cx, &["hotspot", "name", name], &done);
                 }
             }
@@ -1656,7 +1769,12 @@ impl Settings {
             .ok()
             .filter(|&n| n <= max && text.bytes().all(|b| b.is_ascii_digit()));
         let Some(mb) = mb else {
-            return self.reject(cx, &format!("0 to {max} MB"), Ask::Swap, text);
+            return self.reject(
+                cx,
+                &gh0st_core::i18n::tr_arg("0 to {max} MB", "{max}", max),
+                Ask::Swap,
+                text,
+            );
         };
         if Some(mb) == self.state.swap_shown() {
             return;
@@ -1664,7 +1782,7 @@ impl Settings {
         let done = if mb == 0 {
             "Swap: off".to_string()
         } else {
-            format!("Swap: {mb} MB")
+            gh0st_core::i18n::tr_arg("Swap: {mb} MB", "{mb}", mb)
         };
         let mut call = HelperCall::new(&["swap", &mb.to_string()], done);
         call.restart = true;
@@ -1821,7 +1939,11 @@ impl Settings {
                     return true;
                 };
                 if !self.state.profiles.contains(ssid) {
-                    cx.toast(&format!("{ssid} is not saved"));
+                    cx.toast(&gh0st_core::i18n::tr_arg(
+                        "{name} is not saved",
+                        "{name}",
+                        ssid,
+                    ));
                 } else if self.pressed_again(&act) {
                     self.forget(cx, ssid);
                 }
@@ -1841,7 +1963,11 @@ impl Settings {
                     };
                     // The chip holds first, and is off on a device not paired.
                     if !d.paired {
-                        cx.toast(&format!("{} is not paired", d.label()));
+                        cx.toast(&gh0st_core::i18n::tr_arg(
+                            "{device} is not paired",
+                            "{device}",
+                            d.label(),
+                        ));
                     } else if self.bt.as_mut().is_some_and(|b| b.forget(mac)) {
                         self.bt_sync();
                         self.refresh(cx);
@@ -2079,10 +2205,14 @@ impl Settings {
                     err: None,
                 } => {
                     cx.toast(&match op {
-                        Op::Pair => format!("Paired with {name}"),
-                        Op::Connect => format!("Connected to {name}"),
-                        Op::Disconnect => format!("Disconnected {name}"),
-                        Op::Forget => format!("Forgot {name}"),
+                        Op::Pair => gh0st_core::i18n::tr_arg("Paired with {name}", "{name}", name),
+                        Op::Connect => {
+                            gh0st_core::i18n::tr_arg("Connected to {name}", "{name}", name)
+                        }
+                        Op::Disconnect => {
+                            gh0st_core::i18n::tr_arg("Disconnected {name}", "{name}", name)
+                        }
+                        Op::Forget => gh0st_core::i18n::tr_arg("Forgot {name}", "{name}", name),
                     });
                     // A speaker come or gone changes where sound plays.
                     self.query_volume(cx);
@@ -2095,8 +2225,12 @@ impl Settings {
                     ask: BtAsk::Confirm(code),
                 } => self.ask(
                     Dialog::Confirm {
-                        title: format!("Pair with {name}?"),
-                        line: format!("If it shows {code:06}, pair."),
+                        title: gh0st_core::i18n::tr_arg("Pair with {name}?", "{name}", name),
+                        line: gh0st_core::i18n::tr_arg(
+                            "If it shows {code}, pair.",
+                            "{code}",
+                            format!("{code:06}"),
+                        ),
                         yes: "pair",
                         no: "cancel",
                     },
@@ -2107,7 +2241,7 @@ impl Settings {
                     ask: BtAsk::Enter,
                 } => self.ask(
                     Dialog::Text {
-                        title: format!("Code on {name}"),
+                        title: gh0st_core::i18n::tr_arg("Code on {name}", "{name}", name),
                         placeholder: "Six digits",
                         text: String::new(),
                         masked: false,
@@ -2119,7 +2253,10 @@ impl Settings {
                     name,
                     ask: BtAsk::Show(code),
                 } => {
-                    cx.toast(&format!("Type {code:06} on {name}, then Enter"));
+                    cx.toast(&gh0st_core::i18n::tr_args(
+                        "Type {code} on {name}, then Enter",
+                        &[("{code}", &format!("{code:06}")), ("{name}", &name)],
+                    ));
                 }
                 BtEvent::AskEnded => cx.toast("Pairing stopped"),
                 BtEvent::ScanFailed(why) => fail(cx, &bt::scan_failed(&why)),
@@ -2201,7 +2338,11 @@ impl Settings {
         } else {
             let ok = b.pair(&path);
             if ok {
-                cx.toast(&format!("Keep {} in pairing mode", d.label()));
+                cx.toast(&gh0st_core::i18n::tr_arg(
+                    "Keep {name} in pairing mode",
+                    "{name}",
+                    d.label(),
+                ));
             }
             ok
         };
@@ -2313,7 +2454,11 @@ impl Settings {
             return;
         };
         if n.active {
-            cx.toast(&format!("Connected to {ssid}"));
+            cx.toast(&gh0st_core::i18n::tr_arg(
+                "Connected to {name}",
+                "{name}",
+                &ssid,
+            ));
         } else if n.known {
             let argv = ["nmcli", "--wait", "30", "connection", "up", "id", &ssid];
             self.connect(cx, &ssid, &argv, true, None);
@@ -2322,7 +2467,7 @@ impl Settings {
         } else if n.secure {
             self.ask(
                 Dialog::Text {
-                    title: format!("Join \u{201c}{ssid}\u{201d}"),
+                    title: gh0st_core::i18n::tr_arg("Join “{ssid}”", "{ssid}", &ssid),
                     placeholder: "Password",
                     text: String::new(),
                     masked: true,
@@ -2397,7 +2542,11 @@ impl Settings {
                 gave_password,
             } => {
                 if ok {
-                    cx.toast(&format!("Connected to {ssid}"));
+                    cx.toast(&gh0st_core::i18n::tr_arg(
+                        "Connected to {name}",
+                        "{name}",
+                        ssid,
+                    ));
                     if self.embed.is_some() && self.stack.len() == 1 {
                         self.finish(cx);
                     }
@@ -2417,7 +2566,7 @@ impl Settings {
                     cx,
                     ok,
                     &if ok {
-                        format!("Forgot {ssid}")
+                        gh0st_core::i18n::tr_arg("Forgot {name}", "{name}", ssid)
                     } else {
                         net::failure(&out, false)
                     },
@@ -2564,7 +2713,7 @@ impl Settings {
                     cx,
                     ok,
                     &if ok {
-                        format!("{name} is up")
+                        gh0st_core::i18n::tr_arg("Connected to {name}", "{name}", name)
                     } else {
                         net::failure(&out, false)
                     },
@@ -2577,7 +2726,7 @@ impl Settings {
                     cx,
                     ok,
                     &if ok {
-                        format!("Forgot {name}")
+                        gh0st_core::i18n::tr_arg("Forgot {name}", "{name}", name)
                     } else {
                         net::failure(&out, false)
                     },
@@ -2759,8 +2908,16 @@ impl Page for Settings {
         // One SDK page holds Settings' own stack: name the app above the
         // first page, as the SDK would. The country list says how to jump.
         match self.top().0 {
-            PageId::Country => Some("type to find"),
-            _ => (self.stack.len() > 1).then_some("Settings"),
+            PageId::Country => Some(gh0st_core::i18n::tr("type to find")),
+            _ => (self.stack.len() > 1).then(|| gh0st_core::i18n::tr("Settings")),
+        }
+    }
+
+    fn about(&self) -> &str {
+        if self.top().0 == PageId::Country {
+            gh0st_core::i18n::tr("Search by name, country code, Pinyin or initials.")
+        } else {
+            ""
         }
     }
 
@@ -2768,7 +2925,7 @@ impl Page for Settings {
     fn commands(&self, c: &mut Commands) {
         for (i, &(key, label)) in self.view.keys.iter().enumerate() {
             if let Some((spec, _)) = page_key_of(key) {
-                let mut name = label.to_string();
+                let mut name = gh0st_core::i18n::tr(label).to_string();
                 if let Some(f) = name.get_mut(..1) {
                     f.make_ascii_uppercase();
                 }
@@ -2803,7 +2960,7 @@ impl Page for Settings {
     /// network's security and address, a device's address, an app's file,
     /// the system under About.
     fn detail(&self) -> Vec<(&str, String)> {
-        let yes = |b: bool| if b { "Yes" } else { "No" }.to_string();
+        let yes = |b: bool| gh0st_core::i18n::tr(if b { "Yes" } else { "No" }).to_string();
         let s = &self.state;
         let Some((act, _)) = self.selected_act() else {
             return Vec::new();
@@ -2819,8 +2976,11 @@ impl Page for Settings {
                     (false, false) => "Open",
                 };
                 let mut v = vec![
-                    ("Security", security.to_string()),
-                    ("Signal", format!("{} of 4 bars", n.bars)),
+                    ("Security", gh0st_core::i18n::tr(security).to_string()),
+                    (
+                        "Signal",
+                        gh0st_core::i18n::tr_arg("{count} of 4 bars", "{count}", n.bars),
+                    ),
                     ("Saved", yes(n.known)),
                 ];
                 if n.active
@@ -2898,6 +3058,10 @@ impl Page for Settings {
     /// The Country page types into its search: letters and digits too.
     fn typing(&self) -> bool {
         self.top().0 == PageId::Country
+    }
+
+    fn pinyin_input(&self) -> bool {
+        self.typing()
     }
 
     fn bars(&self) -> Bars {
@@ -3282,11 +3446,23 @@ fn password_failure(out: &str) -> String {
     if out.contains("Authentication token manipulation") || out.contains("Authentication failure") {
         "Wrong current password".into()
     } else {
-        out.lines()
+        let reason = out
+            .lines()
             .rev()
             .find(|l| l.contains("BAD PASSWORD") || l.contains("passwd:"))
-            .map(|l| l.trim().to_string())
-            .unwrap_or_else(|| "Password not changed".into())
+            .map(str::trim);
+        if gh0st_core::i18n::language() == gh0st_core::i18n::Language::English {
+            return reason.unwrap_or("Password not changed").into();
+        }
+        let key = match reason.and_then(|line| line.strip_prefix("BAD PASSWORD: ")) {
+            Some(why) if why.contains("shorter than") => "The new password is too short",
+            Some(why) if why.contains("similar") || why.contains("same") => {
+                "The new password is too similar to the old one"
+            }
+            Some(_) => "The new password does not meet system requirements",
+            None => "Password not changed",
+        };
+        gh0st_core::i18n::tr(key).into()
     }
 }
 
@@ -3329,10 +3505,26 @@ fn about() -> Vec<(String, String)> {
         out.push(("Kernel".into(), k));
     }
     if let Some((used, total)) = system::memory() {
-        out.push(("Memory".into(), format!("{used} MB of {total} MB used")));
+        out.push((
+            "Memory".into(),
+            gh0st_core::i18n::tr_args(
+                "{used} MB of {total} MB used",
+                &[
+                    ("{used}", &(used).to_string()),
+                    ("{total}", &(total).to_string()),
+                ],
+            ),
+        ));
     }
-    let used =
-        |(used, total): (u64, u64)| format!("{} of {} used", size(used << 20), size(total << 20));
+    let used = |(used, total): (u64, u64)| {
+        gh0st_core::i18n::tr_args(
+            "{used} of {total} used",
+            &[
+                ("{used}", &(size(used << 20)).to_string()),
+                ("{total}", &(size(total << 20)).to_string()),
+            ],
+        )
+    };
     let root = Path::new("/");
     let home = std::env::var_os("HOME")
         .map(PathBuf::from)
@@ -3358,8 +3550,14 @@ fn about() -> Vec<(String, String)> {
     {
         let mins = up as u64 / 60;
         let text = match mins / 60 {
-            0 => format!("{mins} min"),
-            h => format!("{h} h {} min", mins % 60),
+            0 => gh0st_core::i18n::tr_arg("{count} min", "{count}", mins),
+            h => gh0st_core::i18n::tr_args(
+                "{hours} h {minutes} min",
+                &[
+                    ("{hours}", &(h).to_string()),
+                    ("{minutes}", &(mins % 60).to_string()),
+                ],
+            ),
         };
         out.push(("Uptime".into(), text));
     }
@@ -3412,7 +3610,7 @@ fn default_rows(config: &gh0st_core::config::Config) -> Vec<crate::model::pages:
                 icon: c.icon,
                 app: c
                     .default(&apps, &list)
-                    .map(|a| a.entry.name.clone())
+                    .map(|a| a.display_name().to_string())
                     .unwrap_or_default(),
                 picked: c.picked(&list),
                 choices: c
@@ -3420,7 +3618,7 @@ fn default_rows(config: &gh0st_core::config::Config) -> Vec<crate::model::pages:
                     .into_iter()
                     .map(|a| {
                         let here = now.as_deref() == Some(a.file.as_str());
-                        (a.file.clone(), a.entry.name.clone(), here)
+                        (a.file.clone(), a.display_name().to_string(), here)
                     })
                     .collect(),
             }

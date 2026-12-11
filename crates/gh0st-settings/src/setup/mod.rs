@@ -6,6 +6,7 @@
 mod account;
 mod clock;
 pub mod finish;
+mod language;
 mod state;
 pub mod tour;
 
@@ -30,7 +31,7 @@ use gh0st_app::helper::{PATH as HELPER, failure};
 /// The account's step: the notice, the welcome, the training, then five
 /// settings before it. A resume never starts past it: the password isn't
 /// saved.
-const ACCOUNT: usize = 2 + tour::LESSONS + 5;
+const ACCOUNT: usize = 3 + tour::LESSONS + 5;
 
 /// A system file setup reads or writes, under `$GH0ST_SETUP_ROOT` when set,
 /// for a host run.
@@ -43,15 +44,33 @@ fn path(p: &str) -> PathBuf {
 
 pub fn run() -> ! {
     light_up();
-    let answers = Rc::new(RefCell::new(state::load()));
+    let mut answers = state::load();
+    if let Some(language) = answers.language {
+        use gh0st_core::config::{Config, default_path, key};
+        let path = default_path();
+        if Config::load(&path).get_str(key::LANGUAGE) != Some(language.code())
+            && let Err(error) = Config::update(&path, |config| {
+                config.set_str(key::LANGUAGE, language.code());
+            })
+        {
+            eprintln!("setup: restoring language: {error}");
+            answers.step = 0;
+        }
+    }
+    let answers = Rc::new(RefCell::new(answers));
     run_with(steps(answers), Options { closable: false })
 }
 
 /// The welcome, the tour, then the settings, each part counted on its own.
 pub fn steps(a: Shared) -> Steps {
-    let at = a.borrow().step.min(ACCOUNT);
+    let at = {
+        let a = a.borrow();
+        a.language.map_or(0, |_| a.step.min(ACCOUNT))
+    };
+    let language = a.clone();
     let welcome = a.clone();
     let mut s = Steps::new("")
+        .step(move |_| language::LanguagePage::new(language.clone()))
         .optional(|_| tour::PRERELEASE.then_some(tour::Notice))
         .step(move |_| tour::Welcome::new(welcome.clone()))
         .part("Training");

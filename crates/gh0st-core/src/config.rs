@@ -131,6 +131,10 @@ pub mod key {
     /// Seconds before the screen goes dark, as stock stores it. 0 is never.
     pub const DARK_TIME: &str = "dark_time";
     pub const PALETTE: &str = "gh0st.palette";
+    pub const LANGUAGE: &str = "gh0st.language";
+    pub const PINYIN_SCHEME: &str = "gh0st.pinyin.scheme";
+    pub const PINYIN_LEARN: &str = "gh0st.pinyin.learn";
+    pub const PINYIN_ENABLED: &str = "gh0st.input.pinyin.enabled";
     /// `12h`, else 24-hour.
     pub const CLOCK: &str = "gh0st.clock";
     pub const ANIMATIONS: &str = "gh0st.animations";

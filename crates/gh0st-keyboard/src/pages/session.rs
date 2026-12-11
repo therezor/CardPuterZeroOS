@@ -5,6 +5,7 @@
 
 use gh0st_app::prelude::*;
 use gh0st_app::{KeyState, RawKey};
+use gh0st_core::i18n::tr;
 use gh0st_core::keys::code;
 use gh0st_ui::Rect;
 use gh0st_ui::icon::{self, IconSize};
@@ -183,7 +184,7 @@ impl Session {
         if s.engine.latched() {
             let end = widgets::pills(c, &t, well.x, y, system.latch_name(), Pill::Main);
             let r = Rect::new(end + t.m.gap * 2, y, well.right() - end, t.m.pill_h);
-            widgets::text_in(c, t.f.small, r, words::LATCHED, t.c.muted);
+            widgets::text_in(c, t.f.small, r, tr(words::LATCHED), t.c.muted);
         }
         // Fn Esc is a chord no one key sends, so a pointer can't press it.
         crate::pages::foot_keys(
@@ -200,7 +201,9 @@ impl Session {
     fn draw_picker(&self, ui: &mut Ui, at: usize) {
         let digits = ["1", "2", "3", "4", "5"];
         let rows: Vec<Row> = (0..words::MODES.len())
-            .map(|i| Row::tag(words::MODES[i], digits[i], Tone::Info).icon(words::MODE_ICONS[i]))
+            .map(|i| {
+                Row::tag(words::mode_label(i), digits[i], Tone::Info).icon(words::MODE_ICONS[i])
+            })
             .collect();
         let mut list = List::new();
         list.select(at);
@@ -310,7 +313,7 @@ impl Screen for Session {
     }
 
     fn context(&self) -> Option<&str> {
-        Some(words::MODES[self.mode])
+        Some(words::mode_label(self.mode))
     }
 
     fn about(&self) -> &str {
@@ -481,8 +484,8 @@ impl Screen for Session {
             _ => {}
         }
         c.group("Mode");
-        for (i, m) in words::MODES.iter().enumerate() {
-            c.add(Command::action(MODE + i as u32, *m).enabled(i != self.mode));
+        for i in 0..words::MODES.len() {
+            c.add(Command::action(MODE + i as u32, words::mode_label(i)).enabled(i != self.mode));
         }
         c.group("Host");
         if self.mode == TYPE {
@@ -567,7 +570,7 @@ impl Screen for Session {
         };
         vec![
             (words::HOST, self.title.clone()),
-            (words::LINK, link.into()),
+            (words::LINK, tr(link).into()),
             (words::SYSTEM, s.system().name().into()),
         ]
     }

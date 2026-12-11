@@ -2,6 +2,7 @@
 //! Enter types on one; 5 pairs a new one.
 
 use gh0st_app::prelude::*;
+use gh0st_core::i18n::{tr, tr_arg};
 
 use crate::app::{Nav, Screen, Shared, Target};
 use crate::host::System;
@@ -125,7 +126,7 @@ impl Default for Hosts {
 
 impl Screen for Hosts {
     fn title(&self) -> &str {
-        words::APP
+        tr(words::APP)
     }
 
     fn context(&self) -> Option<&str> {
@@ -153,36 +154,43 @@ impl Screen for Hosts {
         match self.selected(s) {
             // Each row shows its state or its system: this is the other.
             Item::Usb => vec![(words::SYSTEM, s.usb_system.name().into())],
-            Item::Host(a) => vec![(words::LINK, words::BLUETOOTH.into()), (words::ADDRESS, a)],
+            Item::Host(a) => vec![
+                (words::LINK, tr(words::BLUETOOTH).into()),
+                (words::ADDRESS, a),
+            ],
         }
     }
 
     fn draw(&self, s: &Shared, ui: &mut Ui) {
         let usb = s.usb.state();
         let usb_row = if usb == UsbState::Connected {
-            Row::tag(words::USB, words::CONNECTED, Tone::Ok)
+            Row::tag(tr(words::USB), tr(words::CONNECTED), Tone::Ok)
         } else {
-            Row::link(words::USB)
+            Row::link(tr(words::USB))
         };
         let mut rows = vec![usb_row.icon("usb").note(words::usb_note(usb))];
         let powered = s.bt.as_ref().is_some_and(|b| b.powered());
         for h in &s.hosts {
             let note = if s.bt.is_some() && !powered {
-                words::BT_OFF
+                tr(words::BT_OFF)
             } else {
                 h.system.name()
             };
             let row = match Hosts::state(s, &h.address) {
-                Some((word, tone)) => Row::tag(&h.name, word, tone),
+                Some((word, tone)) => Row::tag(&h.name, tr(word), tone),
                 None => Row::link(&h.name),
             };
             rows.push(row.icon(icon_of(h.system)).note(note));
         }
         ui.list(&self.list, &rows);
         if let Some(why) = &s.bt_error {
-            ui.note(&format!("{}: {why}", words::NO_BT));
+            ui.note(&tr_arg(
+                "Bluetooth isn't working: {reason}",
+                "{reason}",
+                why,
+            ));
         } else if s.hosts.is_empty() {
-            ui.note(words::PAIR_NOTE);
+            ui.note(tr(words::PAIR_NOTE));
         }
     }
 

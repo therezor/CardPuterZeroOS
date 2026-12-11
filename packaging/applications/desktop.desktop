@@ -1,7 +1,9 @@
 [Desktop Entry]
 Type=Application
 Name=Desktop
+Name[zh_CN]=桌面
 Comment=Windows and apps on the TV
+Comment[zh_CN]=在外接屏幕使用窗口和应用
 Exec=/usr/bin/gh0st-desktop
 TryExec=/usr/bin/gh0st-desktop
 Icon=gh0st:monitor

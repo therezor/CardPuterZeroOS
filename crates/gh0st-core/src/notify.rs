@@ -116,6 +116,9 @@ pub struct Notice {
     pub open: String,
     /// A number for the app's tile, such as how many updates. 0: none.
     pub count: u32,
+    /// Names kept separately for system Store notices, to join in the
+    /// selected language. The ordinary body remains for older readers.
+    pub app_titles: Vec<String>,
     /// Posted to the system folder.
     pub system: bool,
     /// A file Enter opens in the app its type opens with.
@@ -172,6 +175,9 @@ impl Notice {
                 "time" => n.time = v.parse().unwrap_or(0),
                 "open" if valid_name(v) => n.open = v.into(),
                 "count" => n.count = v.parse().unwrap_or(0),
+                "app-title" if system && n.app_titles.len() < 2 && !v.is_empty() => {
+                    n.app_titles.push(clip(v, TITLE_MAX));
+                }
                 "file" if v.starts_with('/') => n.file = Some(crate::link::path_of(v)),
                 "default" if valid_name(v) => n.default = v.into(),
                 "via" => n.via_bus = v == "bus",
@@ -205,6 +211,9 @@ impl Notice {
         }
         if self.count > 0 {
             s.push_str(&format!("count={}\n", self.count));
+        }
+        for title in self.app_titles.iter().take(2) {
+            s.push_str(&format!("app-title={}\n", one_line(title)));
         }
         if let Some(f) = &self.file {
             s.push_str(&format!("file={}\n", crate::link::path_field(f)));
@@ -426,14 +435,41 @@ pub fn now_secs() -> u64 {
         .map_or(0, |d| d.as_secs())
 }
 
+pub fn app_updates(count: u32) -> String {
+    use crate::i18n::{tr, tr_arg};
+    if count == 1 {
+        tr("1 app update").into()
+    } else {
+        tr_arg("{count} app updates", "{count}", count)
+    }
+}
+
+pub fn app_names(first: &[&str], count: usize) -> String {
+    use crate::i18n::tr_args;
+    match first {
+        [] => String::new(),
+        [one] => one.to_string(),
+        [a, b, ..] if count <= 2 => tr_args("{a} and {b}", &[("{a}", a), ("{b}", b)]),
+        [a, b, ..] => tr_args(
+            "{a}, {b} and {count} more",
+            &[
+                ("{a}", a),
+                ("{b}", b),
+                ("{count}", &(count - 2).to_string()),
+            ],
+        ),
+    }
+}
+
 /// "now", "5 min", "3 h", "2 d": how long ago, for a row's right side.
 pub fn age(then: u64, now: u64) -> String {
+    use crate::i18n::{tr, tr_arg};
     let s = now.saturating_sub(then);
     match s {
-        0..60 => "now".into(),
-        60..3600 => format!("{} min", s / 60),
-        3600..86400 => format!("{} h", s / 3600),
-        _ => format!("{} d", s / 86400),
+        0..60 => tr("now").into(),
+        60..3600 => tr_arg("{count} min", "{count}", s / 60),
+        3600..86400 => tr_arg("{count} h", "{count}", s / 3600),
+        _ => tr_arg("{count} d", "{count}", s / 86400),
     }
 }
 
@@ -556,6 +592,29 @@ mod tests {
         assert_eq!(age(0, 3 * 3600), "3 h");
         assert_eq!(age(0, 2 * 86400 + 5), "2 d");
         assert_eq!(age(10, 5), "now");
+    }
+
+    #[test]
+    fn only_system_notices_read_app_titles_for_localized_summaries() {
+        let text = "title=3 app updates\ncount=3\napp-title=A and B\napp-title=Tools\n";
+        let n = Notice::parse("gh0st-store.apps", text, true).unwrap();
+        let titles: Vec<&str> = n.app_titles.iter().map(String::as_str).collect();
+        assert_eq!(
+            app_names(&titles, n.count as usize),
+            "A and B, Tools and 1 more"
+        );
+        assert!(
+            Notice::parse("demo.test", text, false)
+                .unwrap()
+                .app_titles
+                .is_empty()
+        );
+        use crate::i18n::{Language, set_language};
+        set_language(Language::SimplifiedChinese);
+        assert_eq!(
+            app_names(&titles, n.count as usize),
+            "A and B、Tools及其他 1 项"
+        );
     }
 
     #[test]

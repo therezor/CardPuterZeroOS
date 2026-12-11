@@ -1,7 +1,9 @@
 [Desktop Entry]
 Type=Application
 Name=Keyboard
+Name[zh_CN]=键盘
 Comment=Type on a computer or phone
+Comment[zh_CN]=向电脑或手机输入
 Exec=/usr/bin/gh0st-keyboard
 Icon=gh0st:keyboard
 Terminal=false

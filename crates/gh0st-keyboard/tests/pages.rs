@@ -100,6 +100,19 @@ fn fn_esc_sends_esc_and_esc_goes_back() {
 }
 
 #[test]
+fn the_hosts_page_localizes_its_title_but_keeps_the_host_name() {
+    use gh0st_core::i18n::{Language, set_language};
+
+    let (mut d, _) = session("translated-hosts", PC, TYPE);
+    assert_eq!(d.title(), "Office PC");
+    set_language(Language::SimplifiedChinese);
+    assert_eq!(d.title(), "Office PC");
+    d.keys("esc");
+    assert_eq!(d.title(), "键盘");
+    set_language(Language::English);
+}
+
+#[test]
 fn help_lets_go_of_held_keys() {
     let (mut d, log) = session("help", PC, TYPE);
     d.keys("down shift\ndown a");

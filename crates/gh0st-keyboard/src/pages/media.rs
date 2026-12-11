@@ -2,6 +2,7 @@
 //! volume-up key). Every key is a command, so Help lists them.
 
 use gh0st_app::prelude::*;
+use gh0st_core::i18n::tr;
 use gh0st_ui::Rect;
 use gh0st_ui::icon::{self, IconSize};
 use gh0st_ui::widgets;
@@ -82,7 +83,7 @@ pub fn draw(ui: &mut Ui) {
     }
     ui.space(t.m.gap);
     let r = ui.take(t.m.line_h);
-    widgets::text_centre(ui.canvas(), t.f.body, r, words::PLAY, t.c.fg);
+    widgets::text_centre(ui.canvas(), t.f.body, r, tr(words::PLAY), t.c.fg);
     ui.space(t.m.pad);
     ui.keys(&[
         KeyHint::new("Enter", "play"),

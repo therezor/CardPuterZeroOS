@@ -1,7 +1,9 @@
 [Desktop Entry]
 Type=Application
 Name=Updates
+Name[zh_CN]=更新
 Comment=Gh0st OS and every package
+Comment[zh_CN]=更新 Gh0st OS 和软件包
 Exec=/usr/bin/gh0st-update
 Icon=gh0st:refresh-cw
 Terminal=false

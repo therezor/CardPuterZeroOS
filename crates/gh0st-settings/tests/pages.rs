@@ -5,6 +5,7 @@
 
 use gh0st_app::gfx::theme;
 use gh0st_app::testing::Driver;
+use gh0st_core::input_methods::InputMethod;
 use gh0st_settings::app::{Embed, Settings};
 use gh0st_settings::model::{Choice, PageId};
 
@@ -21,6 +22,11 @@ fn pages() -> Vec<PageId> {
         PageId::Sound,
         PageId::Usb,
         PageId::Appearance,
+        PageId::Input,
+        PageId::InputMethods,
+        PageId::AddInputMethod,
+        PageId::InputLanguage(InputMethod::ChinesePinyin.language()),
+        PageId::InputMethod(InputMethod::ChinesePinyin),
         PageId::Apps,
         PageId::DefaultApps,
         PageId::DefaultFor(0),

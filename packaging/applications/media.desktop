@@ -1,7 +1,9 @@
 [Desktop Entry]
 Type=Application
 Name=Media
+Name[zh_CN]=媒体
 Comment=Pictures, video and music
+Comment[zh_CN]=查看图片、视频和音乐
 Exec=/usr/bin/gh0st-media %f
 Icon=gh0st:images
 Terminal=false
