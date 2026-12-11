@@ -143,6 +143,8 @@ switch.
   app that runs `/usr/bin/sudo` by its path gets the real one there.
 - Without the grant the socket is `/dev/null` and our sudo fails. The
   first time in a run it posts a notice, as the app, naming the switch.
+  The shell then leaves out its own notice for an app that closes as it
+  opens, which would point at Isolation.
 - With it, our sudo sends the command, its folder, its environment and
   its stdin, stdout and stderr to `/run/gh0st-root.sock`. systemd holds it
   and starts `gh0st-helper root-run` as root for each connection.
@@ -155,8 +157,10 @@ switch.
   the command. The password goes from the shell to the helper and never
   through the app. The helper checks it with the waits every verb has;
   three wrong ones refuse the command.
-- A right password holds for one run of the app (its PID namespace and
-  cgroup) until 5 minutes pass with no command. A new run asks again.
+- A right password holds for one run of the app (its PID namespace, that
+  namespace's first process and the cgroup) until 5 minutes pass with no
+  command. A new run asks again. Commands the app starts together wait
+  for one answer.
 - The command runs as root in the app's mount, PID, network, IPC and UTS
   namespaces, and in its cgroup. It sees the app's files and keyboard, is
   frozen when the app is paused, and goes when the app goes. A hang-up of

@@ -7016,9 +7016,19 @@ fn app_keyboard() -> Result<(std::os::fd::OwnedFd, PathBuf), String> {
 
 /// `gh0st audio VERB [PGID]` as a child, since pactl can take a while.
 /// Says, as a notice that stays, that app `id` may have failed for want of
-/// what its sandbox keeps out. Enter opens Settings.
+/// what its sandbox keeps out. Enter opens Settings. Not for an app that
+/// asked for root: our sudo posted its own notice.
 fn sandbox_hint(id: &str, name: &str) {
     let stem = id.strip_suffix(".desktop").unwrap_or(id);
+    // It asked for root: its own notice names Root access, and Isolation
+    // off would not help.
+    if notify::user_dir()
+        .join(stem)
+        .join("sudo.root-asked")
+        .exists()
+    {
+        return;
+    }
     let tag: String = stem
         .chars()
         .map(|c| match c.to_ascii_lowercase() {

@@ -166,7 +166,7 @@ fn tell_user() {
         app: "sudo".into(),
         tag: "root-asked".into(),
         title: "Asked to run as root".into(),
-        body: "Settings > Apps > this app > Root access lets it, after your password. Only if you trust it."
+        body: "Root access in Settings > Apps lets it, after your password. Only if you trust it."
             .into(),
         tone: gh0st_core::notify::Tone::Warning,
         time: gh0st_core::notify::now_secs(),

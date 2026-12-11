@@ -49,12 +49,16 @@ fn refuse(why: impl Into<String>) -> i32 {
     reply(&Reply::Refused(why.into()))
 }
 
-/// One run of one app: the PID namespace its sandbox made and the cgroup
-/// the shell made. A new run is asked again.
+/// One run of one app: the PID namespace its sandbox made, that
+/// namespace's first process, and the cgroup the shell made. A new run is
+/// asked again. The kernel reuses a namespace's inode and the shell may
+/// reuse a cgroup, but a process's pid and start time name it for the boot.
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Run {
     stem: String,
     pidns: u64,
+    /// The namespace's pid 1 as the host sees it: `PID:START`.
+    init: String,
     cgroup: String,
 }
 
@@ -70,12 +74,14 @@ fn parse_grace(text: &str) -> Vec<Grace> {
             let mut f = l.split(' ');
             let stem = f.next()?.to_string();
             let pidns = f.next()?.parse().ok()?;
+            let init = f.next()?.to_string();
             let at = f.next()?.parse().ok()?;
             let cgroup = f.next()?.to_string();
             gh0st_core::unsandboxed::is_stem(&stem).then_some(Grace {
                 run: Run {
                     stem,
                     pidns,
+                    init,
                     cgroup,
                 },
                 at,
@@ -86,7 +92,10 @@ fn parse_grace(text: &str) -> Vec<Grace> {
 
 fn format_grace(gs: &[Grace]) -> String {
     gs.iter()
-        .map(|g| format!("{} {} {} {}\n", g.run.stem, g.run.pidns, g.at, g.run.cgroup))
+        .map(|g| {
+            let r = &g.run;
+            format!("{} {} {} {} {}\n", r.stem, r.pidns, r.init, g.at, r.cgroup)
+        })
         .collect()
 }
 
@@ -131,10 +140,31 @@ fn with_grace<T>(f: impl FnOnce(&mut Vec<Grace>) -> T) -> std::io::Result<T> {
     Ok(out)
 }
 
+/// Held while a helper checks the grace and asks: released when dropped.
+/// None if the lock can't be had, and then the asks may overlap.
+fn ask_lock() -> Option<std::fs::File> {
+    use std::os::unix::fs::DirBuilderExt;
+    std::fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create("/run/gh0st-helper")
+        .ok()?;
+    let f = std::fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .mode(0o600)
+        .open("/run/gh0st-helper/root-ask.lock")
+        .ok()?;
+    // SAFETY: flock on our own fd; it blocks until the holder is done.
+    (unsafe { libc::flock(f.as_raw_fd(), libc::LOCK_EX) } == 0).then_some(f)
+}
+
 /// The run `pid` belongs to.
 fn run_of(stem: &str, pid: i32) -> Option<Run> {
     use std::os::unix::fs::MetadataExt;
     let pidns = std::fs::metadata(format!("/proc/{pid}/ns/pid")).ok()?.ino();
+    let init = ns_init(pid)?;
     let body = std::fs::read_to_string(format!("/proc/{pid}/cgroup")).ok()?;
     let cgroup = body
         .lines()
@@ -143,8 +173,35 @@ fn run_of(stem: &str, pid: i32) -> Option<Run> {
     (!cgroup.contains(' ')).then(|| Run {
         stem: stem.to_string(),
         pidns,
+        init,
         cgroup,
     })
+}
+
+/// `PID:START` of the first process of `pid`'s PID namespace, found up its
+/// parents: an orphan's parent there is that process too.
+fn ns_init(pid: i32) -> Option<String> {
+    let mut p = pid;
+    for _ in 0..64 {
+        let status = std::fs::read_to_string(format!("/proc/{p}/status")).ok()?;
+        let field = |k: &str| status.lines().find_map(|l| l.strip_prefix(k));
+        let ids: Vec<&str> = field("NSpid:")?.split_whitespace().collect();
+        if ids.len() > 1 && ids.last() == Some(&"1") {
+            let stat = std::fs::read_to_string(format!("/proc/{p}/stat")).ok()?;
+            return Some(format!("{p}:{}", start_time(&stat)?));
+        }
+        p = field("PPid:")?.trim().parse().ok()?;
+        if p <= 1 {
+            return None;
+        }
+    }
+    None
+}
+
+/// Field 22 of `/proc/PID/stat`, after the command's closing bracket.
+fn start_time(stat: &str) -> Option<u64> {
+    let rest = &stat[stat.rfind(')')? + 1..];
+    rest.split_whitespace().nth(19)?.parse().ok()
 }
 
 /// The request and the three descriptors that came with it.
@@ -338,6 +395,12 @@ pub fn serve() -> i32 {
         return refuse("the caller is gone");
     };
     let command = root::command_text(&req.argv);
+    // One ask at a time: sudos an app starts together wait here, then find
+    // the grace the first one's password made.
+    let lock = ask_lock();
+    if caller_gone(pidfd.as_raw_fd()) {
+        return refuse("the caller is gone");
+    }
     let now = gh0st_core::password::boottime();
     let held = with_grace(|gs| take_grace(gs, &run, now)).unwrap_or(false);
     if !held {
@@ -353,6 +416,7 @@ pub fn serve() -> i32 {
             });
         });
     }
+    drop(lock);
     let code = run_job(&stem, &command, &req, &run, fds, pidfd.as_raw_fd());
     let now = gh0st_core::password::boottime();
     let _ = with_grace(|gs| take_grace(gs, &run, now));
@@ -448,6 +512,9 @@ fn spawn_and_wait(
         if r == child {
             return Ok(crate::kali::decode(st));
         }
+        if r < 0 {
+            return Err(format!("the command: {}", std::io::Error::last_os_error()));
+        }
         if !gone && caller_gone(caller) {
             gone = true;
             stop(leader, child);
@@ -483,9 +550,20 @@ fn stop(leader: i32, child: libc::pid_t) {
     unsafe { libc::kill(-leader, libc::SIGTERM) };
     let end = gh0st_core::rt::now_ms() + STOP_MS;
     while gh0st_core::rt::now_ms() < end {
-        let mut st = 0;
-        // SAFETY: waitpid on our child, without blocking.
-        if unsafe { libc::waitpid(child, &mut st, libc::WNOHANG) } != 0 {
+        // SAFETY: a zeroed siginfo is valid for waitid to fill.
+        let mut si: libc::siginfo_t = unsafe { std::mem::zeroed() };
+        // Peeks, and leaves the child for the caller's waitpid to reap.
+        // SAFETY: waitid on our child, without blocking.
+        let r = unsafe {
+            libc::waitid(
+                libc::P_PID,
+                child as libc::id_t,
+                &mut si,
+                libc::WEXITED | libc::WNOHANG | libc::WNOWAIT,
+            )
+        };
+        // SAFETY: si_pid reads the field waitid filled.
+        if r != 0 || unsafe { si.si_pid() } != 0 {
             // SAFETY: as above; whatever is left of the group goes.
             unsafe { libc::kill(-leader, libc::SIGKILL) };
             return;
@@ -608,8 +686,27 @@ mod tests {
         Run {
             stem: stem.into(),
             pidns: ns,
+            init: "6297:4211".into(),
             cgroup: format!("/x/gh0st.service/app-{stem}"),
         }
+    }
+
+    #[test]
+    fn a_reused_namespace_inode_is_still_a_new_run() {
+        let mut gs = vec![Grace {
+            run: run("zero-net-mon", 7),
+            at: 100,
+        }];
+        let mut again = run("zero-net-mon", 7);
+        again.init = "6510:9930".into();
+        assert!(!take_grace(&mut gs, &again, 101));
+    }
+
+    #[test]
+    fn the_start_time_is_read_past_a_command_with_brackets() {
+        let stat =
+            "6297 (bw (x) y) S 6296 6296 5369 0 -1 4194560 120 0 0 0 1 2 0 0 20 0 1 0 4211 1 2";
+        assert_eq!(start_time(stat), Some(4211));
     }
 
     #[test]
@@ -645,6 +742,6 @@ mod tests {
             at: 55,
         }];
         assert_eq!(parse_grace(&format_grace(&gs)), gs);
-        assert!(parse_grace("../x 1 2 /c\nbad\n").is_empty());
+        assert!(parse_grace("../x 1 1:2 2 /c\nbad\n").is_empty());
     }
 }
