@@ -937,6 +937,17 @@ fn esc_held_over_a_linked_app_fills_the_strip_then_closes_it() {
 }
 
 #[test]
+fn esc_hold_uses_chinese_on_both_sides_of_the_keycap() {
+    let s = Sim::with("esc-zh", "\"language\": \"zh-CN\", ");
+    s.app("rec", "Voice", "", "", &["wait 20000".into()]);
+    let (_, shell) = s.run_v(
+        "wait 600\nenter\nwait 800\ndown esc\nwait 1200\nup esc\nwait 2500\n",
+        "5",
+    );
+    assert!(strips(&shell).contains(&"长按 Esc 关闭 Voice"), "{shell}");
+}
+
+#[test]
 fn the_middle_button_held_closes_any_app_as_esc_held_does() {
     // A linked app hears each press as back, and the hold closes it.
     let s = Sim::new("mid");

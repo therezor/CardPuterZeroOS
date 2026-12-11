@@ -102,6 +102,7 @@ pub fn spawn_with<S: AsRef<OsStr>>(
         .env("LV_LINUX_KEYBOARD_DEVICE", dev.keyboard)
         .env("APPLAUNCH_LINUX_KEYBOARD_DEVICE", dev.keyboard)
         .env("APPLAUNCH_LINUX_KEYBOARD_MAP", dev.keymap)
+        .env("GH0ST_LANGUAGE", crate::i18n::language().code())
         .env("GH0ST_SYSPLAUSE", if pause { "1" } else { "0" })
         // The stock camera grabs the keyboard unless told not to, and a grab
         // cuts the shell off from Fn+Tab, ESC held and the volume keys.

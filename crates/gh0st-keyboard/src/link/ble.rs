@@ -86,7 +86,8 @@ pub struct Ble {
 impl Ble {
     /// Joins the system bus and asks BlueZ what it has.
     pub fn system() -> Result<Ble, String> {
-        let conn = Conn::system().map_err(|e| format!("No system bus: {e}"))?;
+        let conn = Conn::system()
+            .map_err(|e| gh0st_core::i18n::tr_arg("No system bus: {error}", "{error}", e))?;
         Ok(Ble::new(conn))
     }
 
@@ -256,7 +257,11 @@ impl Ble {
                 out.push(Event::Devices);
             }
             Call::App if failed => {
-                let why = format!("Bluetooth refused the keyboard: {}", m.error_text());
+                let why = gh0st_core::i18n::tr_arg(
+                    "Bluetooth refused the keyboard: {error}",
+                    "{error}",
+                    m.error_text(),
+                );
                 self.fail(out, &why);
             }
             Call::App => {

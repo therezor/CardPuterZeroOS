@@ -1,7 +1,9 @@
 [Desktop Entry]
 Type=Application
 Name=Settings
+Name[zh_CN]=设置
 Comment=Display, sound, appearance
+Comment[zh_CN]=调整显示、声音和外观
 Exec=/usr/bin/gh0st-settings
 Icon=gh0st:settings
 Terminal=false

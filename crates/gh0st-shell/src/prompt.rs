@@ -357,41 +357,25 @@ pub fn bar(origin: &Origin) -> (&'static str, &'static str) {
 impl View<'_> {
     fn title(&self) -> &str {
         match (&self.ask.origin, &self.ask.kind) {
-            (Origin::Stale, _) => "Update the keyring",
-            (Origin::Launch(_), _) => "Direct keyboard?",
-            (Origin::Root(_), _) => "Run as root?",
+            (Origin::Stale, _) => gh0st_core::i18n::tr("Update the keyring"),
+            (Origin::Launch(_), _) => gh0st_core::i18n::tr("Direct keyboard?"),
+            (Origin::Root(_), _) => gh0st_core::i18n::tr("Run as root?"),
             (_, Kind::Password { reason, .. }) if reason.contains(" wants to show ") => {
-                "Show a secret"
+                gh0st_core::i18n::tr("Show a secret")
             }
-            (_, Kind::Password { .. }) => "Unlock the keyring",
-            (Origin::Portal(_, "wallpaper"), _) => "Use as wallpaper?",
-            (Origin::Portal(_, "shot"), _) => "Share this screenshot?",
-            (_, Kind::Approve { .. }) => "Allow access?",
-            (_, Kind::PickColor) => "Pick a colour",
+            (_, Kind::Password { .. }) => gh0st_core::i18n::tr("Unlock the keyring"),
+            (Origin::Portal(_, "wallpaper"), _) => gh0st_core::i18n::tr("Use as wallpaper?"),
+            (Origin::Portal(_, "shot"), _) => gh0st_core::i18n::tr("Share this screenshot?"),
+            (_, Kind::Approve { .. }) => gh0st_core::i18n::tr("Allow access?"),
+            (_, Kind::PickColor) => gh0st_core::i18n::tr("Pick a colour"),
         }
     }
 }
 
 /// Splits `s` into lines of at most `w` pixels in `f`, at most `max`.
 pub(crate) fn wrap(f: gh0st_ui::font::Font, s: &str, w: i32, max: usize) -> Vec<String> {
-    let mut lines: Vec<String> = Vec::new();
-    let mut line = String::new();
-    for word in s.split_whitespace() {
-        let next = if line.is_empty() {
-            word.to_string()
-        } else {
-            format!("{line} {word}")
-        };
-        if f.measure(&next) <= w || line.is_empty() {
-            line = next;
-        } else {
-            lines.push(std::mem::take(&mut line));
-            line = word.to_string();
-        }
-    }
-    if !line.is_empty() {
-        lines.push(line);
-    }
+    let text = s.split_whitespace().collect::<Vec<_>>().join(" ");
+    let mut lines = f.wrap(&text, w);
     if lines.len() > max {
         lines.truncate(max);
         if let Some(last) = lines.last_mut() {
@@ -409,6 +393,23 @@ pub(crate) fn wrap(f: gh0st_ui::font::Font, s: &str, w: i32, max: usize) -> Vec<
         }
     }
     lines
+}
+
+fn password_reason(reason: &str) -> String {
+    use gh0st_core::i18n::{tr, tr_arg, tr_args};
+    if let Some((app, label)) = reason
+        .strip_suffix('”')
+        .and_then(|text| text.split_once(" wants to show “"))
+    {
+        return tr_args(
+            "{app} wants to show “{label}”",
+            &[("{app}", app), ("{label}", label)],
+        );
+    }
+    if let Some(app) = reason.strip_suffix(" wants the keyring") {
+        return tr_arg("{app} wants the keyring", "{app}", app);
+    }
+    tr(reason).into()
 }
 
 /// The prompt over the shell's ground: the top bar, a card, and keys.
@@ -439,21 +440,38 @@ pub fn draw_marked(
         (Origin::Stale, _) => (
             wrap(
                 t.f.small,
-                "Your password changed outside Settings. Type the old one.",
+                gh0st_core::i18n::tr("Your password changed outside Settings. Type the old one."),
                 inner,
                 2,
             ),
             true,
             None,
         ),
-        (_, Kind::Password { reason, .. }) => (wrap(t.f.small, reason, inner, 2), true, None),
+        (_, Kind::Password { reason, .. }) => (
+            wrap(t.f.small, &password_reason(reason), inner, 2),
+            true,
+            None,
+        ),
         (Origin::Portal(_, "wallpaper" | "shot"), Kind::Approve { app, .. }) => (
-            wrap(t.f.body, &format!("{app} asks."), inner, 1),
+            wrap(
+                t.f.body,
+                &gh0st_core::i18n::tr_arg("{app} asks.", "{app}", app),
+                inner,
+                1,
+            ),
             false,
             None,
         ),
         (_, Kind::Approve { app, what }) => (
-            wrap(t.f.body, &format!("{app} wants to {what}."), inner, 3),
+            wrap(
+                t.f.body,
+                &gh0st_core::i18n::tr_args(
+                    "{app} wants to {what}.",
+                    &[("{app}", app), ("{what}", gh0st_core::i18n::tr(what))],
+                ),
+                inner,
+                3,
+            ),
             false,
             None,
         ),

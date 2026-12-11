@@ -8,6 +8,7 @@ pub mod output;
 pub mod pages;
 
 use gh0st_app::{Chip, Key, List, Scroll, Tone, Ui};
+use gh0st_core::input_methods::{InputLanguage, InputMethod};
 use gh0st_ui::geom::Rect;
 use gh0st_ui::theme::Theme;
 use gh0st_ui::widgets;
@@ -24,6 +25,11 @@ pub enum PageId {
     /// USB drives and the built-in Ethernet chip's power.
     Usb,
     Appearance,
+    Input,
+    InputMethods,
+    AddInputMethod,
+    InputLanguage(InputLanguage),
+    InputMethod(InputMethod),
     Apps,
     /// One app's settings, by `.desktop` file name.
     App(String),
@@ -81,6 +87,8 @@ pub enum Setting {
     /// The picture behind home and the lock.
     Wallpaper,
     Animations,
+    InputMethod(InputMethod),
+    PinyinLearn,
     /// System sounds on or off.
     Sounds,
     Clock,
@@ -149,6 +157,8 @@ pub enum Choice {
     Compression,
     Swappiness,
     Palette,
+    Language,
+    PinyinScheme,
 }
 
 /// Something Enter starts that is not a value.
@@ -156,6 +166,8 @@ pub enum Choice {
 pub enum Command {
     /// Empties the shared recent list, on a second press.
     ClearRecent,
+    EnableInputMethod(InputMethod),
+    ClearPinyin,
     Join(String),
     JoinHidden,
     Device(String),
@@ -521,6 +533,11 @@ pub fn icon(id: &PageId) -> &'static str {
         PageId::Display => "sun",
         PageId::Sound => "volume-2",
         PageId::Appearance => "palette",
+        PageId::Input
+        | PageId::InputMethods
+        | PageId::AddInputMethod
+        | PageId::InputLanguage(_)
+        | PageId::InputMethod(_) => "keyboard",
         PageId::Pictures => "images",
         PageId::Apps
         | PageId::App(_)
@@ -548,17 +565,9 @@ pub fn sdk_dialog(d: &Dialog) -> gh0st_app::Dialog {
             text,
             secret: true,
             ..
-        } => {
-            let d = gh0st_app::Dialog::password(title)
-                .placeholder(placeholder)
-                .value(text);
-            // A network asks to be joined; the rest just take a password.
-            if title.starts_with("Join") {
-                d.yes("join")
-            } else {
-                d
-            }
-        }
+        } => gh0st_app::Dialog::password(title)
+            .placeholder(placeholder)
+            .value(text),
         Dialog::Text {
             title,
             placeholder,

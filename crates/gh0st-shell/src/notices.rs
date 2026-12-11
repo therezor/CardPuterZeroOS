@@ -19,6 +19,40 @@ pub struct Row {
     pub icon: Icon,
 }
 
+/// System notices can outlive a language change. App-authored notices
+/// keep their original contents.
+pub fn display_notice(notice: &Notice) -> Notice {
+    use gh0st_core::i18n::tr;
+    use gh0st_core::update;
+
+    let mut out = notice.clone();
+    if !notice.system {
+        return out;
+    }
+    match (notice.app.as_str(), notice.tag.as_str()) {
+        ("gh0st-update", "updates") if notice.count > 0 => {
+            out.title = update::ready_notice(notice.count);
+            let state = update::State::load();
+            if state.packages.len() == notice.count as usize {
+                out.body = update::notice_summary(&state);
+            }
+        }
+        ("gh0st-update", "updates") => {
+            out.title = tr(&notice.title).into();
+            out.body = tr(&notice.body).into();
+        }
+        ("gh0st-store", "apps") if notice.count > 0 => {
+            out.title = notify::app_updates(notice.count);
+            if !notice.app_titles.is_empty() {
+                let titles: Vec<&str> = notice.app_titles.iter().map(String::as_str).collect();
+                out.body = notify::app_names(&titles, notice.count as usize);
+            }
+        }
+        _ => {}
+    }
+    out
+}
+
 #[derive(Default)]
 pub struct Panel {
     rows: Vec<Row>,

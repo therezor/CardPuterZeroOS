@@ -57,12 +57,12 @@ pub enum Filter {
 impl Filter {
     fn name(&self) -> &str {
         match self {
-            Filter::All => "All apps",
-            Filter::Updates => "Updates",
-            Filter::Installed => words::MY_APPS,
+            Filter::All => gh0st_core::i18n::tr("All apps"),
+            Filter::Updates => gh0st_core::i18n::tr("Updates"),
+            Filter::Installed => gh0st_core::i18n::tr(words::MY_APPS),
             // The short name: the top bar drops a context that doesn't fit
             // beside the battery.
-            Filter::Category(c) => words::category(c).1,
+            Filter::Category(c) => words::category(c, true).1,
         }
     }
 }
@@ -583,14 +583,22 @@ impl Store {
                 cx.toast_tone(Tone::Ok, &msg);
             }
             (Outcome::Ok, "refresh") => {}
-            (Outcome::Ok, "remove") => {
-                cx.toast_tone(Tone::Ok, &format!("{} removed", title(first)))
-            }
+            (Outcome::Ok, "remove") => cx.toast_tone(
+                Tone::Ok,
+                &gh0st_core::i18n::tr_arg("{app} removed", "{app}", title(first)),
+            ),
             (Outcome::Ok, _) if st.packages.len() > 1 => cx.toast_tone(
                 Tone::Ok,
-                &format!("{} installed", words::apps(st.packages.len())),
+                &gh0st_core::i18n::tr_arg(
+                    "{app} installed",
+                    "{app}",
+                    words::apps(st.packages.len()),
+                ),
             ),
-            (Outcome::Ok, _) => cx.toast_tone(Tone::Ok, &format!("{} installed", title(first))),
+            (Outcome::Ok, _) => cx.toast_tone(
+                Tone::Ok,
+                &gh0st_core::i18n::tr_arg("{app} installed", "{app}", title(first)),
+            ),
             (o, op) => {
                 let failed = if st.failed.is_empty() {
                     first
@@ -773,9 +781,10 @@ impl Store {
                 let bytes = c.kb * 1024;
                 self.clean = None;
                 if code == Some(0) && bytes >= 1_000_000 {
-                    cx.toast(&format!(
-                        "Freed {} left by the old Store",
-                        update::size_text(bytes)
+                    cx.toast(&gh0st_core::i18n::tr_arg(
+                        "Freed {size} left by the old Store",
+                        "{size}",
+                        update::size_text(bytes),
                     ));
                 }
             }
@@ -798,14 +807,14 @@ impl Store {
             ));
         }
         if self.queued(&a.package) {
-            return Some(("Queued".into(), Tone::Info));
+            return Some((gh0st_core::i18n::tr("Queued").into(), Tone::Info));
         }
         if self.has_update(a) {
-            return Some(("Update".into(), Tone::Info));
+            return Some((gh0st_core::i18n::tr("Update").into(), Tone::Info));
         }
         self.installed
             .contains_key(&a.package)
-            .then(|| ("Installed".into(), Tone::Ok))
+            .then(|| (gh0st_core::i18n::tr("Installed").into(), Tone::Ok))
     }
 
     fn draw_list(&self, ui: &mut Ui) {
@@ -814,7 +823,11 @@ impl Store {
         };
         let shown = self.shown();
         if shown.is_empty() {
-            let text = format!("No app matches \u{201c}{}\u{201d}", self.search.query());
+            let text = gh0st_core::i18n::tr_arg(
+                "No app matches “{query}”",
+                "{query}",
+                self.search.query(),
+            );
             return ui.notice("search", None, &text, "Try fewer letters", &[]);
         }
         let t = *ui.theme();
@@ -891,26 +904,23 @@ impl Store {
             .enumerate()
             .map(|(k, f)| {
                 let (visual, label) = match f {
-                    Filter::Updates => (Visual::System { icon: "download" }, "Updates"),
+                    Filter::Updates => (Visual::System { icon: "download" }, f.name()),
                     Filter::Installed => (
                         Visual::System {
                             icon: "circle-check",
                         },
-                        words::MY_APPS,
+                        f.name(),
                     ),
                     Filter::All => (
                         Visual::System {
                             icon: "layout-grid",
                         },
-                        "All apps",
+                        f.name(),
                     ),
                     Filter::Category(name) => {
-                        let (icon, short) = words::category(name);
+                        let (icon, label) = words::category(name, grid);
                         let tint = t.c.tints[k % t.c.tints.len()];
-                        (
-                            Visual::Badge { icon, tint },
-                            if grid { short } else { name.as_str() },
-                        )
+                        (Visual::Badge { icon, tint }, label)
                     }
                 };
                 AppItem {
@@ -982,9 +992,9 @@ impl Store {
             .meta(&line)
             .tags(&pills);
         if self.has_update(a) {
-            h = h.tag("Update", Tone::Info);
+            h = h.tag(gh0st_core::i18n::tr("Update"), Tone::Info);
         } else if self.installed.contains_key(package) {
-            h = h.tag("Installed", Tone::Ok);
+            h = h.tag(gh0st_core::i18n::tr("Installed"), Tone::Ok);
         }
         ui.header(&h);
         if busy {
@@ -1006,10 +1016,12 @@ impl Store {
         let removing = self.removing.as_deref() == Some(a.package.as_str());
         let label = match p.phase {
             Phase::Lists => "Checking what it needs".to_string(),
-            Phase::Download if p.total > 0 => format!(
-                "Downloading \u{b7} {} of {}",
-                update::size_text(p.done),
-                update::size_text(p.total)
+            Phase::Download if p.total > 0 => gh0st_core::i18n::tr_args(
+                "Downloading · {done} of {total}",
+                &[
+                    ("{done}", &(update::size_text(p.done)).to_string()),
+                    ("{total}", &(update::size_text(p.total)).to_string()),
+                ],
             ),
             Phase::Download => "Downloading".into(),
             Phase::Install if removing => "Removing".into(),
@@ -1051,7 +1063,7 @@ impl Store {
 
 impl Page for Store {
     fn title(&self) -> &str {
-        "Store"
+        gh0st_core::i18n::tr("Store")
     }
 
     fn icon(&self) -> &str {
@@ -1180,6 +1192,10 @@ impl Page for Store {
         self.view == View::List && self.search.active()
     }
 
+    fn pinyin_input(&self) -> bool {
+        self.typing()
+    }
+
     fn can_back(&self) -> bool {
         !matches!(self.view, View::Browse)
     }
@@ -1277,9 +1293,9 @@ impl Page for Store {
                 .mode("App list", list && !self.search.active()),
         );
         let all = if n > 0 {
-            format!("Update all, {}", words::apps(n))
+            gh0st_core::i18n::tr_arg("Update all, {apps}", "{apps}", words::apps(n))
         } else {
-            "Update all".to_string()
+            gh0st_core::i18n::tr("Update all").into()
         };
         c.add(
             Command::action(CMD_UPDATE_ALL, all)
@@ -1522,7 +1538,7 @@ impl Store {
         self.search.cancel();
         self.about = About::load(&p).map(|mut a| {
             if !text_font().drawable(&a.description) {
-                a.description = words::NO_ENGLISH.into();
+                a.description = gh0st_core::i18n::tr(words::NO_ENGLISH).into();
             }
             a
         });

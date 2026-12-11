@@ -359,14 +359,24 @@ impl Refusal {
     /// One line a person reads.
     pub fn say(&self) -> String {
         match self {
-            Refusal::Password => "Needs your password".into(),
-            Refusal::Wrong => "Wrong password".into(),
-            Refusal::Locked(s) => format!("Too many tries. Wait {s} s"),
-            Refusal::NoGrant => "Turn on Network tools for this app in Settings > Apps".into(),
-            Refusal::NotListed => "That tool isn't one of the Network tools".into(),
-            Refusal::NoKali => "Kali isn't installed. In the Terminal: gh0st kali install".into(),
-            Refusal::Busy(i) => format!("{i} is in use: a connection, the hotspot or another tool"),
-            Refusal::Failed(m) => m.clone(),
+            Refusal::Password => crate::i18n::tr("Needs your password").into(),
+            Refusal::Wrong => crate::i18n::tr("Wrong password").into(),
+            Refusal::Locked(s) => crate::i18n::tr_arg("Too many tries. Wait {secs} s", "{secs}", s),
+            Refusal::NoGrant => {
+                crate::i18n::tr("Turn on Network tools for this app in Settings > Apps").into()
+            }
+            Refusal::NotListed => {
+                crate::i18n::tr("That tool isn't one of the Network tools").into()
+            }
+            Refusal::NoKali => {
+                crate::i18n::tr("Kali isn't installed. In the Terminal: gh0st kali install").into()
+            }
+            Refusal::Busy(i) => crate::i18n::tr_arg(
+                "{interface} is in use: a connection, the hotspot or another tool",
+                "{interface}",
+                i,
+            ),
+            Refusal::Failed(m) => crate::i18n::tr(m).to_string(),
         }
     }
 }

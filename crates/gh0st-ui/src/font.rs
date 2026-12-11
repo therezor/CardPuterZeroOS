@@ -1,6 +1,7 @@
 //! Text. The faces are baked by `build.rs` into 4-bit coverage tables. A glyph
-//! the tables lack (CJK, mostly) is drawn from an outline font loaded the first
-//! time one appears, with a small bounded cache.
+//! the tables lack is drawn from the installed CJK faces, with a small
+//! bounded cache. The Chinese pixel faces are rasterized at native sizes
+//! and, for large text, at integer multiples of those sizes.
 
 use crate::canvas::{Canvas, Mask4};
 use crate::color::Color;
@@ -93,14 +94,13 @@ impl BakedFont {
         ((sum + 32) >> 6) as i32
     }
 
-    /// How far `s`'s ink reaches above and below the baseline. Unbaked
-    /// chars count as capitals.
+    /// How far `s`'s ink reaches above and below the baseline.
     pub fn ink(&self, s: &str) -> (i32, i32) {
         s.chars()
             .filter(|c| !c.is_whitespace())
             .map(|c| match self.find(c as u32) {
                 Some(g) => (-(g.top as i32), g.top as i32 + g.h as i32),
-                None => (self.cap(), 0),
+                None => fallback::ink(c, self.em).unwrap_or((self.cap(), 0)),
             })
             .fold((0, 0), |(a, b), (up, down)| (a.max(up), b.max(down)))
     }
@@ -145,11 +145,30 @@ impl BakedFont {
         self.tofu_advance()
     }
 
-    /// Breaks `s` at spaces into lines no wider than `w`. A word wider than
-    /// `w` keeps a line of its own.
+    /// Breaks `s` at spaces, or between characters in CJK text. A Latin
+    /// word wider than `w` keeps a line of its own.
     pub fn wrap(&self, s: &str, w: i32) -> Vec<String> {
         let mut lines = Vec::new();
         let mut line = String::new();
+        if has_cjk(s) {
+            let mut width = 0;
+            let limit = (w.max(0) as u32) << 6;
+            for ch in s.chars() {
+                let advance = self.advance(ch);
+                if width + advance > limit && !line.is_empty() {
+                    lines.push(std::mem::take(&mut line));
+                    width = 0;
+                }
+                if !line.is_empty() || !ch.is_whitespace() {
+                    line.push(ch);
+                    width += advance;
+                }
+            }
+            if !line.is_empty() {
+                lines.push(line);
+            }
+            return lines;
+        }
         for word in s.split(' ') {
             let next = if line.is_empty() {
                 word.to_string()
@@ -240,16 +259,31 @@ impl BakedFont {
     }
 }
 
+/// Text using ideographs, kana or their punctuation can wrap without spaces.
+pub fn has_cjk(text: &str) -> bool {
+    text.chars().any(is_cjk)
+}
+
+fn is_cjk(ch: char) -> bool {
+    matches!(ch, '\u{3000}'..='\u{30ff}' | '\u{3400}'..='\u{9fff}' | '\u{f900}'..='\u{faff}' | '\u{ff01}'..='\u{ff60}' | '\u{20000}'..='\u{323af}')
+}
+
 #[cfg(feature = "cjk")]
 mod fallback {
     use super::*;
     use ab_glyph::{Font as _, FontRef, PxScale, ScaleFont, point};
-    use std::cell::RefCell;
+    use std::cell::{OnceCell, RefCell};
     use std::collections::HashMap;
     use std::rc::Rc;
 
     const CACHE_MAX: usize = 256;
+    const PIXEL_12: &[&str] = &[
+        "/usr/share/fonts/truetype/gh0st/ZLabsPixel_12px_M_CN.ttf",
+        "/usr/share/fonts/truetype/gh0st/ark-pixel-12px-monospaced-zh_hans.ttf",
+    ];
+    const PIXEL_16: &[&str] = &["/usr/share/fonts/truetype/gh0st/ZLabsRoundPix_16px_MS_CN.ttf"];
     const CANDIDATES: &[&str] = &[
+        "/usr/share/fonts/opentype/gh0st/NotoSansSC-Regular.otf",
         "/usr/share/APPLaunch/share/font/NotoSansCJK-Regular.ttc",
         "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
     ];
@@ -265,13 +299,30 @@ mod fallback {
 
     #[derive(Default)]
     struct State {
-        tried: bool,
-        font: Option<FontRef<'static>>,
+        pixel_12: OnceCell<Option<FontRef<'static>>>,
+        pixel_16: OnceCell<Option<FontRef<'static>>>,
+        outline: OnceCell<Option<FontRef<'static>>>,
         cache: HashMap<(char, u32), Rc<Outline>>,
     }
 
     thread_local! {
         static STATE: RefCell<State> = RefCell::default();
+    }
+
+    fn pixel_size(em: f32) -> (bool, f32) {
+        if em <= 16.0 {
+            return (false, 12.0);
+        }
+        if em <= 20.0 {
+            return (true, 16.0);
+        }
+        let from_12 = 12.0 * (em / 12.0).round();
+        let from_16 = 16.0 * (em / 16.0).round().max(2.0);
+        if (from_16 - em).abs() <= (from_12 - em).abs() {
+            (true, from_16)
+        } else {
+            (false, from_12)
+        }
     }
 
     fn glyph(ch: char, em: f32) -> Option<Rc<Outline>> {
@@ -281,30 +332,59 @@ mod fallback {
             if let Some(o) = s.cache.get(&key) {
                 return Some(o.clone());
             }
-            if !s.tried {
-                s.tried = true;
-                s.font = load();
+            let (large, pixel_em) = pixel_size(em);
+            let pixel = is_cjk(ch)
+                .then(|| {
+                    if large {
+                        s.pixel_16
+                            .get_or_init(|| load("GH0ST_PIXEL_FONT_16", PIXEL_16))
+                    } else {
+                        s.pixel_12
+                            .get_or_init(|| load("GH0ST_PIXEL_FONT", PIXEL_12))
+                    }
+                    .as_ref()
+                })
+                .flatten();
+            let o = if let Some(font) = pixel.filter(|f| f.glyph_id(ch).0 != 0) {
+                rasterize(font, ch, pixel_em, None)?
+            } else {
+                let font = s.outline.get_or_init(|| load("GH0ST_CJK_FONT", CANDIDATES));
+                rasterize(font.as_ref()?, ch, em, pixel.map(|_| pixel_em))?
+            };
+            if s.cache.len() >= CACHE_MAX {
+                s.cache.clear();
             }
-            let font = s.font.as_ref()?;
-            let id = font.glyph_id(ch);
-            if id.0 == 0 {
-                return None;
-            }
-            let upem = font.units_per_em().unwrap_or(1000.0);
-            let scale = PxScale::from(em * font.height_unscaled() / upem);
-            let adv = (font.as_scaled(scale).h_advance(id) * 64.0).round() as u32;
-            let o = match font.outline_glyph(id.with_scale_and_position(scale, point(0.0, 0.0))) {
+            let o = Rc::new(o);
+            s.cache.insert(key, o.clone());
+            Some(o)
+        })
+    }
+
+    fn rasterize(font: &FontRef<'_>, ch: char, em: f32, cell: Option<f32>) -> Option<Outline> {
+        let id = font.glyph_id(ch);
+        if id.0 == 0 {
+            return None;
+        }
+        // Fill a missing pixel glyph with an outline of the same nominal
+        // size. Leave a pixel around its ink and keep the pixel face's advance.
+        let size = cell.map_or(em, |px| px - 1.0);
+        let upem = font.units_per_em().unwrap_or(1000.0);
+        let scale = PxScale::from(size * font.height_unscaled() / upem);
+        let advance = cell.unwrap_or_else(|| font.as_scaled(scale).h_advance(id));
+        let adv = (advance * 64.0).round() as u32;
+        Some(
+            match font.outline_glyph(id.with_scale_and_position(scale, point(0.0, 0.0))) {
                 Some(ol) => {
                     let b = ol.px_bounds();
                     let (w, h) = (b.width() as i32, b.height() as i32);
-                    let mut alpha = vec![0u8; (w * h) as usize];
+                    let mut alpha = vec![0; (w * h) as usize];
                     ol.draw(|x, y, c| {
-                        alpha[(y as i32 * w + x as i32) as usize] = (c.min(1.0) * 255.0) as u8
+                        alpha[(y as i32 * w + x as i32) as usize] = (c.min(1.0) * 255.0) as u8;
                     });
                     Outline {
                         w,
                         h,
-                        left: b.min.x as i32,
+                        left: cell.map_or(b.min.x as i32, |px| (px as i32 - w) / 2),
                         top: b.min.y as i32,
                         adv,
                         alpha,
@@ -318,27 +398,18 @@ mod fallback {
                     adv,
                     alpha: Vec::new(),
                 },
-            };
-            if s.cache.len() >= CACHE_MAX {
-                s.cache.clear();
-            }
-            let o = Rc::new(o);
-            s.cache.insert(key, o.clone());
-            Some(o)
-        })
+            },
+        )
     }
 
-    /// Maps the font file rather than reading it: a CJK face is 19 MB, and only
-    /// the pages for the glyphs in use are ever read.
-    fn load() -> Option<FontRef<'static>> {
-        let env = std::env::var("GH0ST_CJK_FONT").ok();
-        let path = env
+    /// Map the face so only the pages used by requested glyphs are read.
+    fn load(env: &str, candidates: &[&str]) -> Option<FontRef<'static>> {
+        std::env::var(env)
+            .ok()
             .iter()
             .map(String::as_str)
-            .chain(CANDIDATES.iter().copied())
-            .find(|p| std::path::Path::new(p).exists())?;
-        let data = map(path)?;
-        FontRef::try_from_slice_and_index(data, 0).ok()
+            .chain(candidates.iter().copied())
+            .find_map(|path| FontRef::try_from_slice_and_index(map(path)?, 0).ok())
     }
 
     fn map(path: &str) -> Option<&'static [u8]> {
@@ -367,6 +438,10 @@ mod fallback {
         glyph(ch, em).map(|o| o.adv)
     }
 
+    pub fn ink(ch: char, em: f32) -> Option<(i32, i32)> {
+        glyph(ch, em).map(|o| (-o.top, o.top + o.h))
+    }
+
     pub fn draw(c: &mut Canvas, x: i32, y: i32, ch: char, em: f32, color: Color) -> Option<u32> {
         let o = glyph(ch, em)?;
         if o.w > 0 {
@@ -374,12 +449,56 @@ mod fallback {
         }
         Some(o.adv)
     }
+
+    #[cfg(test)]
+    #[test]
+    fn missed_han_glyph_fits_the_neighbouring_pixel_glyph() {
+        use std::path::Path;
+
+        let fonts = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/fonts");
+        let pixel = std::fs::read(fonts.join("ZLabsPixel_12px_M_CN.ttf")).unwrap();
+        let fallback = std::fs::read(fonts.join("NotoSansSC-Regular.otf")).unwrap();
+        let pixel = FontRef::try_from_slice(&pixel).unwrap();
+        let fallback = FontRef::try_from_slice(&fallback).unwrap();
+        assert_eq!(pixel.glyph_id('靐').0, 0);
+        let a = rasterize(&fallback, '靐', 15.0, Some(12.0)).unwrap();
+        let b = rasterize(&pixel, '后', 12.0, None).unwrap();
+        assert_eq!(a.adv, b.adv);
+        assert!((1..=12).contains(&a.h), "height {}", a.h);
+        assert!((1..=12).contains(&a.w), "width {}", a.w);
+        assert!(a.left >= 0 && a.left + a.w <= 12);
+    }
+
+    #[cfg(test)]
+    #[test]
+    fn compact_pixel_face_draws_previously_missing_ui_glyphs() {
+        let pixel = FontRef::try_from_slice(include_bytes!(
+            "../../../assets/fonts/ZLabsPixel_12px_M_CN.ttf"
+        ))
+        .unwrap();
+        for ch in "即执拖斜概滚热然窗警髦".chars() {
+            let glyph = rasterize(&pixel, ch, 12.0, None).unwrap();
+            assert_eq!(glyph.adv, 12 * 64, "{ch}");
+            assert!(glyph.w > 0 && glyph.h > 0, "{ch}");
+        }
+    }
+
+    #[cfg(test)]
+    #[test]
+    fn pixel_faces_follow_the_lcd_text_sizes() {
+        assert_eq!(pixel_size(TERMINUS_16.em), (false, 12.0));
+        assert_eq!(pixel_size(SANS_17.em), (true, 16.0));
+        assert_eq!(pixel_size(SANS_26_BOLD.em), (false, 24.0));
+    }
 }
 
 #[cfg(not(feature = "cjk"))]
 mod fallback {
     use super::*;
     pub fn advance(_: char, _: f32) -> Option<u32> {
+        None
+    }
+    pub fn ink(_: char, _: f32) -> Option<(i32, i32)> {
         None
     }
     pub fn draw(_: &mut Canvas, _: i32, _: i32, _: char, _: f32, _: Color) -> Option<u32> {

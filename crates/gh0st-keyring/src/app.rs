@@ -98,7 +98,7 @@ impl Home {
 
 impl Page for Home {
     fn title(&self) -> &str {
-        "Keyring"
+        gh0st_core::i18n::tr("Keyring")
     }
 
     fn icon(&self) -> &str {
@@ -111,8 +111,8 @@ impl Page for Home {
 
     fn status(&self) -> Option<(&str, Tone)> {
         match self.state {
-            State::Open => Some(("OPEN", Tone::Ok)),
-            State::Locked => Some(("LOCKED", Tone::Warning)),
+            State::Open => Some((gh0st_core::i18n::tr("OPEN"), Tone::Ok)),
+            State::Locked => Some((gh0st_core::i18n::tr("LOCKED"), Tone::Warning)),
             State::Absent => None,
         }
     }
@@ -204,9 +204,13 @@ impl Page for Home {
                 ui.list(
                     &self.list,
                     &[
-                        Row::link("Passwords").icon("key-round").value(&pw),
+                        Row::link(gh0st_core::i18n::tr("Passwords"))
+                            .icon("key-round")
+                            .value(&pw),
                         Row::link("Wi-Fi").icon("wifi").value(&wifi),
-                        Row::link("App access").icon("shield").value(&access),
+                        Row::link(gh0st_core::i18n::tr("App access"))
+                            .icon("shield")
+                            .value(&access),
                     ],
                 );
             }
@@ -252,7 +256,11 @@ impl Items {
 
 impl Page for Items {
     fn title(&self) -> &str {
-        if self.wifi { "Wi-Fi" } else { "Passwords" }
+        if self.wifi {
+            "Wi-Fi"
+        } else {
+            gh0st_core::i18n::tr("Passwords")
+        }
     }
 
     fn icon(&self) -> &str {
@@ -381,7 +389,7 @@ impl Page for Item {
                 ASK_DELETE,
                 Dialog::confirm(
                     "Delete it?",
-                    &format!("{} can't use it after this.", self.app),
+                    &gh0st_core::i18n::tr_arg("{app} can't use it after this.", "{app}", &self.app),
                 )
                 .yes("delete")
                 .danger(),
@@ -437,7 +445,10 @@ impl Page for Item {
         let kind = if self.row.wifi() { "Wi-Fi" } else { "Password" };
         ui.list(
             &self.list,
-            &[Row::info("Stored by", &self.app), Row::info(kind, secret)],
+            &[
+                Row::info(gh0st_core::i18n::tr("Stored by"), &self.app),
+                Row::info(gh0st_core::i18n::tr(kind), secret),
+            ],
         );
     }
 }
@@ -476,7 +487,7 @@ impl Access {
 
 impl Page for Access {
     fn title(&self) -> &str {
-        "App access"
+        gh0st_core::i18n::tr("App access")
     }
 
     fn icon(&self) -> &str {
@@ -500,7 +511,7 @@ impl Page for Access {
             if let Some((a, app)) = self.rows.get(self.list.selected()) {
                 let done = self.kr.borrow_mut().revoke(&a.app, &a.item);
                 cx.toast(&if done {
-                    format!("{app} asks again next time")
+                    gh0st_core::i18n::tr_arg("{app} asks again next time", "{app}", app)
                 } else {
                     "Couldn't revoke".into()
                 });
@@ -544,7 +555,7 @@ impl Add {
 
 impl Page for Add {
     fn title(&self) -> &str {
-        "Add a password"
+        gh0st_core::i18n::tr("Add a password")
     }
 
     fn icon(&self) -> &str {

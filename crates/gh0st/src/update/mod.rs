@@ -10,7 +10,9 @@ mod migrate;
 mod unused;
 
 use gh0st_core::battery;
+use gh0st_core::i18n::tr;
 use gh0st_core::notify::{self, Notice, Until};
+use gh0st_core::update::notice_summary as summary;
 use gh0st_core::update::{
     self, Group, MIN_BATTERY, Outcome, Package, Phase, Progress, Restart, State, UNUSED_ITEM,
     Unused,
@@ -1229,11 +1231,7 @@ fn post_notices(dir: &Path, st: &State) {
     let ready = (n > 0).then(|| {
         let mut ready = Notice {
             tag: TAG.into(),
-            title: if n == 1 {
-                "1 update ready".into()
-            } else {
-                format!("{n} updates ready")
-            },
+            title: update::ready_notice(n as u32),
             body: summary(st),
             count: n as u32,
             time: now(),
@@ -1252,10 +1250,10 @@ fn post_notices(dir: &Path, st: &State) {
     });
     let restart = (st.restart != Restart::None).then(|| Notice {
         tag: RESTART_TAG.into(),
-        title: "Restart to finish updating".into(),
+        title: tr("Restart to finish updating").into(),
         body: match st.restart {
-            Restart::Device => "The new kernel and system start then".into(),
-            _ => "Gh0st restarts. Open apps close".into(),
+            Restart::Device => tr("The new kernel and system start then").into(),
+            _ => tr("Gh0st restarts. Open apps close").into(),
         },
         tone: notify::Tone::Warning,
         // The install's time, as `update::restart_done` counts: the shell
@@ -1282,33 +1280,6 @@ fn post_notices(dir: &Path, st: &State) {
             }
         }
     }
-}
-
-/// "Gh0st 0.5, 3 security fixes · 34 MB"
-fn summary(st: &State) -> String {
-    let mut parts = Vec::new();
-    if let Some(g) = st.packages.iter().find(|p| p.name == "gh0st") {
-        parts.push(format!("Gh0st {}", short_version(&g.to)));
-    }
-    if st.kernel() {
-        parts.push("new kernel".into());
-    }
-    match st.count(Group::Security) {
-        0 => {}
-        1 => parts.push("1 security fix".into()),
-        n => parts.push(format!("{n} security fixes")),
-    }
-    let size = update::size_text(st.download());
-    if parts.is_empty() {
-        size
-    } else {
-        format!("{} · {size}", parts.join(", "))
-    }
-}
-
-/// "0.5.0" from "0.5.0+202611221733.35a14dd".
-pub fn short_version(v: &str) -> &str {
-    v.split('+').next().unwrap_or(v)
 }
 
 #[cfg(test)]

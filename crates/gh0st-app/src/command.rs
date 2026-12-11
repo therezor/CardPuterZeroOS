@@ -2,6 +2,7 @@
 //! app menu, the Keys screen and command hints from the list, and runs a
 //! command when its key is pressed. The guide's "Commands" has the rules.
 
+use gh0st_core::i18n::tr;
 use gh0st_core::keys::{self, Key as RawKey, code};
 use std::borrow::Cow;
 
@@ -27,6 +28,16 @@ pub(crate) enum Kind {
     Choice(Cow<'static, str>),
 }
 
+/// A borrowed string is a catalog key. Owned text has already been prepared
+/// for display and can contain user data such as a file name.
+#[allow(clippy::ptr_arg)]
+pub(crate) fn display_text<'a>(text: &'a Cow<'static, str>) -> &'a str {
+    match text {
+        Cow::Borrowed(key) => tr(key),
+        Cow::Owned(text) => text,
+    }
+}
+
 const MENU: u8 = 1;
 const REPEAT: u8 = 2;
 const CONFIRM: u8 = 4;
@@ -43,6 +54,8 @@ pub(crate) fn keys_ok(spec: &str) -> bool {
 
 /// One thing the user can do: a menu row, its keys, a line on the Keys
 /// screen and maybe a hint.
+/// Borrowed labels and choice values use the system catalog. Pass an owned
+/// string for user data or a message with values already inserted.
 ///
 /// ```
 /// use gh0st_app::Command;

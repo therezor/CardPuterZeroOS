@@ -5,6 +5,7 @@
 
 use super::Shared;
 use gh0st_app::prelude::*;
+use gh0st_core::i18n::tr;
 use gh0st_ui::Rect;
 use gh0st_ui::font::Font;
 use gh0st_ui::widgets;
@@ -49,7 +50,7 @@ pub struct Notice;
 
 impl Page for Notice {
     fn title(&self) -> &str {
-        "Before you start"
+        gh0st_core::i18n::tr("Before you start")
     }
 
     fn icon(&self) -> &str {
@@ -94,7 +95,7 @@ impl Welcome {
 
 impl Page for Welcome {
     fn title(&self) -> &str {
-        "Welcome"
+        gh0st_core::i18n::tr("Welcome")
     }
 
     fn context(&self) -> Option<&str> {
@@ -189,7 +190,7 @@ impl Lesson {
     fn pass(&mut self, said: &str, cx: &mut Cx) {
         if !self.passed {
             self.passed = true;
-            cx.toast_tone(Tone::Ok, said);
+            cx.toast_tone(Tone::Ok, tr(said));
             cx.after(PASS_MS);
         }
     }
@@ -261,7 +262,7 @@ impl Lesson {
 
 impl Page for Lesson {
     fn title(&self) -> &str {
-        TITLES[self.n]
+        tr(TITLES[self.n])
     }
 
     fn icon(&self) -> &str {
@@ -390,7 +391,7 @@ const BOOM_TEXT: &str = "Hold 7 to self-destruct. Relax, it's a drill. Anything 
 /// Wrapped text in the soft ink, its lines `h` apart.
 fn para(ui: &mut Ui, s: &str, f: Font, h: i32) {
     let ink = widgets::soft(ui.theme());
-    ui.styled(s, f, h, ink);
+    ui.styled(tr(s), f, h, ink);
 }
 
 /// The note, then the word to type, the typed part lit, a caret after it.
@@ -454,7 +455,7 @@ fn moving(ui: &mut Ui, dot: (i32, i32)) {
         .enumerate()
     {
         let kr = Rect::new(x, board.y + i as i32 * h, w, h);
-        widgets::keys_line(c, &t, kr, keys, l.legend_key_w, what, "");
+        widgets::keys_line(c, &t, kr, keys, l.legend_key_w, tr(what), "");
     }
 }
 
@@ -474,9 +475,16 @@ fn bars(ui: &mut Ui) {
     }
     let y = r.y + l.callout_label_y;
     let lr = Rect::new(x, y, w / 2, l.callout_label_h);
-    widgets::text_in(c, t.f.small, lr, "where you are", ink);
+    widgets::text_in(c, t.f.small, lr, gh0st_core::i18n::tr("where you are"), ink);
     let rr = Rect::new(x + w / 2, y, w - w / 2, l.callout_label_h);
-    widgets::text_right(c, t.f.small, rr.right(), rr, "clock, battery, network", ink);
+    widgets::text_right(
+        c,
+        t.f.small,
+        rr.right(),
+        rr,
+        gh0st_core::i18n::tr("clock, battery, network"),
+        ink,
+    );
     para(ui, DONT, t.f.body, l.text_h);
 }
 
@@ -488,9 +496,9 @@ fn rows(ui: &mut Ui, list: &List, hat: bool, paranoia: usize) {
     ui.list(
         list,
         &[
-            Row::toggle("Tinfoil hat", hat).icon("shield"),
-            Row::choice("Paranoia", PARANOIA[paranoia]).icon("eye"),
-            Row::link("Secrets").icon("lock"),
+            Row::toggle(gh0st_core::i18n::tr("Tinfoil hat"), hat).icon("shield"),
+            Row::choice(tr("Paranoia"), tr(PARANOIA[paranoia])).icon("eye"),
+            Row::link(gh0st_core::i18n::tr("Secrets")).icon("lock"),
         ],
     );
 }

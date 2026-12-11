@@ -49,7 +49,7 @@ fn step<T: PartialEq + Copy>(all: &[T], cur: T, d: i32) -> T {
 
 impl Page for Prefs {
     fn title(&self) -> &str {
-        "Terminal"
+        gh0st_core::i18n::tr("Terminal")
     }
 
     fn start(&mut self, cx: &mut Cx) {
@@ -67,13 +67,20 @@ impl Page for Prefs {
             kb => format!("{kb} KB"),
         };
         let rows = [
-            Row::choice("Cell size", &cell),
-            Row::choice("Grid", if s.mode == "fit" { "Fit" } else { "Magnify" }),
-            Row::choice("Magnify grid", &s.window_size),
-            Row::toggle("Top bar", s.bar),
-            Row::choice("History", &history),
-            Row::choice("Cursor", &s.cursor),
-            Row::toggle("Alt sends Esc", s.alt_esc),
+            Row::choice(gh0st_core::i18n::tr("Cell size"), &cell),
+            Row::choice(
+                gh0st_core::i18n::tr("Grid"),
+                if s.mode == "fit" {
+                    gh0st_core::i18n::tr("Fit")
+                } else {
+                    gh0st_core::i18n::tr("Magnify")
+                },
+            ),
+            Row::choice(gh0st_core::i18n::tr("Magnify grid"), &s.window_size),
+            Row::toggle(gh0st_core::i18n::tr("Top bar"), s.bar),
+            Row::choice(gh0st_core::i18n::tr("History"), &history),
+            Row::choice(gh0st_core::i18n::tr("Cursor"), &s.cursor),
+            Row::toggle(gh0st_core::i18n::tr("Alt sends Esc"), s.alt_esc),
         ];
         debug_assert_eq!(rows.len(), ROWS);
         ui.list(&self.list, &rows);

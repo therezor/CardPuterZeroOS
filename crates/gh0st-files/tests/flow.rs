@@ -84,6 +84,23 @@ fn keys(d: &mut Driver, script: &str) {
 // Places on side B: Home, Card, Recent, Trash, nas, Add server.
 const B_TO_NAS: &str = "tab\nx\nx\nx\nx\nenter\ntab";
 
+#[test]
+fn the_download_location_has_a_chinese_alias_and_uses_the_english_directory() {
+    use gh0st_core::i18n::{Language, set_language};
+
+    let h = Home::new("localized-downloads");
+    let downloads = h.home().join("Downloads");
+    std::fs::create_dir(&downloads).unwrap();
+    std::fs::write(downloads.join("sample.txt"), b"example").unwrap();
+    let (mut d, _) = drive(&h, fake(), Keyring::over(None));
+    set_language(Language::SimplifiedChinese);
+    keys(&mut d, "tab\nx\nx\nenter");
+    assert_eq!(d.title(), "B · ~/下载");
+    assert!(downloads.join("sample.txt").is_file());
+    assert!(!h.home().join("下载").exists());
+    set_language(Language::English);
+}
+
 fn copies(log: &Rc<RefCell<Vec<Request>>>) -> Vec<(Vec<Loc>, Loc, bool)> {
     log.borrow()
         .iter()

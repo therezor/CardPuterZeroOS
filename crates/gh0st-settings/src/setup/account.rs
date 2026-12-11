@@ -22,7 +22,11 @@ impl Account {
         let passwd = std::fs::read_to_string(super::path("/etc/passwd")).unwrap_or_default();
         let made = user_1000(&passwd);
         let form = match &made {
-            Some(name) => Form::new().password(&format!("Password for {name}, 4 or more")),
+            Some(name) => Form::new().password(&gh0st_core::i18n::tr_arg(
+                "Password for {name}, 4 or more",
+                "{name}",
+                name,
+            )),
             None => {
                 let name = a.borrow().name.clone();
                 Form::new()
@@ -104,7 +108,7 @@ fn user_1000(passwd: &str) -> Option<String> {
 
 impl Page for Account {
     fn title(&self) -> &str {
-        "Account"
+        gh0st_core::i18n::tr("Account")
     }
 
     fn icon(&self) -> &str {
@@ -147,17 +151,23 @@ impl Page for Account {
         match (&self.again, &self.made) {
             (Some(again), _) => {
                 ui.form(again);
-                ui.note("You will need it for the lock screen, SSH and changes in Settings.");
+                ui.note(gh0st_core::i18n::tr(
+                    "You will need it for the lock screen, SSH and changes in Settings.",
+                ));
             }
             (None, Some(name)) => {
-                ui.note(&format!(
-                    "{name} was made before the power went. Its password:"
+                ui.note(&gh0st_core::i18n::tr_arg(
+                    "{name} was made before the power went. Its password:",
+                    "{name}",
+                    name,
                 ));
                 ui.form(&self.form);
             }
             (None, None) => {
                 ui.form(&self.form);
-                ui.note("The name is for SSH and the terminal.");
+                ui.note(gh0st_core::i18n::tr(
+                    "The name is for SSH and the terminal.",
+                ));
             }
         }
     }

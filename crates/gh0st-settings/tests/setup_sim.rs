@@ -30,6 +30,8 @@ exit 0
 /// The welcome's Skip, then each settings step; waits let the fakes finish.
 const KEYS: &str = "\
 wait 400
+enter
+wait 400
 6
 wait 400
 type uganda
@@ -62,6 +64,8 @@ wait 2500
 /// Don't chip, the hat and the paranoia, the menu's Next lesson, the held
 /// Boom chip, and Enter to wear the reward.
 const TOUR: &str = "\
+wait 300
+enter
 wait 300
 enter
 wait 300
@@ -170,10 +174,9 @@ fn the_tour_passes_each_lesson_by_its_keys() {
     }
     let d = scratch("tour");
     run(&d, TOUR);
-    // The notice's place, the welcome, eight lessons and the reward: step
-    // 11 is Country.
+    // Language, the notice's place, the welcome, eight lessons and the reward.
     let s = state(&d);
-    assert!(s.contains("step=11\n") && s.contains("tour=1"), "{s}");
+    assert!(s.contains("step=12\n") && s.contains("tour=1"), "{s}");
     // The reward: Phantom earned and worn.
     let config = d.join("home/.config/cardputerzero/config.json");
     let config = std::fs::read_to_string(config).unwrap();
@@ -211,5 +214,6 @@ fn setup_walks_every_step_and_hands_over() {
     );
     let s = state(&d);
     assert!(s.contains("name=alex") && !s.contains("hunter22"), "{s}");
+    assert!(s.contains("language=en"), "{s}");
     let _ = std::fs::remove_dir_all(&d);
 }

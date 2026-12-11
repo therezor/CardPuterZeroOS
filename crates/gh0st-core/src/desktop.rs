@@ -13,9 +13,13 @@ pub const MAX_EXEC: usize = 512;
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct DesktopEntry {
     pub name: String,
+    pub name_zh_cn: String,
+    pub name_zh: String,
     pub exec: String,
     pub icon: String,
     pub comment: String,
+    pub comment_zh_cn: String,
+    pub comment_zh: String,
     pub try_exec: String,
     pub terminal: bool,
     /// Stock: after a terminal app exits, wait for a key before leaving.
@@ -43,6 +47,27 @@ pub struct DesktopEntry {
     /// `PERMISSIONS`. A request, never a grant: what it asks for that is
     /// off by default, the shell asks the user before its first run.
     pub permissions: Vec<&'static str>,
+}
+
+impl DesktopEntry {
+    pub fn display_name(&self) -> &str {
+        display_field(&self.name, &self.name_zh_cn, &self.name_zh)
+    }
+
+    pub fn display_comment(&self) -> &str {
+        display_field(&self.comment, &self.comment_zh_cn, &self.comment_zh)
+    }
+}
+
+fn display_field<'a>(english: &'a str, zh_cn: &'a str, zh: &'a str) -> &'a str {
+    use crate::i18n::{Language, language};
+    if language() != Language::SimplifiedChinese {
+        return english;
+    }
+    [zh_cn, zh, english]
+        .into_iter()
+        .find(|value| !value.is_empty())
+        .unwrap_or("")
 }
 
 /// What an app may declare in `X-Gh0st-Permissions`, by the grant's name.
@@ -145,9 +170,19 @@ pub fn parse(contents: &str) -> Option<DesktopEntry> {
         );
         match k {
             "Name" => e.name = v,
+            "Name[zh_CN]" | "Name[zh-CN]" | "Name[zh_Hans]"
+                if v.len() <= MAX_NAME && !has_control(&v) =>
+            {
+                e.name_zh_cn = v;
+            }
+            "Name[zh]" if v.len() <= MAX_NAME && !has_control(&v) => e.name_zh = v,
             "Exec" => e.exec = v,
             "Icon" => e.icon = v,
             "Comment" => e.comment = v,
+            "Comment[zh_CN]" | "Comment[zh-CN]" | "Comment[zh_Hans]" if !has_control(&v) => {
+                e.comment_zh_cn = v;
+            }
+            "Comment[zh]" if !has_control(&v) => e.comment_zh = v,
             "TryExec" => e.try_exec = v,
             "Terminal" => e.terminal = truthy(&v),
             "Sysplause" => e.sysplause = truthy(&v),
@@ -400,6 +435,23 @@ mod tests {
     use super::*;
 
     const STOCK_ZCLAW: &str = "[Desktop Entry]\nName=ZClaw\nExec=/usr/share/APPLaunch/bin/ZClaw\nTerminal=false\nIcon=share/images/claw_100.png\nType=Application\n";
+
+    #[test]
+    fn locales_change_display_metadata_without_changing_the_command() {
+        use crate::i18n::{Language, set_language};
+        let entry = parse(
+            "[Desktop Entry]\nType=Application\nName=Files\nName[zh]=档案\nName[zh_CN]=文件\n\
+             Comment=Browse files\nComment[zh]=查看文件\nExec=/usr/bin/files\n",
+        )
+        .unwrap();
+        set_language(Language::SimplifiedChinese);
+        assert_eq!(entry.display_name(), "文件");
+        assert_eq!(entry.display_comment(), "查看文件");
+        assert_eq!(entry.exec, "/usr/bin/files");
+        set_language(Language::English);
+        assert_eq!(entry.display_name(), "Files");
+        assert_eq!(entry.display_comment(), "Browse files");
+    }
 
     #[test]
     fn a_stock_entry_parses_with_the_stock_defaults() {

@@ -435,6 +435,8 @@ impl TopBar {
     /// The Windows column: each window, then what the bar's controls do to
     /// the focused one.
     fn windows_group(&self) -> Option<Group> {
+        use gh0st_core::i18n::tr;
+
         if self.model.tasks.is_empty() {
             return None;
         }
@@ -444,7 +446,7 @@ impl TopBar {
             .iter()
             .map(|t| Item {
                 label: if t.title.is_empty() {
-                    "Window".into()
+                    tr("Window").into()
                 } else {
                     t.title.clone()
                 },
@@ -459,17 +461,17 @@ impl TopBar {
                 ("Full screen", "maximize")
             };
             items.push(Item {
-                label: "Float or tile".into(),
+                label: tr("Float or tile").into(),
                 icon: "copy".into(),
                 pick: Pick::Float,
             });
             items.push(Item {
-                label: full.0.into(),
+                label: tr(full.0).into(),
                 icon: full.1.into(),
                 pick: Pick::Fullscreen,
             });
             items.push(Item {
-                label: "Close window".into(),
+                label: tr("Close window").into(),
                 icon: "x".into(),
                 pick: Pick::CloseWindow,
             });

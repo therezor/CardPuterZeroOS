@@ -345,6 +345,7 @@ pub fn prepare(home: &Path, notify: &Path) {
     for d in LOCKED_DIRS.iter().chain(&HIDDEN).chain(&["bin"]) {
         dir(home.join(d));
     }
+    dir(home.join(crate::pinyin::HISTORY_DIR));
     for app in OUR_APPS {
         dir(home.join(".local/share").join(app));
         dir(home.join(".cache").join(app));
@@ -609,6 +610,13 @@ fn home(a: &mut Args, host: &Host, stem: &str, notify: &Path) {
         let p = h.join(d);
         a.pair("--ro-bind-try", &p, &p);
     }
+    let history = h.join(crate::pinyin::HISTORY_DIR);
+    if history.is_dir() {
+        a.one("--tmpfs", history);
+    }
+    a.raw("--setenv");
+    a.raw("GH0ST_PINYIN_PRIVATE");
+    a.raw("1");
     // Our other apps' data: Text's unsaved edits, Keyboard's snippets.
     let own = format!("gh0st-{stem}");
     for d in &host.ours {

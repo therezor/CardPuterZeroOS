@@ -988,7 +988,8 @@ impl Home {
             None => widgets::status_bar(c, t, status),
         }
         if self.shown.is_empty() {
-            let msg = format!("No app matches \u{201c}{}\u{201d}", self.query.text());
+            let msg =
+                gh0st_core::i18n::tr_arg("No app matches “{query}”", "{query}", self.query.text());
             widgets::text_centre(c, t.f.body, widgets::content(t), &msg, t.c.muted);
         } else {
             let old = c.set_clip(widgets::body(t));
@@ -1221,7 +1222,7 @@ fn with_folders(apps: Vec<Entry>, art: (i32, i32)) -> Vec<Entry> {
         tiles.push(Entry {
             id: e.folder.clone(),
             name: e.folder.clone(),
-            note: format!("{} apps", inside.len()),
+            note: gh0st_core::i18n::tr_arg("{count} apps", "{count}", inside.len()),
             icon: folder_icon(&inside, art),
             count: folder_count(&apps, &e.folder),
             folder: String::new(),

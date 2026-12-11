@@ -545,7 +545,8 @@ pub fn media_key(c: u16) -> bool {
     (code::NEXTSONG..=code::STOPCD).contains(&c)
 }
 
-fn is_modifier(code: u16) -> bool {
+/// Whether the key changes how the next key is interpreted.
+pub fn is_modifier(code: u16) -> bool {
     matches!(
         code,
         code::LEFTSHIFT

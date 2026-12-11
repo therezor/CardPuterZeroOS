@@ -667,6 +667,7 @@ impl Shell {
             sandbox::prepare(Path::new(&home), &notify::user_dir());
         }
         let config = Config::load(&config::default_path());
+        gh0st_core::i18n::set_language(gh0st_core::i18n::Language::of(&config));
         // The screen first: the theme and the canvas take its size.
         let (display, input, (w, h)): (Box<dyn Display>, Input, (i32, i32)) = match &sim {
             Some(dir) => {
@@ -1392,7 +1393,9 @@ impl Shell {
             return None;
         }
         Some(match app.rsplit_once('/') {
-            Some((_, exe)) => format!("{exe} in {}", t.name),
+            Some((_, exe)) => {
+                gh0st_core::i18n::tr_args("{exe} in {app}", &[("{exe}", exe), ("{app}", &t.name)])
+            }
             None => app.to_string(),
         })
     }
@@ -1481,7 +1484,11 @@ impl Shell {
             match shot.map(|c| save_screenshot(&c)) {
                 Some(Ok(p)) => fields.push(link::path_field(&p)),
                 Some(Err(e)) => {
-                    self.toast(format!("Screenshot failed: {e}"));
+                    self.toast(gh0st_core::i18n::tr_arg(
+                        "Screenshot failed: {error}",
+                        "{error}",
+                        &e,
+                    ));
                     word = "fail";
                 }
                 None => word = "fail",
@@ -1603,7 +1610,7 @@ impl Shell {
             app: "gh0st".into(),
             tag: tag.into(),
             title: title.into(),
-            body: "It kept failing to start. Restart the device.".into(),
+            body: gh0st_core::i18n::tr("It kept failing to start. Restart the device.").into(),
             tone: notify::Tone::Critical,
             time: notify::now_secs(),
             ..Notice::default()
@@ -1732,7 +1739,9 @@ impl Shell {
             }
             Err(name) => {
                 let why = match name {
-                    Some(n) => format!("{n} holds the screen: can't ask"),
+                    Some(n) => {
+                        gh0st_core::i18n::tr_arg("{app} holds the screen: can't ask", "{app}", n)
+                    }
                     None => "Can't ask now".into(),
                 };
                 self.refuse_prompts(&why);
@@ -1866,7 +1875,10 @@ impl Shell {
                 self.prompts.push(Ask {
                     origin: Origin::Root(id),
                     kind: Kind::Password {
-                        reason: format!("{name} wants to run: {command}"),
+                        reason: gh0st_core::i18n::tr_args(
+                            "{name} wants to run: {command}",
+                            &[("{name}", &name), ("{command}", &command)],
+                        ),
                         retry,
                     },
                 });
@@ -1876,7 +1888,11 @@ impl Shell {
             Event::Done(id) | Event::Gone(id) => self.prompts.remove(&Origin::Root(id)),
             Event::Locked(id, secs) => {
                 self.prompts.remove(&Origin::Root(id));
-                self.toast(format!("Too many tries: wait {secs} s"));
+                self.toast(gh0st_core::i18n::tr_arg(
+                    "Too many tries: wait {secs} s",
+                    "{secs}",
+                    secs,
+                ));
             }
         }
         if self.screen == Screen::Prompt && self.prompts.is_empty() {
@@ -2126,7 +2142,12 @@ impl Shell {
     /// Re-reads config.json. Settings and stock apps write it while the shell
     /// waits, so it is read again after every app and before every write.
     fn reload_config(&mut self) {
+        let before = gh0st_core::i18n::language();
         self.config = Config::load(&config::default_path());
+        gh0st_core::i18n::set_language(gh0st_core::i18n::Language::of(&self.config));
+        if before != gh0st_core::i18n::language() {
+            self.sync_notices();
+        }
         self.t.c = theme::named(self.config.palette_name());
         self.home.set_layout(Layout::of(&self.config));
         self.home.set_sort(Sort::of(&self.config));
@@ -2249,8 +2270,8 @@ impl Shell {
         let icon = icon_for(&a.icon, a.ours, custom, tint, |p| self.picture(p));
         Entry {
             id: a.file.clone(),
-            name: a.entry.name.clone(),
-            note: a.entry.comment.clone(),
+            name: a.display_name().into(),
+            note: a.display_comment().into(),
             icon,
             count: self.count_for(a),
             folder: apps::folder(&self.config, &a.file),
@@ -2948,7 +2969,11 @@ impl Shell {
                 lead: Lead::Battery,
                 before: "",
                 key: "",
-                after: format!("Battery low: shutting down in {left} s"),
+                after: gh0st_core::i18n::tr_arg(
+                    "Battery low: shutting down in {seconds} s",
+                    "{seconds}",
+                    left,
+                ),
                 tone: Tone::Critical,
                 line: (left * 1000 / whole).min(1000) as u16,
             });
@@ -2967,19 +2992,45 @@ impl Shell {
         match self.esc.phase(now) {
             // A mouse has no Esc to name, and its words leave the name room.
             Phase::Holding(line) if self.mouse_back => {
-                return esc("", "", format!("Hold to close {name}"), line);
+                return esc(
+                    "",
+                    "",
+                    gh0st_core::i18n::tr_arg("Hold to close {name}", "{name}", name),
+                    line,
+                );
             }
-            Phase::Holding(line) => return esc("Hold", "Esc", format!("to close {name}"), line),
-            Phase::Closing => return esc("", "", format!("Closing {name}\u{2026}"), 1000),
-            Phase::Killing => return esc("", "", format!("Force closing {name}\u{2026}"), 1000),
+            Phase::Holding(line) => {
+                return esc(
+                    gh0st_core::i18n::tr("Hold"),
+                    "Esc",
+                    gh0st_core::i18n::tr_arg("to close {name}", "{name}", name),
+                    line,
+                );
+            }
+            Phase::Closing => {
+                return esc(
+                    "",
+                    "",
+                    gh0st_core::i18n::tr_arg("Closing {name}…", "{name}", name),
+                    1000,
+                );
+            }
+            Phase::Killing => {
+                return esc(
+                    "",
+                    "",
+                    gh0st_core::i18n::tr_arg("Force closing {name}…", "{name}", name),
+                    1000,
+                );
+            }
             Phase::Hidden => {}
         }
         let (go, line) = self.tab_hold.phase(now)?;
         Some(StripKey {
             lead: Lead::Lock,
-            before: if go { "Let go of" } else { "Hold" },
+            before: gh0st_core::i18n::tr(if go { "Let go of" } else { "Hold" }),
             key: "Tab",
-            after: "to lock".into(),
+            after: gh0st_core::i18n::tr("to lock").into(),
             tone: Tone::Info,
             line,
         })
@@ -3301,7 +3352,11 @@ impl Shell {
                 self.tab_hold.reset();
                 self.sync_strip(now);
                 if let Some(name) = name {
-                    self.toast(format!("{name} can't be paused"));
+                    self.toast(gh0st_core::i18n::tr_arg(
+                        "{name} can't be paused",
+                        "{name}",
+                        &name,
+                    ));
                 }
             }
         }
@@ -3893,7 +3948,11 @@ impl Shell {
     /// An app in front asked, over the link, for app `name`.
     fn open_request(&mut self, name: &str) {
         let Some(app) = self.apps.iter().find(|a| a.answers_to(name)) else {
-            self.toast(format!("Can't find {name}"));
+            self.toast(gh0st_core::i18n::tr_arg(
+                "Can't find {name}",
+                "{name}",
+                name,
+            ));
             return;
         };
         let front = self.tasks.front().map(|t| t.id.clone());
@@ -3922,7 +3981,11 @@ impl Shell {
                 }
                 Some(a) => a.clone(),
                 None => {
-                    self.toast(format!("Can't find {name}"));
+                    self.toast(gh0st_core::i18n::tr_arg(
+                        "Can't find {name}",
+                        "{name}",
+                        name,
+                    ));
                     return false;
                 }
             },
@@ -3952,7 +4015,11 @@ impl Shell {
         }
         let running = self.tasks.get(&target.file);
         if running.is_some_and(|t| t.link_v < 2) {
-            self.toast(format!("Close {} to open this file", target.entry.name));
+            self.toast(gh0st_core::i18n::tr_arg(
+                "Close {name} to open this file",
+                "{name}",
+                target.display_name(),
+            ));
             return false;
         }
         let front = self.tasks.front().map(|t| t.id.clone());
@@ -3986,7 +4053,11 @@ impl Shell {
                 .all(|f| l.send(&["open", &link::path_field(f)]))
         });
         if !sent {
-            self.toast(format!("{name} didn't take the file"));
+            self.toast(gh0st_core::i18n::tr_arg(
+                "{name} didn't take the file",
+                "{name}",
+                &name,
+            ));
         }
         sent
     }
@@ -4008,7 +4079,13 @@ impl Shell {
         let opener = if self.tasks.front().is_some() {
             match self.park_front(now) {
                 Ok(o) => Some(o),
-                Err(Some(name)) => return self.toast(format!("{name} can't be paused")),
+                Err(Some(name)) => {
+                    return self.toast(gh0st_core::i18n::tr_arg(
+                        "{name} can't be paused",
+                        "{name}",
+                        &name,
+                    ));
+                }
                 Err(None) => return,
             }
         } else {
@@ -4024,7 +4101,11 @@ impl Shell {
                     self.return_to.pop();
                 }
                 self.take_screen();
-                self.toast(format!("{} is closing", app.entry.name));
+                self.toast(gh0st_core::i18n::tr_arg(
+                    "{name} is closing",
+                    "{name}",
+                    app.display_name(),
+                ));
             }
             Some(_) => {
                 self.resume(id, now);
@@ -4093,13 +4174,13 @@ impl Shell {
             Some(a) => {
                 let e = self.entry_for(&a);
                 notices::Row {
-                    notice: n.clone(),
+                    notice: notices::display_notice(n),
                     name: e.name,
                     icon: e.icon,
                 }
             }
             None => notices::Row {
-                notice: n.clone(),
+                notice: notices::display_notice(n),
                 name: n.app.clone(),
                 icon: Icon::Letter { tint: n.app.len() },
             },
@@ -4241,9 +4322,11 @@ impl Shell {
         };
         self.opened_notice(&n);
         match self.tasks.get(&app.file).map(|t| t.state) {
-            Some(tasks::State::Closing { .. }) => {
-                self.toast(format!("{} is closing", app.entry.name))
-            }
+            Some(tasks::State::Closing { .. }) => self.toast(gh0st_core::i18n::tr_arg(
+                "{name} is closing",
+                "{name}",
+                app.display_name(),
+            )),
             Some(_) => self.pending = Some(Pending::Resume(app.file.clone())),
             None => self.launch(&app, &[]),
         }
@@ -4382,12 +4465,12 @@ impl Shell {
         let date = rt::date_text();
         let wait = self.tries.wait(password::boottime());
         let pw_on = self.lock_password;
-        let wait_note = format!("Try again in {wait} s");
+        let wait_note = gh0st_core::i18n::tr_arg("Try again in {count} s", "{count}", wait);
         // Only how many: what they say stays behind the lock.
         let waiting = match self.notices.len() {
             0 => String::new(),
             1 => "1 notification".into(),
-            n => format!("{n} notifications"),
+            n => gh0st_core::i18n::tr_arg("{count} notifications", "{count}", n),
         };
         let no_password = !self.lock.field_open()
             && pw_on
@@ -4433,6 +4516,7 @@ impl Shell {
     /// The volume or brightness level in the top bar's place, over an app
     /// too, for as long as a toast.
     fn show_level(&mut self, icon: &'static str, label: &'static str, pct: u8) {
+        let label = gh0st_core::i18n::tr(label);
         if self.app_front() {
             let t = self.t;
             self.set_popup(|c| widgets::level_bar(c, &t, icon, label, pct));
@@ -4464,7 +4548,7 @@ impl Shell {
     }
 
     fn toast(&mut self, text: impl Into<String>) {
-        let text = text.into();
+        let text = gh0st_core::i18n::diagnostic(&text.into());
         if self.debug {
             eprintln!("gh0st shell: toast {text}");
         }
@@ -5559,7 +5643,7 @@ impl Shell {
             Screen::Notices => {
                 let mut status = status_of(&self.clock, self.battery, self.net, &[], None);
                 status.icon = widgets::BACK_ICON;
-                status.title = NOTICES_TITLE;
+                status.title = gh0st_core::i18n::tr(NOTICES_TITLE);
                 status.bluetooth = self.bluetooth;
                 status.tools = !self.tools.is_empty();
                 status.root = !self.rooted.is_empty();
@@ -5749,11 +5833,13 @@ impl Shell {
 
     /// Home's menu rows, in [`MenuAct::ALL`]'s order.
     fn menu_rows(&self) -> Vec<MenuLine> {
+        use gh0st_core::i18n::{tr, tr_arg};
+
         let target = self.home_menu.as_ref().and_then(|m| m.target.as_ref());
         let pin = match target {
-            Some(t) if self.pins.contains(&t.pin) => format!("Unpin {}", t.name),
-            Some(t) => format!("Pin {}", t.name),
-            None => "Pin".into(),
+            Some(t) if self.pins.contains(&t.pin) => tr_arg("Unpin {name}", "{name}", &t.name),
+            Some(t) => tr_arg("Pin {name}", "{name}", &t.name),
+            None => tr("Pin").into(),
         };
         let app = target.and_then(|t| t.app.as_deref());
         MenuAct::ALL
@@ -5762,26 +5848,30 @@ impl Shell {
                 let (label, value, keys) = match act {
                     MenuAct::Pin => (pin.clone(), String::new(), "p"),
                     MenuAct::Folder => (
-                        "Folder".into(),
+                        tr("Folder").into(),
                         match app.map(|f| apps::folder(&self.config, f)) {
                             Some(f) if !f.is_empty() => f,
-                            _ => "None".into(),
+                            _ => tr("None").into(),
                         },
                         "o",
                     ),
-                    MenuAct::Layout => ("Layout".into(), self.home.layout().label().into(), "l"),
-                    MenuAct::Sort => ("Sort".into(), self.home.sort().label().into(), ""),
-                    MenuAct::Find => ("Find".into(), String::new(), "s"),
+                    MenuAct::Layout => (
+                        tr("Layout").into(),
+                        tr(self.home.layout().label()).into(),
+                        "l",
+                    ),
+                    MenuAct::Sort => (tr("Sort").into(), tr(self.home.sort().label()).into(), ""),
+                    MenuAct::Find => (tr("Find").into(), String::new(), "s"),
                     MenuAct::Notices => (
-                        "Notifications".into(),
+                        tr("Notifications").into(),
                         match self.notices.len() {
                             0 => String::new(),
                             n => n.to_string(),
                         },
                         "",
                     ),
-                    MenuAct::Lock => ("Lock".into(), String::new(), "Tab"),
-                    MenuAct::Power => ("Power".into(), String::new(), "Esc"),
+                    MenuAct::Lock => (tr("Lock").into(), String::new(), "Tab"),
+                    MenuAct::Power => (tr("Power").into(), String::new(), "Esc"),
                 };
                 let dim = match act {
                     MenuAct::Pin => target.is_none(),
@@ -5977,7 +6067,11 @@ impl Shell {
         if name.is_empty() {
             self.toast("On home, in no folder");
         } else {
-            self.toast(format!("In {name} on home"));
+            self.toast(gh0st_core::i18n::tr_arg(
+                "In {name} on home",
+                "{name}",
+                name,
+            ));
         }
         self.dirty = true;
     }
@@ -6067,9 +6161,21 @@ impl Shell {
         match apps::toggle_pin(key) {
             Ok((pins, on)) => {
                 self.pins = pins;
-                self.toast(format!("{} {name}", if on { "Pinned" } else { "Unpinned" }));
+                self.toast(gh0st_core::i18n::tr_arg(
+                    if on {
+                        "Pinned {name}"
+                    } else {
+                        "Unpinned {name}"
+                    },
+                    "{name}",
+                    name,
+                ));
             }
-            Err(e) => self.toast(format!("Couldn't save the pins: {e}")),
+            Err(e) => self.toast(gh0st_core::i18n::tr_arg(
+                "Couldn't save the pins: {e}",
+                "{e}",
+                gh0st_core::i18n::diagnostic(&e.to_string()),
+            )),
         }
         self.rescan();
     }
@@ -6102,7 +6208,11 @@ impl Shell {
         match self.tasks.get(&id).map(|t| t.state) {
             Some(tasks::State::Closing { .. }) => {
                 self.sound(Sound::Error);
-                self.toast(format!("{} is closing", app.entry.name))
+                self.toast(gh0st_core::i18n::tr_arg(
+                    "{name} is closing",
+                    "{name}",
+                    app.display_name(),
+                ))
             }
             Some(_) => {
                 self.sound(Sound::Open);
@@ -6130,7 +6240,11 @@ impl Shell {
                 link::SDK
             );
             self.sound(Sound::Error);
-            self.toast(format!("{} needs a newer Gh0st OS", app.entry.name));
+            self.toast(gh0st_core::i18n::tr_arg(
+                "{name} needs a newer Gh0st OS",
+                "{name}",
+                app.display_name(),
+            ));
             return;
         };
         self.power = None;
@@ -6152,7 +6266,7 @@ impl Shell {
                 self.prompts.push(Ask {
                     origin,
                     kind: Kind::Approve {
-                        app: app.entry.name.clone(),
+                        app: app.display_name().to_string(),
                         what: "read every key typed while it runs, in any app".into(),
                     },
                 });
@@ -6190,7 +6304,11 @@ impl Shell {
                     Err(e) => {
                         eprintln!("gh0st shell: app keyboard: {e}");
                         self.sound(Sound::Error);
-                        self.toast(format!("Couldn't open {}: no keyboard", app.entry.name));
+                        self.toast(gh0st_core::i18n::tr_arg(
+                            "Couldn't open {name}: no keyboard",
+                            "{name}",
+                            app.display_name(),
+                        ));
                         return;
                     }
                 }
@@ -6213,7 +6331,11 @@ impl Shell {
                 Some(a) => a,
                 None => {
                     self.sound(Sound::Error);
-                    self.toast(format!("Couldn't open {}: no sandbox", app.entry.name));
+                    self.toast(gh0st_core::i18n::tr_arg(
+                        "Couldn't open {app}: no sandbox",
+                        "{app}",
+                        app.display_name(),
+                    ));
                     return;
                 }
             }
@@ -6288,7 +6410,10 @@ impl Shell {
                 self.display.resume();
                 self.full_flush = true;
                 self.sync_grab();
-                self.toast(format!("Couldn't open {}: {e}", app.entry.name));
+                self.toast(gh0st_core::i18n::tr_args(
+                    "Couldn't open {app}: {error}",
+                    &[("{app}", app.display_name()), ("{error}", &e.to_string())],
+                ));
                 return;
             }
         };
@@ -6303,7 +6428,7 @@ impl Shell {
         let icon = self.entry_for(app).icon;
         self.tasks.add(Task {
             id: app.file.clone(),
-            name: app.entry.name.clone(),
+            name: app.display_name().to_string(),
             icon,
             pgid,
             cgroup: cgroup.clone(),
@@ -6360,7 +6485,11 @@ impl Shell {
                     }
                 }
             }
-            Err(Some(name)) => self.toast(format!("{name} can't be paused")),
+            Err(Some(name)) => self.toast(gh0st_core::i18n::tr_arg(
+                "{name} can't be paused",
+                "{name}",
+                &name,
+            )),
             Err(None) => {}
         }
     }
@@ -6373,7 +6502,11 @@ impl Shell {
                 let at = self.card_of(&id);
                 self.open_switcher(Back::App(id), at);
             }
-            Err(Some(name)) => self.toast(format!("{name} can't be paused")),
+            Err(Some(name)) => self.toast(gh0st_core::i18n::tr_arg(
+                "{name} can't be paused",
+                "{name}",
+                &name,
+            )),
             Err(None) => {}
         }
     }
@@ -6653,7 +6786,7 @@ impl Shell {
             if let Some(r) = self.tools.iter().find(|r| r.app == stem) {
                 c.name = format!("{} \u{b7} {}", c.name, r.tool);
             } else if self.rooted.iter().any(|r| r.app == stem) {
-                c.name = format!("{} \u{b7} root", c.name);
+                c.name = gh0st_core::i18n::tr_arg("{name} · root", "{name}", &c.name);
             }
         }
         cards
@@ -6885,7 +7018,7 @@ impl Shell {
                     front: None,
                     // A page to go back from: the arrow is its Esc.
                     icon: widgets::BACK_ICON,
-                    title: NOTICES_TITLE,
+                    title: gh0st_core::i18n::tr(NOTICES_TITLE),
                     ..status
                 };
                 self.panel
@@ -6896,7 +7029,7 @@ impl Shell {
                     dock: &[],
                     front: None,
                     icon: "power",
-                    title: "Power",
+                    title: gh0st_core::i18n::tr("Power"),
                     ..status
                 };
                 if let Some(p) = &self.power {
@@ -7012,7 +7145,11 @@ impl Shell {
             Warning::Countdown => (
                 "Battery critically low",
                 format!("{}%", self.battery.map(|b| b.percent).unwrap_or(0)),
-                format!("Shutting down in {} s", self.low.seconds_left(now)),
+                gh0st_core::i18n::tr_arg(
+                    "Shutting down in {count} s",
+                    "{count}",
+                    self.low.seconds_left(now),
+                ),
                 t.c.critical,
             ),
         };
@@ -7036,8 +7173,13 @@ impl Shell {
         } else {
             "Any key closes this."
         };
-        t.f.small
-            .draw(c, inner.x, inner.bottom() - 2, foot, t.c.muted);
+        t.f.small.draw(
+            c,
+            inner.x,
+            inner.bottom() - 2,
+            gh0st_core::i18n::tr(foot),
+            t.c.muted,
+        );
     }
 }
 
@@ -7091,12 +7233,18 @@ fn sandbox_hint(id: &str, name: &str) {
     let n = Notice {
         app: "settings".into(),
         tag: format!("sandbox-{tag}"),
-        title: format!("{name} closed as it opened"),
+        title: gh0st_core::i18n::tr_arg("{name} closed as it opened", "{name}", name),
         body: if gh0st_core::root::blocked(stem) {
-            format!("Its Root access is off, or its sandbox may be why: Settings > Apps > {name}.")
+            gh0st_core::i18n::tr_arg(
+                "Its Root access is off, or its sandbox may be why: Settings > Apps > {name}.",
+                "{name}",
+                name,
+            )
         } else {
-            format!(
-                "Its sandbox may be why. Settings > Apps > {name} turns Isolation off, with your password."
+            gh0st_core::i18n::tr_arg(
+                "Its sandbox may be why. Settings > Apps > {name} turns Isolation off, with your password.",
+                "{name}",
+                name,
             )
         },
         tone: notify::Tone::Warning,
@@ -7482,13 +7630,18 @@ fn origin_id(o: &Origin) -> u64 {
 
 fn screenshot_message(r: std::io::Result<PathBuf>) -> String {
     match r {
-        Ok(p) => format!(
-            "Saved {}",
+        Ok(p) => gh0st_core::i18n::tr_arg(
+            "Saved {name}",
+            "{name}",
             p.file_name()
                 .and_then(|n| n.to_str())
-                .unwrap_or("screenshot")
+                .unwrap_or("screenshot"),
         ),
-        Err(e) => format!("Screenshot failed: {e}"),
+        Err(e) => gh0st_core::i18n::tr_arg(
+            "Screenshot failed: {error}",
+            "{error}",
+            gh0st_core::i18n::diagnostic(&e.to_string()),
+        ),
     }
 }
 

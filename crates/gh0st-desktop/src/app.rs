@@ -336,10 +336,10 @@ impl App {
 impl Page for App {
     fn title(&self) -> &str {
         match self.view {
-            View::Windows => "Desktop",
-            View::Apps => "Apps",
-            View::Tv { mouse: false } => "Keys on TV",
-            View::Tv { mouse: true } => "Mouse on TV",
+            View::Windows => gh0st_core::i18n::tr("Desktop"),
+            View::Apps => gh0st_core::i18n::tr("Apps"),
+            View::Tv { mouse: false } => gh0st_core::i18n::tr("Keys on TV"),
+            View::Tv { mouse: true } => gh0st_core::i18n::tr("Mouse on TV"),
         }
     }
 
@@ -353,8 +353,8 @@ impl Page for App {
 
     fn status(&self) -> Option<(&str, Tone)> {
         match self.tv.phase() {
-            Phase::On => Some(("TV", Tone::Ok)),
-            Phase::Starting | Phase::Stopping => Some(("TV", Tone::Info)),
+            Phase::On => Some((gh0st_core::i18n::tr("TV"), Tone::Ok)),
+            Phase::Starting | Phase::Stopping => Some((gh0st_core::i18n::tr("TV"), Tone::Info)),
             _ => None,
         }
     }
@@ -678,6 +678,8 @@ impl Page for App {
     }
 
     fn draw(&self, ui: &mut Ui) {
+        use gh0st_core::i18n::tr;
+
         match self.view {
             View::Tv { mouse } => {
                 let (icon, line) = if mouse {
@@ -704,13 +706,13 @@ impl Page for App {
                 let mut rows: Vec<Row> = self
                     .installed
                     .iter()
-                    .map(|e| Row::link(e.label).icon(crate::menu::icon_for("", e.program)))
+                    .map(|e| Row::link(tr(e.label)).icon(crate::menu::icon_for("", e.program)))
                     .collect();
                 // The device's own apps come after, each on a panel of its own.
                 rows.extend(
                     device
                         .iter()
-                        .map(|(_, name)| Row::link(name).icon("monitor").value("Device")),
+                        .map(|(_, name)| Row::link(name).icon("monitor").value(tr("Device"))),
                 );
                 ui.list(&self.apps, &rows);
             }
@@ -753,9 +755,9 @@ impl Page for App {
                         .map(|(w, t)| {
                             let row = Row::link(t).icon(crate::menu::icon_for(&w.app_id, ""));
                             if w.activated {
-                                row.value("Focused")
+                                row.value(tr("Focused"))
                             } else if w.minimized {
-                                row.value("Hidden")
+                                row.value(tr("Hidden"))
                             } else {
                                 row
                             }

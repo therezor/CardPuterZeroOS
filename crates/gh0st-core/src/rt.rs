@@ -2,6 +2,7 @@
 //! descriptor is ready or the earliest deadline passes. Nothing ticks: every
 //! timer is a deadline someone asked for, so an idle shell does not wake.
 
+use crate::i18n::{tr, tr_args};
 use std::io;
 use std::os::fd::RawFd;
 use std::path::Path;
@@ -313,10 +314,13 @@ pub fn date_format(wday: usize, day: u32, mon: usize) -> String {
         "November",
         "December",
     ];
-    format!(
-        "{} {day} {}",
-        DAYS.get(wday).unwrap_or(&""),
-        MONTHS.get(mon).unwrap_or(&"")
+    tr_args(
+        "{weekday} {day} {month}",
+        &[
+            ("{weekday}", tr(DAYS.get(wday).copied().unwrap_or(""))),
+            ("{day}", &day.to_string()),
+            ("{month}", tr(MONTHS.get(mon).copied().unwrap_or(""))),
+        ],
     )
 }
 
@@ -403,8 +407,14 @@ mod tests {
 
     #[test]
     fn dates_read_in_words() {
+        use crate::i18n::{Language, set_language};
+
+        set_language(Language::English);
         assert_eq!(date_format(0, 22, 10), "Sunday 22 November");
         assert_eq!(date_format(6, 1, 0), "Saturday 1 January");
+        set_language(Language::SimplifiedChinese);
+        assert_eq!(date_format(0, 22, 10), "11月22日 星期日");
+        assert_eq!(date_format(6, 1, 0), "1月1日 星期六");
     }
 
     #[test]

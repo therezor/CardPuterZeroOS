@@ -289,6 +289,7 @@ pub(crate) struct Runtime {
     pub(crate) pick_log: Vec<(u64, usize, crate::portal::PickSpec)>,
     /// The app menu or Help, while one is open.
     overlay: Overlay,
+    ime: crate::ime::Ime,
     /// Keys whose press the menu or a command took: their repeats and
     /// releases don't reach the page.
     taken: Vec<u16>,
@@ -379,6 +380,7 @@ impl Runtime {
             portal_offline: false,
             pick_log: Vec::new(),
             overlay: Overlay::None,
+            ime: crate::ime::Ime::default(),
             taken: Vec::new(),
             menu_last: None,
             toast: None,
@@ -582,6 +584,7 @@ impl Runtime {
             }
             match r {
                 Request::Push(page) => {
+                    self.ime.clear();
                     if self.quit {
                         continue;
                     }
@@ -784,6 +787,7 @@ impl Runtime {
                     // A question the work needs answered takes over.
                     self.busy = None;
                     self.s.asking = true;
+                    self.ime.clear();
                     self.overlay = Overlay::Dialog {
                         id,
                         owner,
@@ -833,6 +837,11 @@ impl Runtime {
     }
 
     fn show_toast(&mut self, text: String, tone: Tone, now: u64) {
+        let text = if matches!(tone, Tone::Warning | Tone::Critical) {
+            gh0st_core::i18n::diagnostic(&text)
+        } else {
+            gh0st_core::i18n::tr(&text).into()
+        };
         self.toast = Some(Toast {
             text,
             tone,
@@ -1563,6 +1572,9 @@ impl Runtime {
             }
             return;
         }
+        if self.handle_pinyin(top, raw, now) {
+            return;
+        }
         if !matches!(self.overlay, Overlay::None) {
             if raw.state == State::Press {
                 self.take(raw.code);
@@ -1865,7 +1877,11 @@ impl Runtime {
             return;
         };
         if let (Held::Dialog, Overlay::Dialog { d, .. }) = (h.what, &self.overlay) {
-            let say = format!("Hold to {}", d.held_word().unwrap_or(&d.yes));
+            let say = gh0st_core::i18n::tr_arg(
+                "Hold to {action}",
+                "{action}",
+                gh0st_core::i18n::tr(d.held_word().unwrap_or(&d.yes)),
+            );
             self.show_toast(say, Tone::Info, now);
         }
         if let Held::Chip(n) = h.what {
@@ -1875,7 +1891,15 @@ impl Runtime {
                 .as_ref()
                 .map(|c| c.word.to_lowercase())
                 .unwrap_or_default();
-            self.show_toast(format!("Hold to {word}"), Tone::Info, now);
+            self.show_toast(
+                gh0st_core::i18n::tr_arg(
+                    "Hold to {action}",
+                    "{action}",
+                    gh0st_core::i18n::tr(&word),
+                ),
+                Tone::Info,
+                now,
+            );
         }
         self.dirty = true;
     }
@@ -1905,6 +1929,8 @@ impl Runtime {
     /// Help for page `i`: its chips and the menu, Esc and Enter, its
     /// commands, then the keys that work everywhere.
     fn help(&self, i: usize, menu: Option<Menu>) -> Sheet {
+        use gh0st_core::i18n::tr;
+
         let bars = self.stack.get(i).map(|p| p.bars()).unwrap_or_default();
         let cmds = self.commands_of(i);
         let mut under = Vec::new();
@@ -1915,22 +1941,22 @@ impl Runtime {
                 };
                 let mut keys = (k + 4).to_string();
                 // An icon-only chip is named by the command it runs.
-                let mut word = chip.word.clone();
+                let mut word = tr(&chip.word).to_owned();
                 if let Some(c) = chip.command.and_then(|id| cmds.iter().find(|c| c.id == id)) {
                     if !c.keys.is_empty() {
                         keys = format!("{keys} {}", c.keys_text());
                     }
                     if word.is_empty() {
-                        word = c.label.to_string();
+                        word = crate::command::display_text(&c.label).into();
                     }
                 }
                 under.push((keys, word));
             }
             if bars.menu {
-                under.push(("8".into(), "Menu".into()));
+                under.push(("8".into(), tr("Menu").into()));
             }
         } else if bars.corner && bars.menu {
-            under.push(("8".into(), "Menu".into()));
+            under.push(("8".into(), tr("Menu").into()));
         }
         // A page that opens the menu on an Esc tap says so, not "Back".
         let esc_menu = i == 0 && self.stack.first().is_some_and(|p| p.esc_menu());
@@ -1940,15 +1966,19 @@ impl Runtime {
             (false, true) => "Back; hold to close",
             (false, false) => "Back",
         };
-        let keys = vec![
-            ("Esc".into(), back.into()),
-            ("Enter".into(), "Open, or the main thing".into()),
+        let mut keys = vec![
+            ("Esc".into(), tr(back).into()),
+            ("Enter".into(), tr("Open, or the main thing").into()),
         ];
+        if self.pinyin_available() && self.stack.get(i).is_some_and(|page| page.pinyin_input()) {
+            keys.push(("Ctrl+Space".into(), tr("Switch input method").into()));
+            keys.push(("Ctrl+Tab".into(), tr("Show next-word suggestions").into()));
+        }
         let listed: Vec<&crate::command::Command> = cmds.iter().collect();
         let t = &self.s.theme;
         let about = self.stack.get(i).map(|p| p.about()).unwrap_or("");
         let w = t.m.width - 2 * t.m.margin - t.m.scrollbar_w - 18;
-        let about = gh0st_ui::text::wrap(t.f.small, about, w);
+        let about = gh0st_ui::text::wrap(t.f.small, tr(about), w);
         let head = crate::menu::chips_head(t.m.keys_under);
         Sheet::new(about, head, under, keys, listed.into_iter(), menu)
     }
@@ -1974,7 +2004,73 @@ impl Runtime {
         matches!(self.overlay, Overlay::Menu(_))
     }
 
+    fn pinyin_available(&self) -> bool {
+        gh0st_core::input_methods::InputMethod::ChinesePinyin.enabled(self.s.settings.config())
+    }
+
+    fn accepts_pinyin(&self, top: usize) -> bool {
+        match &self.overlay {
+            Overlay::None => self.stack[top].pinyin_input(),
+            Overlay::Dialog { d, .. } => d.field.as_ref().is_some_and(|field| !field.secret),
+            _ => false,
+        }
+    }
+
+    fn handle_pinyin(&mut self, top: usize, raw: &gh0st_core::keys::Key, now: u64) -> bool {
+        use crate::ime::Input;
+        use gh0st_core::i18n::tr;
+
+        if !self.pinyin_available() {
+            self.ime.disable();
+            return false;
+        }
+        if !self.accepts_pinyin(top) {
+            self.ime.clear();
+            return false;
+        }
+        self.ime
+            .set_scheme(crate::PinyinScheme::of(self.s.settings.config()));
+        let learns = std::env::var_os("GH0ST_PINYIN_PRIVATE").is_none()
+            && self
+                .s
+                .settings
+                .get_bool(gh0st_core::config::key::PINYIN_LEARN)
+                .unwrap_or(true);
+        match self.ime.key(raw, &self.s.home, learns) {
+            Input::Pass => return false,
+            Input::Handled => (),
+            Input::Toggled(label) => {
+                if !self.top_bars().top {
+                    self.show_toast(tr(label).into(), Tone::Info, now);
+                }
+            }
+            Input::Unavailable => {
+                self.show_toast(tr("Pinyin unavailable").into(), Tone::Info, now);
+            }
+            Input::LimitReached => {
+                self.show_toast(
+                    tr("Select a candidate before typing more").into(),
+                    Tone::Info,
+                    now,
+                );
+            }
+            Input::Commit(text) => {
+                if let Overlay::Dialog { d, .. } = &mut self.overlay {
+                    d.paste(&text);
+                } else {
+                    self.call(top, now, |p, cx| p.insert_pinyin(&text, cx));
+                }
+            }
+        }
+        if raw.state == State::Press {
+            self.take(raw.code);
+        }
+        self.dirty = true;
+        true
+    }
+
     fn close_overlay(&mut self) {
+        self.ime.clear();
         let overlay = std::mem::replace(&mut self.overlay, Overlay::None);
         let menu = match overlay {
             Overlay::Menu(m) => Some(m),
@@ -2182,6 +2278,7 @@ impl Runtime {
 
     /// Another app or the shell is in front: no keys, no frames.
     pub fn pause_input(&mut self, now: u64) {
+        self.ime.clear();
         // A dialog waits for its answer; the menu and Help close.
         if !matches!(self.overlay, Overlay::Dialog { .. }) {
             self.overlay = Overlay::None;
@@ -2216,6 +2313,9 @@ impl Runtime {
         self.bar_sent = None;
         // Settings may have changed sounds or the palette meanwhile.
         self.s.settings.reload();
+        if !self.pinyin_available() {
+            self.ime.disable();
+        }
         self.retheme();
         self.kb.reset();
         self.paused = false;
@@ -2499,6 +2599,17 @@ impl Runtime {
         let full = self.canvas.bounds();
         self.canvas.set_clip(full);
         let top = self.stack.len() - 1;
+        let input_mode = if !busy && self.pinyin_available() && self.accepts_pinyin(top) {
+            self.ime
+                .set_scheme(crate::PinyinScheme::of(self.s.settings.config()));
+            self.ime.draw(&mut self.canvas, &t, area);
+            self.ime
+                .enabled()
+                .then(|| (gh0st_core::i18n::tr(self.ime.indicator()), Tone::Info))
+        } else {
+            None
+        };
+        let status_item = input_mode.or_else(|| page.status());
         let root = &self.stack[0];
         let shell_bar = self.shell_bar && self.link.is_some();
         // Esc has a step to take: a page to leave, a step of the page's
@@ -2525,7 +2636,7 @@ impl Runtime {
                 // The shell lays its bar over these rows.
                 self.canvas
                     .fill(Rect::new(0, 0, t.m.width, t.m.bar_h), t.c.bg);
-                let (status, tone) = page.status().unwrap_or(("", Tone::Info));
+                let (status, tone) = status_item.unwrap_or(("", Tone::Info));
                 let bar = gh0st_core::link::Bar {
                     icon: icon.to_string(),
                     title: page.title().to_string(),
@@ -2546,7 +2657,7 @@ impl Runtime {
                     context,
                     tabs: &TABS[..n.min(TABS.len())],
                     front_tab: front,
-                    item: page.status(),
+                    item: status_item,
                     clock: &self.bar.clock,
                     battery: self.bar.battery,
                     net: self.bar.net,
@@ -2572,6 +2683,13 @@ impl Runtime {
             look,
         };
         let bottom = bars.bottom || !matches!(self.overlay, Overlay::None);
+        let describe_cancel = |hints: &mut [Hint<'_>]| {
+            if self.ime.composing()
+                && let Some(escape) = hints.iter_mut().find(|hint| hint.key == "Esc")
+            {
+                escape.label = gh0st_core::i18n::tr("Cancel Pinyin composition");
+            }
+        };
         match &self.overlay {
             Overlay::Menu(_) => {
                 let chips = [none, none, none, none, menu(Look::On)];
@@ -2584,11 +2702,12 @@ impl Runtime {
                 mark_chips(&mut self.hits, &t, &chips);
             }
             Overlay::Dialog { d, .. } if d.typing() => {
-                let h: Vec<Hint> = d
+                let mut h: Vec<Hint> = d
                     .hints()
                     .into_iter()
                     .map(|(key, label)| Hint { key, label })
                     .collect();
+                describe_cancel(&mut h);
                 let hits = &mut self.hits;
                 let screen = self.canvas.bounds();
                 widgets::hint_bar_marked(&mut self.canvas, &t, &h, None, &mut |r, k| {
@@ -2639,6 +2758,7 @@ impl Runtime {
                         label: "cancel",
                     });
                 }
+                describe_cancel(&mut keys);
                 let hits = &mut self.hits;
                 let screen = self.canvas.bounds();
                 widgets::find_bar(&mut self.canvas, &t, q, at, &keys, &mut |r, k| {
