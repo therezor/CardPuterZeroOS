@@ -1,5 +1,21 @@
 # Changelog
 
+## v0.7.1 beta
+
+- 🗂️ **Sort home** by Default, Name or Installed, from home's menu or
+  Settings > Appearance. Pins stay first. Thanks to
+  [@DavisW9](https://github.com/DavisW9).
+- 🧩 **Skills for app developers.** Three drop-in skills teach an AI
+  assistant to make, fix and check apps that run on M5's system and on
+  Gh0st OS. Download `gh0st-app-skills.zip` from the release; the
+  [guide](skills/README.md) shows how to set them up.
+- 🔤 **Stock's fonts** are in the image, so Store apps that need them,
+  such as ZeroPower's Battery screen, open.
+- 📺 On the TV, X11 apps such as VLC open with their full window.
+- 🐛 Fixes: a Store install no longer fails after M5 publishes a new
+  version of the app. "Restart to finish updating" goes away after the
+  restart. A service that a Store app installs starts, as on Debian.
+
 ## v0.7.0 beta
 
 - ⚠️ **Fn+Tab switches apps now.** Fn+K is Home, as its keycap says, in

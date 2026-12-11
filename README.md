@@ -5,7 +5,7 @@
 **A lean, private OS for the M5Stack CardputerZero.**
 Faster than stock, private by default, and every CardputerZero app still runs.
 
-[⬇️ Download v0.7.0 beta](https://github.com/therezor/CardPuterZeroOS/releases/tag/v0.7.0) ·
+[⬇️ Download v0.7.1 beta](https://github.com/therezor/CardPuterZeroOS/releases/tag/v0.7.1) ·
 [⚡ Flash in 5 minutes](#-flash-it) ·
 [🧪 Tester notes](docs/beta.md) ·
 [📝 Changelog](CHANGELOG.md)
@@ -14,18 +14,17 @@ Faster than stock, private by default, and every CardputerZero app still runs.
 
 </div>
 
-## 🆕 New in v0.7.0
+## 🆕 New in v0.7.1
 
-- 🐉 **Kali Linux** beside Gh0st: a root shell from the Terminal, and
-  network tools for the apps you allow.
-- 🎵 **Media keys.** A headset's buttons and Fn+Q, W and E play, pause and
-  skip. The lock screen shows what plays.
-- 📷 **USB webcams** in Camera.
-- ✏️ **A caret** in every text field.
+- 🗂️ **Sort home** by Default, Name or Installed. Pins stay first.
+- 🧩 **Skills for app developers**: an AI assistant makes, fixes and
+  checks CardputerZero apps ([how](#-app-skills-for-ai-assistants)).
+- 🔤 **Stock's fonts**, so more Store apps open.
+- 📺 X11 apps such as VLC on the TV.
 
-> ⚠️ **Changed keys:** Fn+Tab now switches apps, and Fn+K is Home in every
-> app. For developers: Fn+Tab is no longer an app's, and caret keys return
-> `Edit::Moved`. All of it: [CHANGELOG.md](CHANGELOG.md).
+v0.7.0 brought Kali Linux, media keys, USB webcams and a caret in every
+text field. Fn+Tab switches apps, and Fn+K is Home. All of it:
+[CHANGELOG.md](CHANGELOG.md).
 
 ## ✨ What you get
 
@@ -141,7 +140,7 @@ You need a CardputerZero, a genuine microSD card of 8 GB or more, and
 [Raspberry Pi Imager](https://www.raspberrypi.com/software/) 2.0.2 or later.
 Flashing erases the card.
 
-1. ⬇️ From the [v0.7.0 release](https://github.com/therezor/CardPuterZeroOS/releases/tag/v0.7.0),
+1. ⬇️ From the [v0.7.1 release](https://github.com/therezor/CardPuterZeroOS/releases/tag/v0.7.1),
    download `gh0st-release-DATE.img.xz`.
 2. 🍓 In Imager, pick **Raspberry Pi Zero 2 W** as the device, then
    **Use custom** as the OS, and choose the `.img.xz`. Don't unpack it.
@@ -180,7 +179,7 @@ too.
 
 No app gets root on Gh0st OS, so a third-party app that runs `sudo` fails.
 An app that needs root is poorly designed: report it to its developer.
-[skills/gh0st-app](skills/gh0st-app) shows them how to work without root.
+The [app skills](skills/README.md) show them how to work without root.
 
 As a temporary fix, if you trust the app:
 
@@ -199,7 +198,7 @@ As a temporary fix, if you trust the app:
 
 ## 🚧 Status
 
-**v0.7.0 is a beta.** It runs every day on our test device, but it can
+**v0.7.1 is a beta.** It runs every day on our test device, but it can
 still break. Apps built on SDK v1 keep working. To report a bug,
 open an issue with the Build from Settings > About. The
 [tester notes](docs/beta.md) list what else to include.
@@ -224,10 +223,28 @@ GH0ST_HOST=<user>@<device> scripts/deploy.sh                # install on a devic
   [C and C++](docs/sdk-c.md) or [Python](docs/sdk-python.md).
 - 🎨 [docs/design.md](docs/design.md): the design system.
 - 📦 [docs/apps.md](docs/apps.md): what the shell gives any app.
-- 🧩 [skills/gh0st-app](skills/gh0st-app): build an app for stock and Gh0st, in any language. A drop-in skill for AI agents too.
 - 🔄 [docs/updates.md](docs/updates.md): the update engine and the apt repo.
 - 🖥️ [docs/panel-driver.md](docs/panel-driver.md): how a frame reaches the panel.
 - 🤝 [CONTRIBUTING.md](CONTRIBUTING.md): send a pull request (to `dev`).
+
+### 🧩 App skills for AI assistants
+
+Three drop-in skills teach Claude Code, Codex, Cursor and other assistants
+to make CardputerZero apps that run on M5's own system and on Gh0st OS, in
+any language, light on memory and battery:
+
+- **[gh0st-app](skills/gh0st-app)** makes a new app, from a starter in
+  Python, C++ or Rust.
+- **[gh0st-app-port](skills/gh0st-app-port)** fixes an app you already
+  have, M5's LVGL template included.
+- **[gh0st-app-audit](skills/gh0st-app-audit)** checks an app and lists
+  what to fix.
+
+Download
+[gh0st-app-skills.zip](https://github.com/therezor/CardPuterZeroOS/releases/latest/download/gh0st-app-skills.zip);
+[skills/README.md](skills/README.md) shows how to set them up. The
+checker, `tools/gh0st-app-check` in the gh0st-app skill, checks a source
+tree or a `.deb`. With `--device` it runs on the CardputerZero itself.
 
 ## 📜 Licenses
 
