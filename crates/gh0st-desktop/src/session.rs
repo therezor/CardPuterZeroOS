@@ -101,8 +101,9 @@ fn quote(s: &str) -> String {
     format!("'{}'", s.replace('\'', "'\\''"))
 }
 
-/// The file autostart writes into: the display's socket name, then sway's
-/// IPC socket, one a line, for the Desktop app to connect to.
+/// The file autostart writes into: the display's socket name, sway's IPC
+/// socket, then Xwayland's display, one a line, for the Desktop app to
+/// connect to and hand on.
 pub const DISPLAY_FILE: &str = "display";
 /// The script sway runs once it is up.
 pub const AUTOSTART: &str = "autostart";
@@ -113,10 +114,40 @@ pub fn autostart(run: &Path) -> String {
     let tmp = run.join(format!("{DISPLAY_FILE}.new"));
     format!(
         "# Written by gh0st-desktop at each start.\n\
-         printf '%s\\n%s\\n' \"$WAYLAND_DISPLAY\" \"$SWAYSOCK\" > {tmp} && mv {tmp} {file}\n",
+         printf '%s\\n%s\\n%s\\n' \"$WAYLAND_DISPLAY\" \"$SWAYSOCK\" \"$DISPLAY\" > {tmp} && mv {tmp} {file}\n",
         tmp = quote(&tmp.to_string_lossy()),
         file = quote(&file.to_string_lossy()),
     )
+}
+
+/// Where the session is, as autostart wrote it.
+#[derive(Debug, PartialEq)]
+pub struct Where {
+    /// The Wayland socket's name in the runtime folder.
+    pub wayland: String,
+    pub ipc: Option<PathBuf>,
+    /// Xwayland's display, for X11 apps.
+    pub x11: Option<String>,
+}
+
+impl Where {
+    pub fn parse(text: &str) -> Where {
+        let mut lines = text.lines().map(str::trim);
+        Where {
+            wayland: lines.next().unwrap_or_default().to_string(),
+            ipc: lines.next().filter(|p| !p.is_empty()).map(PathBuf::from),
+            x11: lines.next().and_then(x11_display),
+        }
+    }
+}
+
+/// `DISPLAY` as sway sets it for Xwayland: a local display, `:N` or
+/// `:N.S`. Anything else, a display over TCP say, is left out.
+pub fn x11_display(s: &str) -> Option<String> {
+    let rest = s.strip_prefix(':')?;
+    let (n, screen) = rest.split_once('.').unwrap_or((rest, "0"));
+    let digits = |d: &str| !d.is_empty() && d.bytes().all(|b| b.is_ascii_digit());
+    (digits(n) && digits(screen)).then(|| s.to_string())
 }
 
 /// The environment sway runs in, and so every app it starts.
@@ -455,10 +486,42 @@ mod tests {
     }
 
     #[test]
-    fn autostart_writes_both_sockets_whole() {
+    fn autostart_writes_the_sockets_and_x_display_whole() {
         let a = autostart(Path::new("/run/user/1000/gh0st-desktop"));
-        assert!(a.contains("\"$WAYLAND_DISPLAY\" \"$SWAYSOCK\""));
+        assert!(a.contains("'%s\\n%s\\n%s\\n' \"$WAYLAND_DISPLAY\" \"$SWAYSOCK\" \"$DISPLAY\""));
         assert!(a.contains("> '/run/user/1000/gh0st-desktop/display.new' && mv"));
+    }
+
+    #[test]
+    fn where_reads_what_autostart_wrote() {
+        assert_eq!(
+            Where::parse("wayland-1\n/run/user/1000/sway-ipc.sock\n:0\n"),
+            Where {
+                wayland: "wayland-1".into(),
+                ipc: Some("/run/user/1000/sway-ipc.sock".into()),
+                x11: Some(":0".into()),
+            }
+        );
+        // Without Xwayland sway leaves DISPLAY unset; an older file has
+        // two lines.
+        for text in ["wayland-1\n/s.sock\n\n", "wayland-1\n/s.sock\n"] {
+            let w = Where::parse(text);
+            assert_eq!(w.x11, None);
+            assert_eq!(w.ipc, Some("/s.sock".into()));
+        }
+        assert_eq!(Where::parse("wayland-1\n\n").ipc, None);
+    }
+
+    #[test]
+    fn only_a_local_x_display_is_handed_on() {
+        assert_eq!(x11_display(":0").as_deref(), Some(":0"));
+        assert_eq!(x11_display(":12").as_deref(), Some(":12"));
+        assert_eq!(x11_display(":1.0").as_deref(), Some(":1.0"));
+        for bad in [
+            "", ":", "0", ":x", ":1.", ":.0", "host:0", "unix:0", ":0 -ac",
+        ] {
+            assert_eq!(x11_display(bad), None, "{bad:?}");
+        }
     }
 
     #[test]

@@ -34,6 +34,8 @@ pub struct Real {
     /// sway's IPC, for floating and fullscreen.
     ipc: Option<sway::Ipc>,
     display: Option<String>,
+    /// Xwayland's display, for the X11 apps it opens.
+    x11: Option<String>,
     #[cfg(target_os = "linux")]
     uevents: Option<gh0st_core::status::Watch>,
     connected: bool,
@@ -120,12 +122,14 @@ fn device_apps() -> Vec<apps::App> {
         .collect()
 }
 
-/// The command that starts `app` on the TV at `display`: in its sandbox,
-/// in its own cgroup beside the Desktop's, with the session's env. Fails
-/// closed: an app expected in its sandbox never starts outside it.
+/// The command that starts `app` on the TV at `display`, with Xwayland's
+/// `x11` display for an X11 app: in its sandbox, in its own cgroup beside
+/// the Desktop's, with the session's env. Fails closed: an app expected
+/// in its sandbox never starts outside it.
 pub fn command(
     paths: &Paths,
     display: &str,
+    x11: Option<&str>,
     cgroups: Option<&sandbox::Cgroups>,
     app: &Entry,
 ) -> Result<Command, String> {
@@ -154,7 +158,6 @@ pub fn command(
         )
         .env("WAYLAND_DISPLAY", display)
         .env("PULSE_PROP", format!("gh0st.app={}", app.id))
-        .env_remove("DISPLAY")
         // Our link to the shell is ours alone, and sway's IPC runs any
         // command: an app gets neither.
         .env_remove(gh0st_core::link::ENV)
@@ -170,6 +173,11 @@ pub fn command(
     if std::env::var_os("LANG").is_none() {
         cmd.env("LANG", "C.UTF-8");
     }
+    // An X11 app, VLC say, finds Xwayland's socket in /tmp/.X11-unix.
+    match x11 {
+        Some(d) => cmd.env("DISPLAY", d),
+        None => cmd.env_remove("DISPLAY"),
+    };
     if let Some(cg) = cgroups.and_then(|c| c.make(app.id)) {
         join_cgroup(&mut cmd, &cg).map_err(|e| e.to_string())?;
     }
@@ -313,6 +321,7 @@ impl Real {
             client: None,
             ipc: None,
             display: None,
+            x11: None,
             #[cfg(target_os = "linux")]
             uevents: gh0st_core::status::Watch::uevents().ok(),
             connected: hdmi_connected(Path::new(DRM)),
@@ -605,7 +614,7 @@ impl Real {
     }
 
     /// Connects once autostart has written where: the display's name,
-    /// then sway's IPC socket.
+    /// sway's IPC socket and Xwayland's display.
     fn try_connect(&mut self) {
         let (Some(paths), None) = (&self.paths, &self.client) else {
             return;
@@ -613,9 +622,11 @@ impl Real {
         let Ok(text) = std::fs::read_to_string(paths.run.join(session::DISPLAY_FILE)) else {
             return;
         };
-        let mut lines = text.lines().map(str::trim);
-        let name = lines.next().unwrap_or_default().to_string();
-        let ipc = lines.next().filter(|p| !p.is_empty()).map(PathBuf::from);
+        let session::Where {
+            wayland: name,
+            ipc,
+            x11,
+        } = session::Where::parse(&text);
         let Some(runtime) = paths.run.parent() else {
             return;
         };
@@ -646,6 +657,7 @@ impl Real {
                 }
                 self.refresh_bar();
                 self.display = Some(name);
+                self.x11 = x11;
                 self.dir = None;
                 // Just started: in use until idle for the panel's dark time.
                 self.active = true;
@@ -958,6 +970,7 @@ impl Tv for Real {
         }
         self.dir = None;
         self.display = None;
+        self.x11 = None;
         self.stopping = false;
         // sway started each app in a session of its own; as our orphans
         // they are ours to end.
@@ -998,7 +1011,13 @@ impl Tv for Real {
         let (Some(paths), Some(display)) = (&self.paths, &self.display) else {
             return Err("The desktop isn't up.".into());
         };
-        let mut cmd = command(paths, display, self.cgroups.as_ref(), app)?;
+        let mut cmd = command(
+            paths,
+            display,
+            self.x11.as_deref(),
+            self.cgroups.as_ref(),
+            app,
+        )?;
         cmd.spawn()
             .map_err(|e| format!("{} didn't start: {e}", app.label))?;
         self.show_opening(app.label);

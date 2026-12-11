@@ -251,6 +251,13 @@ on the VPU (`--hwdec=v4l2m2m-copy`) and draws through shared memory. Each
 runs in the app sandbox, in a cgroup of its own named for it
 (`app-foot`), with the Wayland socket and no device input or display.
 
+X11 apps, such as VLC, open through Xwayland. Every app on the TV gets
+`DISPLAY`, which sway's autostart writes beside the Wayland socket's
+name. X11 keeps no walls between its clients, and its socket in
+`/tmp/.X11-unix` is open to every sandbox: while the desktop runs, any
+app on the device can connect and read an X11 app's keys and windows.
+Wayland apps' keys and windows stay out of its reach.
+
 ## Device apps on the TV
 
 The Apps view lists the device's own apps after the desktop's, ours and

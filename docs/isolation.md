@@ -96,8 +96,11 @@ reads those drop-ins at each launch (`sandbox::bridges`).
 - Desktop (`X-Gh0st-Sandbox=false`), and sway and swaybg under it. The
   apps it opens on the TV run sandboxed, each in its own cgroup, with
   only the Wayland socket from the runtime folder: not sway's IPC socket,
-  which runs any command (`desktop.md`). A device app on the TV gets a
-  virtual panel and keyboard bound over the device's own.
+  which runs any command (`desktop.md`). They also get Xwayland's
+  `DISPLAY`. Its socket in `/tmp/.X11-unix` is open to every sandbox, so
+  while the desktop runs any app can read an X11 app's keys and windows.
+  A device app on the TV gets a virtual panel and keyboard bound over the
+  device's own.
 - Kali (`kali.md`): its tile runs `gh0st kali` in the Terminal, which asks
   sudo for the password. What runs in Kali is the user's root, in its own
   mount and PID namespaces, on the host's network.

@@ -41,7 +41,11 @@ fn main() -> ExitCode {
                 return ExitCode::FAILURE;
             };
             let cg = gh0st_core::sandbox::Cgroups::of_shell();
-            match real::command(&paths, &display, cg.as_ref(), app) {
+            // sway sets DISPLAY for what it starts while Xwayland is on.
+            let x11 = std::env::var("DISPLAY")
+                .ok()
+                .and_then(|d| session::x11_display(&d));
+            match real::command(&paths, &display, x11.as_deref(), cg.as_ref(), app) {
                 Ok(mut cmd) => {
                     use std::os::unix::process::CommandExt;
                     let e = cmd.exec();
