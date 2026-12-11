@@ -11,8 +11,9 @@ if [ "$1" = configure ] && [ -d /run/systemd/system ]; then
         gh0st-root.conf || true
     systemctl enable --now gh0st-root.socket >/dev/null 2>&1 || true
 fi
-# Apps no longer get root (docs/isolation.md): older versions' grant list
-# goes. dpkg already took their PAM profile, sudoers file and sudo shim.
+# Older versions' root grants go: they skipped the password. Root access
+# keeps its own list, /etc/gh0st/root (docs/isolation.md). dpkg already
+# took their PAM profile, sudoers file and sudo shim.
 # The Store pins no Debian package out any more.
 if [ "$1" = configure ]; then
     rm -f /etc/gh0st/root-apps /etc/apt/preferences.d/gh0st-store.pref

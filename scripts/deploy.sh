@@ -158,7 +158,7 @@ remote 'set -e
     # Running Network tools, for the top bar: there before the shell starts.
     sudo install -m 644 /tmp/gh0st-nettools.tmpfiles /usr/lib/tmpfiles.d/gh0st-nettools.conf
     sudo systemd-tmpfiles --create /usr/lib/tmpfiles.d/gh0st-nettools.conf
-    # Root access: socket, helper unit, the mark's folder, the PATH sudo.
+    # Root access: socket, helper unit, the folder of marks, the PATH sudo.
     sudo install -m 644 -t /usr/lib/systemd/system /tmp/gh0st-root-units/gh0st-root.socket \
         /tmp/gh0st-root-units/gh0st-root@.service
     sudo install -m 644 /tmp/gh0st-root-units/gh0st-root.tmpfiles /usr/lib/tmpfiles.d/gh0st-root.conf

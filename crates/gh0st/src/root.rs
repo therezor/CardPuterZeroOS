@@ -57,7 +57,8 @@ fn refuse(why: impl Into<String>) -> i32 {
 struct Run {
     stem: String,
     pidns: u64,
-    /// The namespace's pid 1 as the host sees it: `PID:START`.
+    /// The process heading the run as the host sees it: `PID:START`
+    /// ([`run_head`]).
     init: String,
     cgroup: String,
 }
@@ -164,7 +165,7 @@ fn ask_lock() -> Option<std::fs::File> {
 fn run_of(stem: &str, pid: i32) -> Option<Run> {
     use std::os::unix::fs::MetadataExt;
     let pidns = std::fs::metadata(format!("/proc/{pid}/ns/pid")).ok()?.ino();
-    let init = ns_init(pid)?;
+    let init = run_head(pid, &proc_of)?;
     let body = std::fs::read_to_string(format!("/proc/{pid}/cgroup")).ok()?;
     let cgroup = body
         .lines()
@@ -178,24 +179,58 @@ fn run_of(stem: &str, pid: i32) -> Option<Run> {
     })
 }
 
-/// `PID:START` of the first process of `pid`'s PID namespace, found up its
-/// parents: an orphan's parent there is that process too.
-fn ns_init(pid: i32) -> Option<String> {
+/// What [`run_head`] reads of a process.
+struct Proc {
+    ppid: i32,
+    /// Pid 1 of a PID namespace below the host's.
+    ns_init: bool,
+    cgroup: String,
+    start: u64,
+}
+
+fn proc_of(pid: i32) -> Option<Proc> {
+    let status = std::fs::read_to_string(format!("/proc/{pid}/status")).ok()?;
+    let field = |k: &str| status.lines().find_map(|l| l.strip_prefix(k));
+    let ids: Vec<&str> = field("NSpid:")?.split_whitespace().collect();
+    let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+    let cgroup = std::fs::read_to_string(format!("/proc/{pid}/cgroup")).ok()?;
+    Some(Proc {
+        ppid: field("PPid:")?.trim().parse().ok()?,
+        ns_init: ids.len() > 1 && ids.last() == Some(&"1"),
+        cgroup: cgroup
+            .lines()
+            .find_map(|l| l.strip_prefix("0::"))?
+            .to_string(),
+        start: start_time(&stat)?,
+    })
+}
+
+/// `PID:START` of the process that heads `pid`'s run: in a sandbox, pid 1
+/// of its PID namespace (an orphan's parent there too); outside one, the
+/// topmost of its parents still in its cgroup, which the shell started.
+fn run_head(pid: i32, read: &dyn Fn(i32) -> Option<Proc>) -> Option<String> {
+    let first = read(pid)?;
+    let mut top = (pid, first.start);
+    let mut cur = first;
     let mut p = pid;
     for _ in 0..64 {
-        let status = std::fs::read_to_string(format!("/proc/{p}/status")).ok()?;
-        let field = |k: &str| status.lines().find_map(|l| l.strip_prefix(k));
-        let ids: Vec<&str> = field("NSpid:")?.split_whitespace().collect();
-        if ids.len() > 1 && ids.last() == Some(&"1") {
-            let stat = std::fs::read_to_string(format!("/proc/{p}/stat")).ok()?;
-            return Some(format!("{p}:{}", start_time(&stat)?));
+        if cur.ns_init {
+            return Some(format!("{p}:{}", cur.start));
         }
-        p = field("PPid:")?.trim().parse().ok()?;
-        if p <= 1 {
-            return None;
+        let up = cur.ppid;
+        let parent = (up > 1).then(|| read(up)).flatten();
+        match parent {
+            Some(pp) if pp.cgroup == cur.cgroup || pp.ns_init => {
+                if pp.cgroup == cur.cgroup {
+                    top = (up, pp.start);
+                }
+                p = up;
+                cur = pp;
+            }
+            _ => break,
         }
     }
-    None
+    Some(format!("{}:{}", top.0, top.1))
 }
 
 /// Field 22 of `/proc/PID/stat`, after the command's closing bracket.
@@ -700,6 +735,46 @@ mod tests {
         let mut again = run("zero-net-mon", 7);
         again.init = "6510:9930".into();
         assert!(!take_grace(&mut gs, &again, 101));
+    }
+
+    #[test]
+    fn a_run_is_headed_by_its_namespace_or_the_top_of_its_cgroup() {
+        let app = "/u/gh0st.service/app-x";
+        let shell = "/u/gh0st.service";
+        let p = |ppid, ns_init, cgroup: &str, start| {
+            Some(Proc {
+                ppid,
+                ns_init,
+                cgroup: cgroup.into(),
+                start,
+            })
+        };
+        // In a sandbox: sudo 40 < sh 30 < pid 1 of the namespace, 20 <
+        // bwrap 10, all in the app's cgroup.
+        let boxed = |pid| match pid {
+            40 => p(30, false, app, 400),
+            30 => p(20, false, app, 300),
+            20 => p(10, true, app, 200),
+            10 => p(5, false, app, 100),
+            5 => p(1, false, shell, 50),
+            _ => None,
+        };
+        assert_eq!(run_head(40, &boxed).as_deref(), Some("20:200"));
+        // Outside one: no namespace, so the top of the cgroup, 10.
+        let open = |pid| match pid {
+            40 => p(30, false, app, 400),
+            30 => p(10, false, app, 300),
+            10 => p(5, false, app, 100),
+            5 => p(1, false, shell, 50),
+            _ => None,
+        };
+        assert_eq!(run_head(40, &open).as_deref(), Some("10:100"));
+        // A parent gone: the caller heads its own run.
+        let alone = |pid| match pid {
+            40 => p(30, false, app, 400),
+            _ => None,
+        };
+        assert_eq!(run_head(40, &alone).as_deref(), Some("40:400"));
     }
 
     #[test]

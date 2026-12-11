@@ -68,7 +68,12 @@ pub fn main(args: impl Iterator<Item = OsString>) -> i32 {
         return 1;
     }
     let code = match ask(&req) {
-        Ok(c) => c,
+        Ok(c) => {
+            // Asked and allowed: its notice is old news.
+            let _ =
+                gh0st_core::notify::remove(&gh0st_core::notify::user_dir(), "sudo", "root-asked");
+            c
+        }
         Err(Refused::NoGrant) => {
             eprintln!("sudo: Root access is off for this app: Settings > Apps");
             tell_user();
