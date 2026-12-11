@@ -7,6 +7,7 @@ import io
 import json
 import lzma
 import os
+import shutil
 import struct
 import tarfile
 import tempfile
@@ -126,6 +127,59 @@ class Fixtures(unittest.TestCase):
             self.assertEqual(len(errors), 1, (name, errors))
             self.assertIn("Maintainer is the template's", errors[0])
             self.assertEqual(r["warnings"], 0, (name, messages(r)))
+
+
+class FalseAlarms(unittest.TestCase):
+    def app(self, d, depends, files):
+        os.makedirs(os.path.join(d, "DEBIAN"))
+        with open(os.path.join(d, "DEBIAN/control"), "w") as f:
+            f.write("Package: quiet\nVersion: 1\nArchitecture: all\n"
+                    "Maintainer: Ada <ada@example.org>\nDepends: %s\nDescription: x\n" % depends)
+        for name, text in files.items():
+            os.makedirs(os.path.dirname(os.path.join(d, name)) or d, exist_ok=True)
+            with open(os.path.join(d, name), "w") as f:
+                f.write(text)
+        return run(d)
+
+    def test_words_that_are_not_commands(self):
+        with tempfile.TemporaryDirectory() as d:
+            code, r = self.app(d, "python3", {"app.py": (
+                'KINDS = {"xz": 1, "zip": 2}\n'
+                'if field == "ssh":\n    print("zip files are fine")\n')})
+            self.assertEqual(r["errors"] + r["warnings"], 0, messages(r))
+
+    def test_a_command_the_app_runs(self):
+        with tempfile.TemporaryDirectory() as d:
+            code, r = self.app(d, "python3", {"app.py": 'subprocess.run(["zip", "-r", "a", "b"])\n'})
+            self.assertIn("zip is not in Depends", "\n".join(messages(r, "warning")))
+
+    def test_an_optional_import(self):
+        with tempfile.TemporaryDirectory() as d:
+            code, r = self.app(d, "python3", {"app.py": "try:\n    import numpy\nexcept ImportError:\n    numpy = None\n"})
+            self.assertEqual(r["errors"], 0, messages(r))
+            self.assertIn("python3-numpy", "\n".join(messages(r, "warning")))
+
+    def test_build_scripts_need_no_python(self):
+        with tempfile.TemporaryDirectory() as d:
+            code, r = self.app(d, "libc6", {"scripts/gen.py": "import yaml\n", "main.c": "int main(){}\n"})
+            self.assertEqual(r["errors"] + r["warnings"], 0, messages(r))
+
+    def test_a_font_through_its_parent_package(self):
+        with tempfile.TemporaryDirectory() as d:
+            code, r = self.app(d, "python3, python3-pil, fonts-dejavu-core", {"app.py": (
+                "from PIL import ImageFont\n"
+                "try:\n    f = ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf', 12)\n"
+                "except OSError:\n    f = ImageFont.load_default()\n")})
+            self.assertEqual(r["errors"] + r["warnings"], 0, messages(r))
+
+    def test_the_skills_folder_inside_an_app(self):
+        with tempfile.TemporaryDirectory() as d:
+            app = os.path.join(d, "app")
+            shutil.copytree(os.path.join(FIXTURES, "good"), app)
+            shutil.copytree(os.path.join(HERE, "..", "..", ".."), os.path.join(app, "skills"),
+                            ignore=shutil.ignore_patterns("__pycache__"))
+            code, r = run(app)
+            self.assertEqual(r["errors"] + r["warnings"], 0, messages(r))
 
 
 class Deb(unittest.TestCase):

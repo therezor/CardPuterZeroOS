@@ -114,7 +114,7 @@ COMMANDS = {"status", "reset"}
 def handle(conn):
     pid, uid, gid = struct.unpack("3i", conn.getsockopt(
         socket.SOL_SOCKET, socket.SO_PEERCRED, 12))
-    if uid < 1000:
+    if not 1000 <= uid < 60000:  # people only, not system or dynamic users
         return
     words = conn.recv(256).decode("utf-8", "replace").split("\t")
     if words[0] not in COMMANDS or len(words) != 1:

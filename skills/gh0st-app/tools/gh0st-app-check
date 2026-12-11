@@ -190,6 +190,14 @@ COMMANDS = {
     "dbus-send": "dbus-bin", "busctl": "systemd", "festival": "festival",
 }
 
+# Trixie's t64 library names and the names before them.
+T64_OLD = {
+    "libpng16-16t64": "libpng16-16", "libasound2t64": "libasound2",
+    "libcurl4t64": "libcurl4", "libssl3t64": "libssl3",
+    "libglib2.0-0t64": "libglib2.0-0", "libreadline8t64": "libreadline8",
+    "libmpg123-0t64": "libmpg123-0", "libpcap0.8t64": "libpcap0.8",
+}
+
 # Packages only in Raspberry Pi's repo, not Debian's. An image may lack them.
 PI_ONLY = {
     "python3-lgpio", "python3-rpi-lgpio", "python3-picamera2", "rpicam-apps",
@@ -216,9 +224,10 @@ KNOWN_PATHS = [
     (r"/usr/share/fonts/opentype/noto/NotoSerifCJK-(Regular|Bold)\.ttc", "fonts-noto-cjk"),
     (r"/usr/share/fonts/opentype/noto/NotoSerifCJK-", "fonts-noto-cjk-extra"),
     (r"/usr/share/fonts/truetype/noto/NotoMono", "fonts-noto-mono"),
-    (r"/usr/share/fonts/truetype/noto/", "fonts-noto-core"),
+    (r"/usr/share/fonts/truetype/noto/NotoColorEmoji", "fonts-noto-color-emoji"),
+    (r"/usr/share/fonts/truetype/noto/Noto(Sans|Serif)-", "fonts-noto-core"),
     (r"/usr/share/fonts/truetype/dejavu/DejaVu(Sans|Serif)(-|\.)", "fonts-dejavu-core"),
-    (r"/usr/share/fonts/truetype/dejavu/DejaVuSansMono", "fonts-dejavu-mono"),
+    (r"/usr/share/fonts/truetype/dejavu/DejaVuSansMono", "fonts-dejavu-mono|fonts-dejavu-core"),
     (r"/usr/share/fonts/truetype/dejavu/", "fonts-dejavu-extra"),
     (r"/usr/share/fonts/truetype/liberation/", "fonts-liberation"),
     (r"/usr/share/fonts/truetype/freefont/", "fonts-freefont-ttf"),
@@ -366,10 +375,17 @@ def read_deb(path):
     return tree
 
 
+def is_skill_dir(path):
+    return os.path.isfile(os.path.join(path, "SKILL.md")) or \
+        os.path.isfile(os.path.join(path, "gh0st-app", "SKILL.md"))
+
+
 def read_source(root):
     tree = Tree("source", root)
+    depth = {}
     for dirpath, dirnames, filenames in os.walk(root):
-        dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS and not d.startswith(".")]
+        dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS and not d.startswith(".")
+                       and not is_skill_dir(os.path.join(dirpath, d))]
         for fn in filenames:
             full = os.path.join(dirpath, fn)
             rel = os.path.relpath(full, root).replace(os.sep, "/")
@@ -385,7 +401,9 @@ def read_source(root):
             tree.files[rel] = (st.st_mode, data)
             parts = rel.split("/")
             if len(parts) >= 2 and parts[-2] == "DEBIAN" and data is not None:
-                tree.control.setdefault(fn, data)
+                if fn not in tree.control or len(parts) < depth[fn]:
+                    tree.control[fn] = data
+                    depth[fn] = len(parts)
     return tree
 
 
@@ -489,6 +507,19 @@ def code_lines(text, ext):
         elif s.startswith("#") and not s.startswith("#!"):
             continue
         yield n, line
+
+
+BUILD_DIRS = {"scripts", "tools", "test", "tests", "ci", "docs", "doc", "examples",
+              "cmake", "packaging", "debian", "benchmarks", "bench"}
+
+
+def build_only(path):
+    """Source files that build or test the app but never ship in it."""
+    parts = path.split("/")
+    base = parts[-1]
+    if base in ("setup.py", "conftest.py", "noxfile.py", "fabfile.py") or base.startswith("test_"):
+        return True
+    return any(d in BUILD_DIRS for d in parts[:-1]) and not path.startswith("usr/")
 
 
 def ext_of(path):
@@ -598,11 +629,20 @@ class Checker:
         return found
 
     def has(self, pkg):
-        return pkg in self.depends or pkg in ESSENTIAL or pkg == self.package
+        """pkg may list alternatives as a|b: any one of them is enough."""
+        for alt in pkg.split("|"):
+            if alt in self.depends or alt in ESSENTIAL or alt == self.package:
+                return True
+            old = T64_OLD.get(alt)
+            if old and old in self.depends:
+                return True
+        return False
 
-    def need(self, pkg, where, why):
+    def need(self, pkg, where, why, level="error"):
         if not self.has(pkg):
-            self.used_packages.setdefault(pkg, (where, why))
+            prev = self.used_packages.get(pkg)
+            if prev is None or (prev[2] != "error" and level == "error"):
+                self.used_packages[pkg] = (where, why, level)
 
     # where files go
     def check_layout(self):
@@ -613,6 +653,10 @@ class Checker:
             top = p.split("/")
             if stat.S_ISDIR(mode):
                 continue
+            junk = {".DS_Store", ".venv", ".git", "venv", "node_modules"}
+            if any(part in junk for part in top):
+                self.r.warn("layout", p, "A file from the build machine went into the package.",
+                            "Exclude it in build-deb.sh.")
             if p.startswith("usr/local/"):
                 self.r.error("layout", p, "Nothing goes in /usr/local.")
             elif top[0] in ("root", "home", "tmp", "var", "boot"):
@@ -630,8 +674,11 @@ class Checker:
                 if p.startswith(shared) and pkg:
                     name = p[len(shared):].split("/")[0]
                     if not name.startswith(pkg):
-                        self.r.error("layout", p,
-                                     "Files in a shared folder must start with the package name (%s)." % pkg)
+                        self.r.warn("layout", p,
+                                    "Name files in a shared folder after the package (%s). "
+                                    "Another app may ship the same name, and M5's Store checks it." % pkg)
+            if len(top) == 2 and top[0] == "etc" and pkg and not top[1].startswith(pkg):
+                self.r.warn("layout", p, "Name files in /etc after the package (%s)." % pkg)
             if mode & (stat.S_ISUID | stat.S_ISGID) and stat.S_ISREG(mode):
                 self.r.error("root", p, "This file is setuid or setgid.",
                              "Drop the bit. Move the privileged work into a helper (reference/services.md).")
@@ -721,6 +768,9 @@ class Checker:
         if first in ("sudo", "pkexec", "doas", "su"):
             self.r.error("root", w, "Exec starts with %s. No app gets root." % first,
                          "Run as the user. Move the privileged part into a helper (reference/services.md).")
+        elif "/" in first and not first.startswith("/"):
+            self.r.warn("desktop", w, "Exec starts with a relative path. It works only from /usr/share/APPLaunch.",
+                        "Use the absolute path, /usr/share/APPLaunch/%s." % first)
         elif not first.startswith("/") and first not in EXEC_WORDS:
             self.r.error("desktop", w, "Exec must start with an absolute path or one of %s." % ", ".join(sorted(EXEC_WORDS)),
                          "Use /usr/share/APPLaunch/bin/<app>.")
@@ -770,6 +820,8 @@ class Checker:
             self.scan_code(p, text, e if e else ".sh")
 
     def scan_code(self, p, text, e):
+        if self.t.kind == "source" and build_only(p):
+            return
         py = e == ".py" or (e == ".sh" and text.startswith("#!") and "python" in text.split("\n", 1)[0])
         cxx = e in (".c", ".h", ".cc", ".cpp", ".cxx", ".hpp", ".hh")
         sh = e in (".sh", ".bash") and not py
@@ -785,8 +837,12 @@ class Checker:
             if re.search(r"(geteuid|getuid)\s*\(\s*\)\s*(!=|==)\s*0", line):
                 self.r.warn("root", w, "Checks for root. The app never has it.")
             if re.search(r"/dev/fb[0-9]", line):
-                self.r.error("device", w, "Hardcoded /dev/fbN. The number changes.",
-                             "Open $LV_LINUX_FBDEV_DEVICE, then /dev/fb_lcd.")
+                if "FBDEV_DEVICE" in line:
+                    self.r.warn("device", w, "Falls back to /dev/fbN when the variable is unset.",
+                                "Fall back to /dev/fb_lcd.")
+                else:
+                    self.r.error("device", w, "Hardcoded /dev/fbN. The number changes.",
+                                 "Open $LV_LINUX_FBDEV_DEVICE, then /dev/fb_lcd.")
             if re.search(r"/dev/input/event[0-9]", line):
                 self.r.error("device", w, "Hardcoded /dev/input/eventN.",
                              "Open $LV_LINUX_KEYBOARD_DEVICE, then /dev/input/cardputer-zero-internal, "
@@ -858,7 +914,9 @@ class Checker:
                             "Find it on packages.debian.org (trixie, arm64), often python3-%s, and add it "
                             "to Depends. Or vendor it inside the app." % mod.lower())
             return
-        self.need(pkg, w, "imports %s" % mod)
+        indented = line[:1] in (" ", "\t")
+        self.need(pkg, w, "imports %s" % mod + (" (inside a block: if it is optional, fall back)" if indented else ""),
+                  "warning" if indented else "error")
         self.need("python3", w, "Python code")
 
     def local_module(self, p, mod):
@@ -875,12 +933,21 @@ class Checker:
             self._local = names
         return mod in self._local or mod.startswith("gh0st_app")
 
+    RUNS = re.compile(r"subprocess|Popen|check_output|check_call|os\.system|os\.exec|os\.spawn|"
+                      r"\bsystem\s*\(|\bpopen\s*\(|\bexecl?v?p?e?\s*\(|Command::new|exec\.Command|"
+                      r"\brun\s*\(\s*\[|\bcall\s*\(\s*\[")
+
     def scan_commands(self, w, line, py, sh):
+        if not sh and not self.RUNS.search(line):
+            return
         for cmd, pkg in COMMANDS.items():
-            pat = r"""(['"])%s\1|['"]%s\s""" % (re.escape(cmd), re.escape(cmd)) if not sh else \
-                  r"(^|\s|\$\(|`|exec\s)%s(\s|$)" % re.escape(cmd)
+            c = re.escape(cmd)
+            if sh:
+                pat = r"(^\s*|\$\(\s*|`\s*|\|\s*|&&\s*|;\s*|\bexec\s+|\bthen\s+|\bdo\s+)%s(\s|$|\))" % c
+            else:
+                pat = r"""[\[(,]\s*(['"])%s\1|['"]%s\s""" % (c, c)
             if re.search(pat, line):
-                self.need(pkg, w, "runs %s" % cmd)
+                self.need(pkg, w, "runs %s" % cmd, "warning")
 
     def scan_paths(self, p, text, n=None):
         for m in SHARED_PATH.finditer(text):
@@ -990,7 +1057,7 @@ class Checker:
                         if u in ("||", "true", "&&"):
                             break
                         full = u if "." in u else u + ".service"
-                        mine = full in shipped
+                        mine = full in shipped or (self.package and full.startswith(self.package))
                         if verb in ("mask", "disable", "stop") and not mine:
                             self.r.error("install", w, "%s on %s, which this package doesn't ship." % (verb, u),
                                          "Never stop or mask other packages' services.")
@@ -1064,31 +1131,37 @@ class Checker:
                     self.r.note("deps", w, "Opens %s: which package owns it?" % path,
                                 "Run this check with --device on a CardputerZero, or look it up on "
                                 "packages.debian.org, then add the package to Depends.")
-        has_py = any(p.endswith(".py") for p in self.t.files)
+        has_py = any(p.endswith(".py") and not build_only(p) for p in self.t.files)
         if has_py:
             self.need("python3", "*.py", "Python code")
-        for pkg, (where, why) in sorted(self.used_packages.items()):
+        for pkg, (where, why, level) in sorted(self.used_packages.items()):
             if self.has(pkg):
                 continue
-            alt = {"libpng16-16t64": "libpng16-16", "libasound2t64": "libasound2",
-                   "libcurl4t64": "libcurl4", "libssl3t64": "libssl3",
-                   "libglib2.0-0t64": "libglib2.0-0", "libreadline8t64": "libreadline8",
-                   "libmpg123-0t64": "libmpg123-0", "libpcap0.8t64": "libpcap0.8"}.get(pkg)
-            if alt and alt in self.depends:
-                continue
-            self.r.error("deps", where, "%s: %s is not in Depends." % (why[:1].upper() + why[1:], pkg),
-                         "Add %s to Depends. Only Debian's Essential packages may be assumed." % pkg)
+            name = pkg.split("|")[0]
+            self.r.add(level, "deps", where, "%s: %s is not in Depends." % (why[:1].upper() + why[1:], name),
+                       "Add %s to Depends. Only Debian's Essential packages may be assumed." % name)
 
     # on the device
     def check_device(self):
         if not shutil.which("dpkg-query"):
             self.r.error("deps", "--device", "dpkg is not here. Run --device on the CardputerZero.")
             return
+        missing = [d for d in sorted(self.depends) if d != self.package and not dpkg_installed(d)]
+        if missing:
+            self.r.note("deps", "--device", "Not installed here: %s. Install the app first "
+                        "(sudo apt install ./app.deb), then run this again." % ", ".join(missing))
+        fallbacks = set()
+        for p, uses in self.font_uses.items():
+            if any(pkg and self.has(pkg) for _, pkg, _ in uses):
+                fallbacks |= {path for path, pkg, _ in uses if not (pkg and self.has(pkg))}
         for path, where in sorted(self.used_paths.items()):
+            if path in fallbacks:
+                continue
             owner = dpkg_owner(path)
             if owner is None:
-                self.r.error("deps", where, "No installed package owns %s." % path,
-                             "It may exist only on one image. Find its package or ship the file.")
+                level = "warning" if missing else "error"
+                self.r.add(level, "deps", where, "No installed package owns %s." % path,
+                           "It may exist only on one image. Find its package or ship the file.")
             elif not self.has(owner):
                 self.r.error("deps", where, "%s comes from %s, not in Depends." % (path, owner),
                              "Add %s to Depends." % owner)
@@ -1117,8 +1190,15 @@ class Checker:
             units = package_units(pkg, pkg in new)
             for u in units:
                 self.r.warn("service", "Depends",
-                            "%s brings %s, which may run all day." % (pkg, u),
+                            "%s has %s. Unless the image runs it already, the app adds a service "
+                            "that may run all day." % (pkg, u),
                             "Prefer a package without a daemon. If it is the point, say so in the listing.")
+
+
+def dpkg_installed(pkg):
+    r = subprocess.run(["dpkg-query", "-W", "-f", "${Status}", pkg], stdout=subprocess.PIPE,
+                       stderr=subprocess.DEVNULL, text=True)
+    return r.returncode == 0 and r.stdout.endswith("installed")
 
 
 def dpkg_owner(path):

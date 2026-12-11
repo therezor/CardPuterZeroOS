@@ -88,6 +88,8 @@ No variable gives the screen size. Ask the driver.
 - Read `struct input_event` from the keyboard node: 24 bytes on arm64,
   `llHHi` in Python's `struct`. Type 1 is a key. Value 1 is down, 0 up,
   2 a repeat. Ignore other types, `EV_MSC` included.
+- Other keys send the standard Linux codes (`linux/input-event-codes.h`):
+  Space is 57, A is 30, Enter 28, Esc 1.
 - Fn and Sym are applied by the driver. Fn+F, Fn+X, Fn+Z and Fn+C arrive as
   Up, Down, Left and Right. Fn+K arrives as Home (102). Fn itself is 389
   (`KEY_DVD`), Sym is 383 (`KEY_CD`). Sym keys send codes listed in

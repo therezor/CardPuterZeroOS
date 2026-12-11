@@ -11,6 +11,7 @@ usr/share/APPLaunch/applications/myapp.desktop
 usr/share/APPLaunch/bin/myapp                 launcher script, 0755
 usr/share/APPLaunch/apps/myapp/...            your code
 usr/share/APPLaunch/share/images/myapp.png    the icon
+usr/share/doc/myapp/copyright                 your licence
 usr/share/doc/myapp/gh0st-app-NOTICES.txt     an SDK app: the SDK's licences
 ```
 

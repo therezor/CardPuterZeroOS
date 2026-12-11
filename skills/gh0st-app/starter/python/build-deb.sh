@@ -30,7 +30,8 @@ install -m 0644 DEBIAN/control "$root/DEBIAN/control"
 install -m 0644 "$pkg.desktop" "$root/usr/share/APPLaunch/applications/$pkg.desktop"
 tar -cf - --exclude ./DEBIAN --exclude ./vendor --exclude ./build-deb.sh \
   --exclude ./README.md --exclude ./icon.png --exclude "./*.desktop" --exclude "./*.deb" \
-  --exclude ./.gitignore --exclude ./frames --exclude __pycache__ . | tar -xf - -C "$app"
+  --exclude ./.gitignore --exclude ./frames --exclude __pycache__ \
+  --exclude ./.venv --exclude .DS_Store --exclude "./*.md" . | tar -xf - -C "$app"
 install -m 0644 "$kit"/python/gh0st_app/*.py "$kit/python/gh0st_app/py.typed" "$app/vendor/gh0st_app/"
 # Beside the package, where gh0st_app looks first.
 install -m 0644 "$kit/lib/libgh0st_app.so.1" "$app/vendor/gh0st_app/libgh0st_app.so.1"

@@ -57,9 +57,10 @@ type (on Windows, `py` instead of `python3`):
 python3 skills/gh0st-app/tools/gh0st-app-check path/to/your-app
 ```
 
-You can give it your app's folder or its `.deb` file. "Pass" means it
-found nothing. Each `ERROR` line says what is wrong and how to fix it.
-Fix every one before you share the app.
+You can give it your app's folder or its `.deb` file. It ends with
+"Pass" when it found no errors. Each `ERROR` line says what is wrong and
+how to fix it: fix every one before you share the app. Read each `WARN`
+line too.
 
 ## Update
 

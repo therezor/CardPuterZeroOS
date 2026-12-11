@@ -5,7 +5,8 @@ LVGL 9.5 with CMake and CPack. Many Store apps start from it. Built as it
 comes, it breaks five rules. Fix each one before you ship. Paths below
 are the template's.
 
-Run `tools/gh0st-app-check` on your source folder: it finds all five.
+`tools/gh0st-app-check` finds the first four in the source folder. The
+fifth shows when you check the built `.deb`.
 
 ## 1. The screen: `/dev/fb0` at build time
 
@@ -122,7 +123,10 @@ while (running) {
 }
 ```
 
-`keypad_fd` is the fd `create_keypad_from_fd` keeps. In event mode LVGL
+`keypad` and `keypad_fd` live in `src/platform/linux_input.cpp`, in the
+`EvdevKeypad` that `create_keypad_from_fd` makes: have `init_key_input`
+hand both back to `app.cpp`. The desktop build (`USE_DESKTOP`) has no
+keypad fd: keep its old loop under `#if USE_DESKTOP`. In event mode LVGL
 reads a keypad only when you call `lv_indev_read`, so its own long press
 and key repeat stop. If the app uses them, switch the keypad to
 `LV_INDEV_MODE_TIMER` while a key is down and back to event mode when

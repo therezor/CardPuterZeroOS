@@ -24,7 +24,8 @@ install -m 0644 DEBIAN/control "$root/DEBIAN/control"
 install -m 0644 "$pkg.desktop" "$root/usr/share/APPLaunch/applications/$pkg.desktop"
 tar -cf - --exclude ./DEBIAN --exclude ./build-deb.sh --exclude ./README.md \
   --exclude ./icon.png --exclude "./*.desktop" --exclude "./*.deb" \
-  --exclude ./.gitignore --exclude ./frames --exclude __pycache__ . | tar -xf - -C "$app"
+  --exclude ./.gitignore --exclude ./frames --exclude __pycache__ \
+  --exclude ./.venv --exclude .DS_Store --exclude "./*.md" . | tar -xf - -C "$app"
 install -m 0644 icon.png "$root/usr/share/APPLaunch/share/images/$pkg.png"
 cat > "$root/usr/share/APPLaunch/bin/$pkg" <<SH
 #!/bin/sh

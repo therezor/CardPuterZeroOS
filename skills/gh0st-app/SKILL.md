@@ -34,6 +34,12 @@ anything the request leaves open and the app depends on:
 - Whether anything must run while the app is closed. Most apps need
   nothing; a service costs memory and battery all day.
 - Text in Chinese, Japanese or Korean (that needs a font package).
+- Whether the screen should stay on while the app runs (a player, a
+  timer), and what the app does when it goes behind or the screen goes
+  dark.
+- The package name (not a Debian package's: check
+  [packages.debian.org](https://packages.debian.org)), the maintainer's
+  name and email, and the licence.
 - Where its data comes from, and what it keeps on the device.
 
 Ask in one short list. Then build what the answers say. If a rule below
@@ -95,7 +101,8 @@ device.
     `nettools`. `keyboard` (every input device, mice and gamepads too)
     makes Gh0st ask the user first. `nettools` stays off until the user
     turns on Network tools for the app in Settings > Apps. The rest are on
-    unless the user turns them off.
+    unless the user turns them off, declared or not: declare them anyway,
+    so the user sees why. An app that needs none leaves the key out.
 12. **Sleep when idle.** Wait in `select`/`poll` on your keyboard and your
     other files. Redraw only when something changes. No busy loops, no
     timers that tick for nothing. The panel is on SPI and the device runs
@@ -109,6 +116,8 @@ device.
 14. **Fonts and shared files: depend, then fall back.** Open a font only
     at a path its Debian package owns, and depend on that package. If the
     load fails, draw with a built-in font. A null font hangs an LVGL app.
+    A second font tried only after a declared one fails may stay
+    undeclared.
 15. **No sudo, ever, stock included.** No `sudo`, `pkexec` or `doas`, no
     file in `/etc/sudoers.d`, no `NOPASSWD`, no setuid file, no polkit
     rule that skips the password. On stock each one gives root to every
@@ -172,30 +181,35 @@ An SDK app says `X-Gh0st-SDK=1` in its `.desktop` file. Start new apps
 on the SDK: in Python, from `starter/python`. Some apps must draw
 every pixel themselves, such as a game on its own engine or an LVGL
 port. They follow the rules by hand: `starter/plain-python` draws with
-Pillow and shows how. On a PC it needs `pip install pillow` first.
+Pillow and shows how. On a PC it needs Pillow in a virtual environment outside the app folder (anything in the app folder ships): `python3 -m venv ~/.venvs/cardputer && ~/.venvs/cardputer/bin/pip install pillow`, then run with `~/.venvs/cardputer/bin/python3`.
 
 ## Steps
 
 Porting an app that already exists? Follow `../gh0st-app-port/SKILL.md`.
 On M5's LVGL template? Read `reference/lvgl-template.md` first.
 
-1. Copy `starter/python`, `starter/cpp` or `starter/rust`, and rename
+1. Copy `starter/python`, `starter/cpp`, `starter/rust` or
+   `starter/plain-python`, and rename
    `hello-zero` to your app's name in every file (`DEBIAN/control`,
    `Cargo.toml`, the `.desktop` file, `APP_ID` in `app.py`, the keys in
-   `main.cpp` and `main.rs`). Put your name in `Maintainer`. Don't start
+   `main.cpp` and `main.rs`, the comment in `build-deb.sh`). Put your
+   name in `Maintainer`. Don't start
    the name with `gh0st`: those names are the OS's. Each starter's
    `README.md` says how to run and build it.
 2. Test on a Mac or Linux PC (on Windows, in WSL). Keys come from stdin,
    frames land as PNGs: `printf 'down\nenter\n' | python3 app.py --sim
    frames`, the same with `./hello-zero`, or `cargo run -- --sim frames`.
-   Python and C++ need the SDK kit for that PC.
+   Python and C++ need the SDK kit for that PC. `plain-python` has no
+   `--sim`: `python3 app.py --fb /tmp/frame.raw --size 320x170 --once`
+   draws one frame to a file.
 3. Build: `GH0ST_SDK=path/to/kit ./build-deb.sh` for Python;
    `make GH0ST_SDK=...` on arm64 Linux, then the same `./build-deb.sh`,
    for C++; `cargo build --release --target aarch64-unknown-linux-musl`,
-   then `./build-deb.sh`, for Rust. All need `dpkg-deb`.
-4. Check: `python3 tools/gh0st-app-check . your-app_0.1.0_arm64.deb`
-   (paths relative to this skill's folder; give your own). Fix every
-   error. Read every warning.
+   then `./build-deb.sh`, for Rust; `./build-deb.sh` alone for
+   `plain-python`, which makes an `_all.deb`. All need `dpkg-deb`.
+4. Check: `python3 <skills>/gh0st-app/tools/gh0st-app-check <app folder>
+   <app .deb>`, where `<skills>` is the folder these skills sit in. Fix
+   every error. Read every warning.
 5. On the device: `sudo apt install ./your-app_0.1.0_arm64.deb`, then
    open it from the home screen. Run the checker there with `--device`
    too. Check the list below.

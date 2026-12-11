@@ -21,6 +21,20 @@ Read on for what the SDK can't do for you.
 - Watch files with inotify and the network with netlink or D-Bus signals.
   Don't read them again and again to see if they changed.
 
+A timer while something moves, in Python:
+
+```python
+deadline = None                      # set while the display must tick
+while True:
+    timeout = None if deadline is None else max(0, deadline - time.monotonic())
+    ready, _, _ = select.select([keys, link], [], [], timeout)
+    # handle ready fds; on a tick, draw and set the next deadline,
+    # or set deadline = None when nothing moves any more
+```
+
+Measure time with a monotonic clock (`time.monotonic()`,
+`CLOCK_MONOTONIC`). The wall clock jumps when the time syncs.
+
 Check: `top` shows the app at 0.0% while you don't type. Its wakeups:
 read `voluntary_ctxt_switches` in `/proc/<pid>/status` twice, ten seconds
 apart. Idle, the number barely moves.
