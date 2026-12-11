@@ -175,26 +175,24 @@ issues are in the [tester notes](docs/beta.md).
 The brightness, volume, mute and screenshot keys work everywhere, over apps
 too.
 
-## 🔑 Third-party apps that need root
+## 🔑 Apps that need root
 
-No app gets root on Gh0st OS, so a third-party app that runs `sudo` fails.
-An app that needs root is poorly designed: report it to its developer.
-The [app skills](skills/README.md) show them how to work without root.
+Some Store apps run `sudo`: Zero Net Mon for monitor mode, and the Cap apps
+(NFC, SubG Chat, LoRa GPS) to start at all. In a sandbox that fails. Give
+one root in Settings > Apps > the app > **Root access**:
 
-As a temporary fix, if you trust the app:
+> **Give it root?** It could get you hacked. You wouldn't notice anyway.
 
-1. In Settings > Apps > the app, turn **Isolation** off. It asks for your
-   password. Some apps work from here.
-2. If it still fails, it wants sudo without a password. In the Terminal:
+From then on, each time the app runs `sudo`, Gh0st OS asks for your
+password and shows the command. The password is never typed into the app.
+One password lasts until the app closes, or until 5 minutes pass with no
+root command. The command stays in the app's sandbox and stops with it. A
+💀 in the top bar shows while one runs.
 
-   ```sh
-   echo "$USER ALL=(ALL) NOPASSWD: ALL" > /tmp/nopasswd
-   sudo visudo -cf /tmp/nopasswd && sudo install -m 440 /tmp/nopasswd /etc/sudoers.d/nopasswd
-   ```
-
-> ⚠️ Every program outside a sandbox then gets root without a password:
-> each app with Isolation off, the Terminal and SSH. To undo it:
-> `sudo rm /etc/sudoers.d/nopasswd`.
+> ⚠️ Turn it on only for an app you trust. Once allowed, it can do anything
+> as root. An app that needs root is poorly designed: report it to its
+> developer. The [app skills](skills/README.md) show them how to work
+> without it.
 
 ## 🚧 Status
 
