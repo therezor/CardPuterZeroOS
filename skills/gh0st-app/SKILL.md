@@ -1,6 +1,6 @@
 ---
 name: gh0st-app
-description: Build, port or review an app for the M5Stack CardputerZero that runs on stock firmware and on Gh0st OS. Use for APPLaunch apps, M5 Store apps, .desktop files, framebuffer drawing, evdev keys, .deb packaging, root helpers, and fixing an app that fails to start or misbehaves under Gh0st OS.
+description: Build a new app for the M5Stack CardputerZero that runs on stock firmware and on Gh0st OS, with every dependency declared, low memory and CPU use, and services only on demand. Use for APPLaunch apps, M5 Store apps, SDK v1 apps in Python, C, C++ or Rust, .desktop files, framebuffer drawing, evdev keys, .deb packaging, fonts and dependencies, and helper services. To port an existing app use gh0st-app-port; to review one, gh0st-app-audit.
 ---
 
 # Apps for the CardputerZero and Gh0st OS
@@ -15,12 +15,30 @@ of RAM, a battery. Debian 13 (trixie), arm64, Python 3.13.
 
 ## Use this skill
 
-- **Claude Code:** copy this folder to `.claude/skills/gh0st-app/` in your
-  app's repo, or to `~/.claude/skills/gh0st-app/` for every project.
-- **Other AI agents:** copy the folder into your repo and add this line to
-  `AGENTS.md` (or your agent's rules file): "Before you work on the app,
-  read `skills/gh0st-app/SKILL.md` and follow it."
-- **People:** read on. The reference files have the details.
+Three skills work together, side by side in one `skills` folder:
+`gh0st-app` (this one: build), `gh0st-app-port` (bring an existing app
+into line) and `gh0st-app-audit` (review an app). `../README.md` says how
+to install them. People can read on: the reference files have the
+details, and `tools/gh0st-app-check` checks an app.
+
+## Ask first
+
+Don't guess what the user hasn't said. Before you write code, ask about
+anything the request leaves open and the app depends on:
+
+- What the app does, screen by screen, and which keys do what.
+- The language: Python, C, C++ or Rust. On the SDK (the Gh0st look) or
+  drawing every pixel itself.
+- What it needs: network, camera, microphone, other input devices,
+  hardware on I2C, SPI, GPIO or serial, a Cap module.
+- Whether anything must run while the app is closed. Most apps need
+  nothing; a service costs memory and battery all day.
+- Text in Chinese, Japanese or Korean (that needs a font package).
+- Where its data comes from, and what it keeps on the device.
+
+Ask in one short list. Then build what the answers say. If a rule below
+makes something the user asked for impossible (root, a service at boot),
+say so and offer the way the rules allow.
 
 ## The rules
 
@@ -59,8 +77,8 @@ device.
    `CAP_NET_ADMIN`, after the user's grant and password. A tool that
    needs full root stays at the Terminal (`gh0st kali`). For another
    privilege (a reset, a pin), ship a small system service that does only
-   that job and talks over a socket. `reference/packaging.md` has one to
-   copy.
+   that job, starts from its socket and exits when idle.
+   `reference/services.md` has one to copy.
 9. **Write only in your home folder.** Use `~/.local/share/<app>` for
    data and `~/.config/<app>` for settings. The working directory is
    `/usr/share/APPLaunch`, which you can't write: use absolute paths.
@@ -81,7 +99,25 @@ device.
 12. **Sleep when idle.** Wait in `select`/`poll` on your keyboard and your
     other files. Redraw only when something changes. No busy loops, no
     timers that tick for nothing. The panel is on SPI and the device runs
-    on a battery.
+    on a battery. Load late, free early, bound every cache
+    (`reference/architecture.md`).
+13. **Declare everything.** Every package the app runs, links, imports or
+    opens a file from goes in `Depends:`: `python3`, `libstdc++6`, fonts
+    too. Only Debian's Essential packages may be assumed. Stock and Gh0st
+    OS ship different packages, and apt installs what you declare on both
+    (`reference/dependencies.md`).
+14. **Fonts and shared files: depend, then fall back.** Open a font only
+    at a path its Debian package owns, and depend on that package. If the
+    load fails, draw with a built-in font. A null font hangs an LVGL app.
+15. **No sudo, ever, stock included.** No `sudo`, `pkexec` or `doas`, no
+    file in `/etc/sudoers.d`, no `NOPASSWD`, no setuid file, no polkit
+    rule that skips the password. On stock each one gives root to every
+    program of the user.
+16. **Services start on demand.** A helper starts from its socket, runs
+    as a dynamic user and exits when idle. Work that only matters while
+    the app is open runs as the app's child. No unit enabled at boot, no
+    timer, no cron job, unless running all day is the app's purpose. Avoid
+    dependencies that start a service (`reference/services.md`).
 
 ## Pick a path
 
@@ -140,8 +176,8 @@ Pillow and shows how. On a PC it needs `pip install pillow` first.
 
 ## Steps
 
-Porting an app that already exists? Follow `reference/migrate.md` first,
-then step 4 on.
+Porting an app that already exists? Follow `../gh0st-app-port/SKILL.md`.
+On M5's LVGL template? Read `reference/lvgl-template.md` first.
 
 1. Copy `starter/python`, `starter/cpp` or `starter/rust`, and rename
    `hello-zero` to your app's name in every file (`DEBIAN/control`,
@@ -157,9 +193,13 @@ then step 4 on.
    `make GH0ST_SDK=...` on arm64 Linux, then the same `./build-deb.sh`,
    for C++; `cargo build --release --target aarch64-unknown-linux-musl`,
    then `./build-deb.sh`, for Rust. All need `dpkg-deb`.
-4. On the device: `sudo apt install ./your-app_0.1.0_arm64.deb`, then
-   open it from the home screen. Check the list below.
-5. List it in M5's catalog: an `app-builder.json` with a `store`
+4. Check: `python3 tools/gh0st-app-check . your-app_0.1.0_arm64.deb`
+   (paths relative to this skill's folder; give your own). Fix every
+   error. Read every warning.
+5. On the device: `sudo apt install ./your-app_0.1.0_arm64.deb`, then
+   open it from the home screen. Run the checker there with `--device`
+   too. Check the list below.
+6. List it in M5's catalog: an `app-builder.json` with a `store`
    section, then `czdev publish` or the upload page at
    [dev.cardputer.cc](https://dev.cardputer.cc). The first release needs
    a video of the app on a device. Gh0st's Store lists every app in that
@@ -168,10 +208,13 @@ then step 4 on.
 
 ## Before you ship
 
+- [ ] `tools/gh0st-app-check` on the source and the `.deb`: no errors,
+      every warning read.
 - [ ] Opens from the home screen on stock and on Gh0st OS.
 - [ ] Keys work. Fn+Tab switches away, and the app comes back drawn whole.
 - [ ] Esc held 3 s closes it, with no process left behind (`ps -ef`).
-- [ ] No `sudo`, `pkexec` or `/root` anywhere in the app.
+- [ ] No `sudo`, `pkexec` or `/root` anywhere in the app. No sudoers
+      file, `NOPASSWD`, setuid file or polkit rule in the package.
 - [ ] No `/dev/fb0`, `/dev/fb1` or `/dev/input/eventN` hardcoded.
 - [ ] No `EVIOCGRAB` (Python: no `.grab()`).
 - [ ] Writes only under `$HOME`.
@@ -179,7 +222,14 @@ then step 4 on.
 - [ ] Idle at 0% CPU: `top` shows it at 0.0 while you don't type.
 - [ ] An SDK app: `X-Gh0st-SDK=1` in the `.desktop` file, and the SDK
       inside the `.deb` (linked static, or the `.so` beside the code).
-- [ ] Every dependency is in `Depends:` and in Debian trixie arm64.
+- [ ] Every package the app uses is in `Depends:` and in Debian trixie
+      arm64. Only Essential packages are left out.
+- [ ] Every font or shared file it opens has its package in `Depends:`
+      and a fallback when the load fails.
+- [ ] No service runs as root. None starts at boot unless that is the
+      app's purpose. A helper starts from its socket and exits when idle.
+- [ ] No dependency starts a service the app doesn't need
+      (`--device` lists them).
 - [ ] An SDK app ships the SDK's notices as
       `/usr/share/doc/<package>/gh0st-app-NOTICES.txt`: its fonts, icons
       and code are under OFL, ISC, MIT and Apache-2.0. The starters'
@@ -198,7 +248,14 @@ then step 4 on.
   screen on, and pausing well. Any language can use it.
 - `reference/packaging.md`: the `.deb`, install scripts, the root helper
   pattern, and the Store's checks.
-- `reference/migrate.md`: porting an existing app. How to find what
-  breaks, the fix for each problem, and splitting out a helper.
+- `reference/dependencies.md`: what to declare, finding packages, fonts
+  and fallbacks, dependencies that start a service.
+- `reference/architecture.md`: one loop that sleeps, drawing, workers,
+  memory, pause and exit, storage.
+- `reference/services.md`: when an app needs a service, the helper
+  pattern, socket activation, exit when idle.
+- `reference/lvgl-template.md`: the five fixes M5's LVGL template needs.
+- `tools/gh0st-app-check`: checks a source folder or a `.deb` against
+  these rules. `--device` on a CardputerZero asks dpkg and apt too.
 - `starter/`: `python`, `cpp` and `rust` on SDK v1, and `plain-python`,
   which draws with Pillow and speaks the contract by hand.

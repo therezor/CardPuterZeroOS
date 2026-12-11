@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Tidy
+Exec=/usr/share/APPLaunch/bin/tidy-app
+Icon=share/images/tidy-app.png
+X-Gh0st-Permissions=network

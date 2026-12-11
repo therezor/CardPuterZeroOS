@@ -51,6 +51,8 @@ jobs:
         run: cargo test --workspace
       - name: Store mirror
         run: python3 -m unittest discover -s os/store
+      - name: App checker
+        run: python3 -m unittest discover -s skills/gh0st-app/tools/tests
       - name: Device build
         run: cargo build --release --target aarch64-unknown-linux-musl
       # libgh0st_app for C, C++ and Python apps: arm64 glibc, the runner's

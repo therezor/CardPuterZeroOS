@@ -126,10 +126,14 @@ are in `docs/hardware-facts.md`.
   Terminal (`docs/kali.md`). `gh0st-helper net-tool`, behind
   `gh0st-nettools.socket`, runs a granted app's Network tool in Kali with
   the two network caps (`src/kali/tool.rs`, `gh0st_core::nettools`).
-- `skills/gh0st-app`: the guide for third-party app developers, also a
-  drop-in AI skill. Rules, the contract in short, packaging, starters in
+- `skills/`: three drop-in AI skills for third-party app developers,
+  shipped as a zip on each release (`skills/README.md` is the people's
+  guide). `gh0st-app` builds: rules, the contract in short, dependencies,
+  architecture, services, packaging, M5's LVGL template, starters in
   Python, C++ and Rust on the SDK and one in Python that draws itself
-  (`starter/`), and how to port an app to the rules.
+  (`starter/`), and `tools/gh0st-app-check`, which checks a source tree or
+  `.deb` (`--device` on a board). `gh0st-app-port` brings an app into
+  line, `gh0st-app-audit` reviews one.
 - `os/store/mirror.py`: CI's mirror of M5's registry, a signed catalog on
   our Pages for older engines (`os/build.sh store`).
 - `assets/`: Inter, JetBrains Mono and Terminus (OFL; the Terminus BDFs are

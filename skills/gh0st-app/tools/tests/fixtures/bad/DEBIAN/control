@@ -1,0 +1,6 @@
+Package: gh0st-bad
+Version: 0.1.0
+Architecture: all
+Maintainer: Your Name <you@example.com>
+Depends: python3, avahi-daemon
+Description: TODO

@@ -39,6 +39,8 @@ Description: One line about the app
 
 - `Architecture` is `all` for Python and scripts, `arm64` for compiled code
   and for a Python app that carries the SDK's library.
+- Every package the app uses is in `Depends:`, `python3` and fonts too.
+  Only Debian's Essential packages may be assumed (`dependencies.md`).
 - Every dependency must be in Debian 13 (trixie) for arm64. If one is
   missing, Gh0st's Store refuses the install before it changes anything.
 - Don't use the name of a Debian package or a name starting with
@@ -73,109 +75,21 @@ Not fine:
 - Masking, disabling or editing services and files that aren't yours.
 - Anything under `/root`, or a symlink from there.
 - `debconf` answers for other packages.
+- Files in `/etc/sudoers.d`, `NOPASSWD` lines, setuid or setgid files,
+  polkit rules. No app gets passwordless root, on stock either.
+- A service that runs as root, or one enabled at boot when a socket
+  could start it (`services.md`).
+- `apt install` from a script. Put the package in `Depends:`.
+- Adding the user to `sudo`, `adm`, `disk` or another group as strong as
+  root.
 
 `prerm` must stop and disable every unit you enabled.
 
-## Need a privilege? Ship a helper
+## Need a privilege, or a service?
 
-Gh0st gives no app root, and every app runs in a sandbox. If
-the app needs raw sockets, monitor mode, a USB reset or similar, split it:
-
-- **The app** runs as the user, draws, reads keys, and asks the helper.
-- **The helper** is a small system service. It does only the privileged
-  job, with only the capabilities that job needs, and listens on a Unix
-  socket.
-
-Rules for the helper:
-
-- It is not root unless it must be. Use `DynamicUser=yes` and
-  `AmbientCapabilities=` with only what you need.
-- Start it by socket activation, so nothing runs until the app asks.
-- Its socket is open to a group. Every app the user runs keeps the user's
-  groups, so **any app can reach your socket.** Check every request. Offer
-  a few fixed commands, never "run this".
-- No network access for the helper unless the job needs it.
-
-`/usr/lib/systemd/system/myapp-helper.socket`:
-
-```ini
-[Unit]
-Description=myapp helper socket
-
-[Socket]
-ListenSequentialPacket=/run/myapp/helper.sock
-SocketUser=root
-SocketGroup=myapp
-SocketMode=0660
-DirectoryMode=0755
-
-[Install]
-WantedBy=sockets.target
-```
-
-`/usr/lib/systemd/system/myapp-helper.service`:
-
-```ini
-[Unit]
-Description=myapp helper
-Requires=myapp-helper.socket
-
-[Service]
-Type=simple
-DynamicUser=yes
-ExecStart=/usr/bin/python3 -I /usr/lib/myapp/helper.py
-AmbientCapabilities=CAP_NET_ADMIN CAP_NET_RAW
-CapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_RAW
-NoNewPrivileges=yes
-ProtectSystem=strict
-ProtectHome=yes
-PrivateTmp=yes
-PrivateDevices=yes
-ProtectKernelTunables=yes
-ProtectKernelModules=yes
-ProtectControlGroups=yes
-RestrictNamespaces=yes
-RestrictSUIDSGID=yes
-LockPersonality=yes
-MemoryDenyWriteExecute=yes
-RestrictAddressFamilies=AF_UNIX AF_NETLINK AF_PACKET
-IPAddressDeny=any
-```
-
-`postinst`:
-
-```sh
-#!/bin/sh
-set -e
-getent group myapp >/dev/null || addgroup --system myapp
-for user in $(getent passwd | awk -F: '$3 >= 1000 && $3 < 60000 {print $1}'); do
-    usermod -aG myapp "$user" || true
-done
-if [ -d /run/systemd/system ]; then
-    systemctl daemon-reload || true
-    systemctl enable --now myapp-helper.socket || true
-fi
-exit 0
-```
-
-`prerm`:
-
-```sh
-#!/bin/sh
-set -e
-if [ "$1" = remove ] && [ -d /run/systemd/system ]; then
-    systemctl disable --now myapp-helper.socket myapp-helper.service || true
-fi
-exit 0
-```
-
-## A service that runs all the time
-
-A system service you install runs outside the sandbox and is never
-paused. It costs RAM and battery all day on a 512 MB device. Prefer
-socket activation, or start work only while your app is open. If the app
-must work behind other apps, use `X-Gh0st-Background=true` and the shell
-link instead (`link.md`).
+`services.md` has the helper pattern: a small service started by its
+socket, with no root and only the capabilities its job needs, that exits
+when idle. It has the units, the helper and the install scripts to copy.
 
 ## Getting into M5's Store
 
@@ -265,7 +179,7 @@ Two lists, read by different programs:
 | `camera` | `camera`: on unless the user turns it off |
 | `microphone` | `mic`: on unless the user turns it off |
 | `imu`, `additional_hardware` | Nothing to ask: the sandbox keeps the user's devices and groups |
-| `background_service` | A system service runs outside the sandbox (above, A service that runs all the time). For the app itself to run behind others: `X-Gh0st-Background=true` |
+| `background_service` | A system service runs outside the sandbox, all day (`services.md`). For the app itself to run behind others: `X-Gh0st-Background=true` |
 | `external_display` | `X-Gh0st-Screen=any` lays the app out on a TV's window |
 | (none) | `keyboard`: every input device, mice and gamepads too. Gh0st asks the user first |
 | (none) | `nettools`: Kali's network tools with the two network caps, through the SDK's `net_tool`. Off until the user grants it, with the password |

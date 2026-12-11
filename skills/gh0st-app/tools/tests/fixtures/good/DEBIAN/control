@@ -1,0 +1,7 @@
+Package: tidy-app
+Version: 1.0.0
+Architecture: all
+Maintainer: Ada Example <ada@example.org>
+Depends: python3 (>= 3.11), python3-pil, fonts-dejavu-core
+Description: A fixture that follows every rule
+ Used by the checker's tests.

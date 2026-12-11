@@ -1,0 +1,5 @@
+[Desktop Entry]
+Type=Application
+Name=Bad
+Exec=sudo python3 /usr/share/APPLaunch/apps/bad/app.py | tee
+X-Gh0st-Permissions=network;root

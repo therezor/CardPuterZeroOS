@@ -1,0 +1,7 @@
+[Socket]
+ListenSequentialPacket=/run/tidy-app/helper.sock
+SocketGroup=tidy-app
+SocketMode=0660
+
+[Install]
+WantedBy=sockets.target

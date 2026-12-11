@@ -1,0 +1,5 @@
+[Service]
+ExecStart=/usr/bin/python3 /usr/lib/bad/helper.py
+
+[Install]
+WantedBy=multi-user.target

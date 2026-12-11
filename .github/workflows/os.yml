@@ -61,6 +61,9 @@ jobs:
               --notes "Flash the .img.xz (scripts/flash.sh, or bmaptool with the .bmap). Updates come from the stable apt suite: docs/updates.md." ||
             true
           gh release upload "$tag" os/out/*.img.xz os/out/*.bmap os/out/*.sha256 --clobber
+          # The app skills, for skills/README.md's download link.
+          zip -qr gh0st-app-skills.zip skills -x 'skills/*/tools/tests/*' '*/__pycache__/*'
+          gh release upload "$tag" gh0st-app-skills.zip --clobber
       # Not v*: apt.yml would promote it to stable.
       - name: Test build
         if: github.ref == 'refs/heads/dev' && github.event_name == 'push'
