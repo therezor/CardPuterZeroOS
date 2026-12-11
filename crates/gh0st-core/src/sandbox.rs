@@ -323,7 +323,8 @@ impl Host {
             vaults: Path::new(VAULTS).is_dir(),
             nettools: Path::new(crate::nettools::SOCKET).exists(),
             root: Path::new(crate::root::SOCKET).exists(),
-            sudo: Path::new(crate::root::SUDO).is_file(),
+            // Both, or bwrap's bind fails and the app never starts.
+            sudo: Path::new(crate::root::SUDO).is_file() && Path::new(crate::root::SHIM).is_file(),
             bridges: bridges(home),
         }
     }

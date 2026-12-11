@@ -398,7 +398,7 @@ fn top_b(t: &Theme) -> Canvas {
     };
     let tools = Status {
         tools: true,
-        root: false,
+        root: true,
         ..top("crosshair", "Scanner")
     };
     top_rows(
@@ -408,7 +408,7 @@ fn top_b(t: &Theme) -> Canvas {
             ("Overflow: parent, Bluetooth, title", over),
             ("Battery at 4%, no network", low),
             ("Battery at 15%", warn),
-            ("A Network tool runs", tools),
+            ("A Network tool and a root command run", tools),
         ],
     )
 }

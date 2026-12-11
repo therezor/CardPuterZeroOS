@@ -541,6 +541,8 @@ pub fn root_env(
             || name.starts_with(b"LV_")
             || name.starts_with(b"APPLAUNCH_")
     };
+    // As sudo: -E keeps the caller's HOME, else it is root's.
+    let own_home = req.keep_env && req.env.iter().any(|v| v.starts_with(b"HOME="));
     let mut out: Vec<(Vec<u8>, Vec<u8>)> = Vec::new();
     let mut set = |k: &[u8], v: &[u8]| {
         out.retain(|(n, _)| n != k);
@@ -561,7 +563,9 @@ pub fn root_env(
         }
     }
     set(b"PATH", SECURE_PATH.as_bytes());
-    set(b"HOME", b"/root");
+    if !own_home {
+        set(b"HOME", b"/root");
+    }
     set(b"USER", b"root");
     set(b"LOGNAME", b"root");
     set(b"SHELL", b"/bin/sh");
@@ -796,6 +800,7 @@ mod tests {
         assert_eq!(get(&e, "LD_PRELOAD"), None, "never the loader's");
         assert_eq!(get(&e, "PATH").as_deref(), Some(SECURE_PATH));
         assert_eq!(e.iter().filter(|(n, _)| n == b"HOME").count(), 1);
+        assert_eq!(get(&e, "HOME").as_deref(), Some("/home/pi"), "-E keeps it");
     }
 
     #[test]

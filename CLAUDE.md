@@ -126,6 +126,10 @@ are in `docs/hardware-facts.md`.
   Terminal (`docs/kali.md`). `gh0st-helper net-tool`, behind
   `gh0st-nettools.socket`, runs a granted app's Network tool in Kali with
   the two network caps (`src/kali/tool.rs`, `gh0st_core::nettools`).
+  `gh0st sudo` is the sudo in a sandbox (`src/sudo.rs`). For an app granted
+  Root access, `gh0st-helper root-run`, behind `gh0st-root.socket`, runs
+  its command as root after the password the shell asks for
+  (`src/root.rs`, `gh0st_core::root`, the shell's `src/rootask.rs`).
 - `skills/`: three drop-in AI skills for third-party app developers,
   shipped as a zip on each release (`skills/README.md` is the people's
   guide). `gh0st-app` builds: rules, the contract in short, dependencies,

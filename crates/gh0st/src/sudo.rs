@@ -148,8 +148,20 @@ impl From<String> for Refused {
 
 /// A notice from the app, which its sandbox files as its own (the shell
 /// names it by its folder): it asked for root, and where the switch is.
-/// One at a time: it replaces itself.
+/// Once a run: a mark in the runtime folder, the sandbox's own tmpfs,
+/// keeps an app that tries in a loop from posting it again.
 fn tell_user() {
+    let Some(run) = std::env::var_os("XDG_RUNTIME_DIR") else {
+        return;
+    };
+    let first = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(std::path::Path::new(&run).join(".gh0st-root-asked"))
+        .is_ok();
+    if !first {
+        return;
+    }
     let n = gh0st_core::notify::Notice {
         app: "sudo".into(),
         tag: "root-asked".into(),

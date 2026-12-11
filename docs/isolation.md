@@ -129,7 +129,8 @@ user granted, each time with the password.
 ### Root access
 
 Settings > Apps > the app > Root access. Turning it on shows a warning,
-then takes the password; turning it off takes neither. Our apps have no
+then takes the password as Isolation off does; turning it off takes
+neither. Our apps have no
 switch.
 
 - The grant list is `/etc/gh0st/root`, root's like the unsandboxed list.
@@ -140,8 +141,8 @@ switch.
   `-s`, `VAR=value`); one for another user, or a shell with no command,
   fails. Outside a sandbox it comes first on a granted app's PATH, so an
   app that runs `/usr/bin/sudo` by its path gets the real one there.
-- Without the grant the socket is `/dev/null` and our sudo fails. It posts
-  a notice, as the app, naming the switch.
+- Without the grant the socket is `/dev/null` and our sudo fails. The
+  first time in a run it posts a notice, as the app, naming the switch.
 - With it, our sudo sends the command, its folder, its environment and
   its stdin, stdout and stderr to `/run/gh0st-root.sock`. systemd holds it
   and starts `gh0st-helper root-run` as root for each connection.

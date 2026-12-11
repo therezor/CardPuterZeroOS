@@ -438,6 +438,8 @@ fn spawn_and_wait(
         // It couldn't start: it said why on the app's stderr.
         Err(_) => return Ok(crate::kali::wait(child)),
     };
+    // The child's end wakes the poll; without a pidfd, a 1 s cap does.
+    let exit = gh0st_core::ident::pidfd_open(child as u32);
     let mut gone = false;
     loop {
         let mut st = 0;
@@ -452,6 +454,11 @@ fn spawn_and_wait(
         }
         let mut pf = [
             libc::pollfd {
+                fd: exit.as_ref().map_or(-1, |f| f.as_raw_fd()),
+                events: libc::POLLIN,
+                revents: 0,
+            },
+            libc::pollfd {
                 fd: 0,
                 events: RDHUP,
                 revents: 0,
@@ -462,11 +469,10 @@ fn spawn_and_wait(
                 revents: 0,
             },
         ];
-        // A child's end shows as SIGCHLD, which cuts the poll short; the
-        // 1 s cap covers a SIGCHLD before the poll.
-        // SAFETY: two pollfds.
-        let n = if gone { 0 } else { 2 };
-        unsafe { libc::poll(pf.as_mut_ptr(), n, 1000) };
+        let n = if gone { 1 } else { 3 };
+        let ms = if exit.is_some() { -1 } else { 1000 };
+        // SAFETY: n of three pollfds; a -1 fd is skipped.
+        unsafe { libc::poll(pf.as_mut_ptr(), n, ms) };
     }
 }
 
