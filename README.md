@@ -112,6 +112,16 @@ mouse, hold its middle button: over their apps, any button.
 
 <img src="docs/screenshots/camera.png" width="400" alt="The Camera app"> <img src="docs/screenshots/paper.png" width="400" alt="Home in the Paper palette">
 
+## 🔑 Apps that use root
+
+Apps that run `sudo` work as they do on stock. Stock lets them use `sudo`
+with no password. Gh0st OS shows the command and asks for your password
+first. One password lasts until the app closes, or 5 minutes without a
+root command. To block an app, turn off Settings > Apps > the app >
+**Root access**.
+
+> ⚠️ Once you type the password, the app can do anything as root.
+
 ## 📊 Compared with stock
 
 Measured on a CardputerZero. Stock is the M5Stack image with APPLaunch 0.6.105.
@@ -174,27 +184,6 @@ issues are in the [tester notes](docs/beta.md).
 
 The brightness, volume, mute and screenshot keys work everywhere, over apps
 too.
-
-## 🔑 Apps that need root
-
-Some apps run `sudo`, which is fine. Some developers write apps the unsafe
-way: they expect `sudo` to need no password. Gh0st OS never gives that, so
-both kinds get the same thing: when the app runs `sudo`, Gh0st OS asks for
-your password and shows the command. The password is never typed into
-the app. One password lasts until the app closes, or until 5 minutes pass
-with no root command. The command stays in the app's sandbox and stops with
-it. A 💀 in the top bar shows while one runs. Gh0st OS only asks while the
-app is in front and the device is unlocked, and after three noes it stops
-asking until the app opens again.
-
-Don't trust an app? Turn off Settings > Apps > the app > **Root access**.
-Its `sudo` then fails without asking. Turning it back on asks you first:
-
-> **Give it root?** It could get you hacked. You wouldn't notice anyway.
-
-> ⚠️ Once you type the password, the app can do anything as root. Ask its
-> developer to stop relying on passwordless `sudo`: the
-> [app skills](skills/README.md) show how.
 
 ## 🚧 Status
 
