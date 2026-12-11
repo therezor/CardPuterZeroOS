@@ -192,7 +192,7 @@ On M5's LVGL template? Read `reference/lvgl-template.md` first.
    `starter/plain-python`, and rename
    `hello-zero` to your app's name in every file (`DEBIAN/control`,
    `Cargo.toml`, the `.desktop` file, `APP_ID` in `app.py`, the keys in
-   `main.cpp` and `main.rs`, the comment in `build-deb.sh`). Put your
+   `main.cpp` and `main.rs`, the comment in `build-deb.sh`, `AGENTS.md`). Put your
    name in `Maintainer`. Don't start
    the name with `gh0st`: those names are the OS's. Each starter's
    `README.md` says how to run and build it.

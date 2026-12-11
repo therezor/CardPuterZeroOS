@@ -37,6 +37,9 @@ assistant reads for instructions, usually `AGENTS.md`:
 > To fix an existing app, read skills/gh0st-app-port/SKILL.md.
 > To check an app, read skills/gh0st-app-audit/SKILL.md.
 
+An app made from one of the starters already has an `AGENTS.md` that
+says this.
+
 ## 3. Use
 
 Ask in your own words. For example:
