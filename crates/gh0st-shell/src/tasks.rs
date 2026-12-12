@@ -142,6 +142,14 @@ impl Task {
         matches!(self.state, State::Paused | State::Background)
     }
 
+    /// True when the foreground app just lost its session hold. Give it
+    /// the full idle timeout, as for an app that sent `awake 0` itself.
+    pub fn set_inhibited(&mut self, on: bool) -> bool {
+        let released = self.inhibited && !on && self.state == State::Front;
+        self.inhibited = on;
+        released
+    }
+
     /// Tells an app on the link to pause, and waits up to `wait_ms` for
     /// its answer: quiet if it came.
     pub fn ask_pause(&mut self, wait_ms: u64) {
@@ -362,6 +370,25 @@ mod tests {
             takes_media_keys: false,
             takes_keys: false,
             keyboard: None,
+        }
+    }
+
+    #[test]
+    fn only_a_foreground_release_restarts_the_idle_timer() {
+        let mut t = task("a", 999_991, 0);
+        t.state = State::Front;
+        assert!(!t.set_inhibited(false));
+        assert!(!t.set_inhibited(true));
+        assert!(!t.set_inhibited(true));
+        assert!(t.set_inhibited(false));
+        assert!(!t.set_inhibited(false));
+        for state in [State::Paused, State::Background] {
+            t.state = State::Front;
+            t.awake = true;
+            assert!(!t.set_inhibited(true));
+            t.state = state;
+            assert!(!t.set_inhibited(false));
+            assert!(!t.inhibited && t.awake);
         }
     }
 

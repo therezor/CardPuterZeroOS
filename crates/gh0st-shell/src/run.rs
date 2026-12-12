@@ -1503,8 +1503,10 @@ impl Shell {
             Some(p) => p > 0 && gh0st_core::procfs::belongs_to(p, t.pgid),
             None => t.id == file,
         });
-        if let Some(t) = task {
-            t.inhibited = on;
+        if let Some(t) = task
+            && t.set_inhibited(on)
+        {
+            self.last_input = rt::now_ms();
         }
         if on && self.tasks.front().is_some_and(|t| t.inhibited) {
             self.undim();
@@ -1589,7 +1591,11 @@ impl Shell {
             self.orphans.push(id);
         }
         for t in self.tasks.iter_mut() {
-            t.inhibited = false;
+            // A task that was awake longer than the timeout would be
+            // stopped before it could ask the new session for a hold.
+            if t.set_inhibited(false) {
+                self.last_input = now;
+            }
         }
     }
 
