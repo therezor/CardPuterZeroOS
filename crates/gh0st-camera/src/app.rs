@@ -432,7 +432,13 @@ impl Camera {
                 (0.5, 0.5),
             );
         }
-        self.context = format!("{} of {}", self.tiles.at() + 1, self.shots.len());
+        self.context = gh0st_core::i18n::tr_args(
+            "{done} of {total}",
+            &[
+                ("{done}", &(self.tiles.at() + 1).to_string()),
+                ("{total}", &(self.shots.len()).to_string()),
+            ],
+        );
     }
 
     /// The full view of the selected shot, at the zoom and place it is at.
@@ -449,7 +455,13 @@ impl Camera {
             self.full.zoom(),
             self.full.centre(),
         );
-        self.context = format!("{} of {}", self.tiles.at() + 1, self.shots.len());
+        self.context = gh0st_core::i18n::tr_args(
+            "{done} of {total}",
+            &[
+                ("{done}", &(self.tiles.at() + 1).to_string()),
+                ("{total}", &(self.shots.len()).to_string()),
+            ],
+        );
     }
 
     /// Shows the selected shot whole, fitted.
@@ -846,7 +858,7 @@ impl Camera {
     /// The Microphone row's word.
     fn mic_label(&self) -> String {
         if self.mic_source.is_empty() {
-            return "Auto".into();
+            return gh0st_core::i18n::tr("Auto").into();
         }
         let named = self.mics.as_ref().and_then(|all| {
             all.iter()
@@ -1007,7 +1019,13 @@ impl Camera {
         c.fill(p, PANEL_OFF);
         self.frame.draw(c, p);
         if self.frame.w == 0 && self.phase == Phase::Starting {
-            widgets::text_centre(c, t.f.small, p, "Starting\u{2026}", ON_PICTURE);
+            widgets::text_centre(
+                c,
+                t.f.small,
+                p,
+                gh0st_core::i18n::tr("Starting\u{2026}"),
+                ON_PICTURE,
+            );
         }
         if self.grid {
             let ink = ON_PICTURE;
@@ -1117,7 +1135,7 @@ impl Camera {
             "z c",
             Target::Command(ZOOM),
         );
-        let look = LOOKS[self.look].1;
+        let look = gh0st_core::i18n::tr(LOOKS[self.look].1);
         let y = y + t.m.rail_gap;
         let set = self.look != 0;
         Self::rail_control(ui, 0, y, "film", look, set, "l", Target::Command(LOOK));
@@ -1317,8 +1335,8 @@ impl Camera {
 impl Page for Camera {
     fn title(&self) -> &str {
         match self.view {
-            View::Finder => "Camera",
-            _ => "Gallery",
+            View::Finder => gh0st_core::i18n::tr("Camera"),
+            _ => gh0st_core::i18n::tr("Gallery"),
         }
     }
 
@@ -1331,7 +1349,9 @@ impl Page for Camera {
     }
 
     fn status(&self) -> Option<(&str, Tone)> {
-        self.rec.as_ref().map(|_| ("REC", Tone::Critical))
+        self.rec
+            .as_ref()
+            .map(|_| (gh0st_core::i18n::tr("REC"), Tone::Critical))
     }
 
     // The finder's keys make no sound: the shutter has its own, and in
@@ -1676,12 +1696,12 @@ impl Page for Camera {
                 .enabled(!rec),
         );
         c.add(Command::choice(ZOOM, "Zoom", ZOOMS[self.zoom].1).keys("z c"));
-        c.add(Command::choice(EV, "Light", EVS[self.ev].1).keys("x f"));
+        c.add(Command::choice(EV, "Exposure", EVS[self.ev].1).keys("x f"));
         if self.light {
             c.add(Command::action(LESS, "Less light").keys_only());
             c.add(Command::action(MORE, "More light").keys_only());
         } else {
-            c.add(Command::action(LIGHT, "Light").keys_only());
+            c.add(Command::action(LIGHT, "Exposure").keys_only());
         }
         c.add(
             Command::action(GALLERY, "Gallery")
@@ -1921,11 +1941,18 @@ mod tests {
 
     #[test]
     fn every_look_name_fits_the_rail() {
+        use gh0st_core::i18n::{Language, set_language, tr};
+
         let t = Theme::default();
-        for (id, name) in LOOKS {
-            let w = t.f.small_bold.measure(name);
-            assert!(w <= rail_w(&t.m), "{id}: {name} is {w} px");
+        for language in Language::ALL {
+            set_language(language);
+            for (id, name) in LOOKS {
+                let label = tr(name);
+                let w = t.f.small_bold.measure(label);
+                assert!(w <= rail_w(&t.m), "{id}: {label} is {w} px");
+            }
         }
+        set_language(Language::English);
     }
 
     #[test]

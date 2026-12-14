@@ -2,6 +2,7 @@
 //! `Cx::ask` opens one; `Page::answer` hears how it ended.
 
 use crate::hit::{HitMap, Target};
+use gh0st_core::i18n::{tr, tr_arg};
 use gh0st_core::keys::{Key as RawKey, State, code};
 use gh0st_core::line::{LineEdit, Outcome};
 use gh0st_ui::widgets::{self, Hint};
@@ -316,7 +317,7 @@ impl Dialog {
             let (text, at) = (f.line.text(), Some(f.line.caret()));
             widgets::text_field(c, t, fr, text, f.masked, at, &f.placeholder);
             y = match &self.error {
-                Some(why) => widgets::field_error(c, t, fr, why),
+                Some(why) => widgets::field_error(c, t, fr, &gh0st_core::i18n::diagnostic(why)),
                 None => fr.bottom(),
             } + t.m.card_gap;
         }
@@ -347,7 +348,7 @@ impl Dialog {
             // With Enter in the row there is no room, and the red chip on 7
             // names the held answer.
             if let Some(word) = self.held_word().filter(|_| self.hold) {
-                let say = format!("hold 7 to {word}");
+                let say = tr_arg("hold 7 to {action}", "{action}", tr(word));
                 let sw = t.f.small.measure(&say);
                 let sr = Rect::new(body.right() - sw, y, sw, t.m.pill_h);
                 widgets::text_in(c, t.f.small, sr, &say, t.c.muted);

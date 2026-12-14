@@ -172,7 +172,8 @@ pub struct Bluez {
 impl Bluez {
     /// Joins the system bus and asks BlueZ what it has.
     pub fn system() -> Result<Bluez, String> {
-        let conn = Conn::system().map_err(|e| format!("No system bus: {e}"))?;
+        let conn = Conn::system()
+            .map_err(|e| gh0st_core::i18n::tr_arg("No system bus: {error}", "{error}", e))?;
         Ok(Bluez::new(conn))
     }
 

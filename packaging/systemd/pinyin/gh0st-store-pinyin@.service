@@ -1,0 +1,8 @@
+[Unit]
+Description=Gh0st Store input method session
+
+[Service]
+ExecStart=/usr/bin/gh0st pinyin-client
+StandardInput=socket
+StandardOutput=journal
+NoNewPrivileges=yes

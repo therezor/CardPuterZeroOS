@@ -98,7 +98,11 @@ impl Engine for Child {
         if self.conn.is_none()
             && let Err(e) = self.start()
         {
-            self.fail_open(&format!("Couldn't start the worker: {e}"));
+            self.fail_open(&gh0st_core::i18n::tr_arg(
+                "Couldn't start the worker: {e}",
+                "{e}",
+                e,
+            ));
             return;
         }
         let sent = self

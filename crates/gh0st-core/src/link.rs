@@ -33,6 +33,8 @@ pub const OFFERS_HOME: &str = "home";
 /// and takes `key` messages instead. The shell then holds the keyboard
 /// while the app is in front, so no other program reads what is typed.
 pub const OFFERS_KEYS: &str = "keys";
+/// An app with a Unicode editor can ask the shell to compose for a field.
+pub const OFFERS_TEXT_INPUT: &str = "text-input-v1";
 
 /// The newest SDK major this shell knows. An app whose `.desktop` file
 /// says a newer one (`X-Gh0st-SDK`) needs a newer Gh0st OS, and doesn't
@@ -104,6 +106,30 @@ pub fn key_of(m: &[String]) -> Option<(u16, i32)> {
             (0..=2)
                 .contains(&value)
                 .then_some((code.parse().ok()?, value))
+        }
+        _ => None,
+    }
+}
+
+/// The focused Unicode editor, or no focus. Zero also covers secret and
+/// ASCII-only fields, which must never receive an input-method commit.
+pub fn text_focus_of(m: &[String]) -> Option<Option<std::num::NonZeroU32>> {
+    match m {
+        [verb, field] if verb == "text-focus" => {
+            let id = field.parse().ok()?;
+            Some(std::num::NonZeroU32::new(id))
+        }
+        _ => None,
+    }
+}
+
+/// A commit belongs to the exact focus generation that requested it.
+pub fn text_commit_of(m: &[String]) -> Option<(std::num::NonZeroU32, &str)> {
+    match m {
+        [verb, id, text]
+            if verb == "text-commit" && !text.is_empty() && !text.chars().any(char::is_control) =>
+        {
+            Some((id.parse().ok()?, text))
         }
         _ => None,
     }
@@ -525,6 +551,20 @@ mod tests {
         assert_eq!(bad(&["key", "70000", "1"]), None);
         assert_eq!(bad(&["key", "30"]), None);
         assert_eq!(bad(&["pointer", "30", "1"]), None);
+    }
+
+    #[test]
+    fn text_input_packets_require_a_field_and_plain_utf8() {
+        let id = std::num::NonZeroU32::new(7).unwrap();
+        assert_eq!(text_focus_of(&words(&["text-focus", "7"])), Some(Some(id)));
+        assert_eq!(text_focus_of(&words(&["text-focus", "0"])), Some(None));
+        assert_eq!(text_focus_of(&words(&["text-focus", "private"])), None);
+        assert_eq!(
+            text_commit_of(&words(&["text-commit", "7", "你好"])),
+            Some((id, "你好"))
+        );
+        assert_eq!(text_commit_of(&words(&["text-commit", "0", "你好"])), None);
+        assert_eq!(text_commit_of(&words(&["text-commit", "7", "a\nb"])), None);
     }
 
     #[test]

@@ -1,7 +1,9 @@
 [Desktop Entry]
 Type=Application
 Name=Terminal
+Name[zh_CN]=终端
 Comment=Shell, tabs, history
+Comment[zh_CN]=使用命令行、标签页和历史记录
 Exec=/usr/bin/gh0st-term
 Icon=gh0st:square-terminal
 Terminal=false

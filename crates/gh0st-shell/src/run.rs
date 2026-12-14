@@ -275,6 +275,27 @@ enum Input {
     Script(Script),
 }
 
+#[derive(Default)]
+struct AppPinyin {
+    engine: gh0st_ui::ime::Ime,
+    target: Option<(i32, std::num::NonZeroU32)>,
+    captured: Vec<u16>,
+    popup: bool,
+}
+
+impl AppPinyin {
+    /// A key consumed on press belongs to the input method until release.
+    fn absorbed(&mut self, code: u16, value: i32) -> bool {
+        let Some(index) = self.captured.iter().position(|key| *key == code) else {
+            return false;
+        };
+        if value == 0 {
+            self.captured.swap_remove(index);
+        }
+        true
+    }
+}
+
 impl Input {
     fn fd(&self) -> RawFd {
         match self {
@@ -351,6 +372,7 @@ impl Input {
 }
 
 struct Shell {
+    pinyin: AppPinyin,
     t: Theme,
     canvas: Canvas,
     /// Home's and the lock's picture, baked; none when it is off.
@@ -667,6 +689,7 @@ impl Shell {
             sandbox::prepare(Path::new(&home), &notify::user_dir());
         }
         let config = Config::load(&config::default_path());
+        gh0st_core::i18n::set_language(gh0st_core::i18n::Language::of(&config));
         // The screen first: the theme and the canvas take its size.
         let (display, input, (w, h)): (Box<dyn Display>, Input, (i32, i32)) = match &sim {
             Some(dir) => {
@@ -707,6 +730,7 @@ impl Shell {
         };
 
         let mut s = Shell {
+            pinyin: AppPinyin::default(),
             canvas: Canvas::new(t.m.width, t.m.height),
             home: {
                 let mut home = Home::new(Vec::new(), &[], layout, &t);
@@ -1392,7 +1416,9 @@ impl Shell {
             return None;
         }
         Some(match app.rsplit_once('/') {
-            Some((_, exe)) => format!("{exe} in {}", t.name),
+            Some((_, exe)) => {
+                gh0st_core::i18n::tr_args("{exe} in {app}", &[("{exe}", exe), ("{app}", &t.name)])
+            }
             None => app.to_string(),
         })
     }
@@ -1481,7 +1507,11 @@ impl Shell {
             match shot.map(|c| save_screenshot(&c)) {
                 Some(Ok(p)) => fields.push(link::path_field(&p)),
                 Some(Err(e)) => {
-                    self.toast(format!("Screenshot failed: {e}"));
+                    self.toast(gh0st_core::i18n::tr_arg(
+                        "Screenshot failed: {error}",
+                        "{error}",
+                        &e,
+                    ));
                     word = "fail";
                 }
                 None => word = "fail",
@@ -1603,7 +1633,7 @@ impl Shell {
             app: "gh0st".into(),
             tag: tag.into(),
             title: title.into(),
-            body: "It kept failing to start. Restart the device.".into(),
+            body: gh0st_core::i18n::tr("It kept failing to start. Restart the device.").into(),
             tone: notify::Tone::Critical,
             time: notify::now_secs(),
             ..Notice::default()
@@ -1732,7 +1762,9 @@ impl Shell {
             }
             Err(name) => {
                 let why = match name {
-                    Some(n) => format!("{n} holds the screen: can't ask"),
+                    Some(n) => {
+                        gh0st_core::i18n::tr_arg("{app} holds the screen: can't ask", "{app}", n)
+                    }
                     None => "Can't ask now".into(),
                 };
                 self.refuse_prompts(&why);
@@ -1866,7 +1898,10 @@ impl Shell {
                 self.prompts.push(Ask {
                     origin: Origin::Root(id),
                     kind: Kind::Password {
-                        reason: format!("{name} wants to run: {command}"),
+                        reason: gh0st_core::i18n::tr_args(
+                            "{name} wants to run: {command}",
+                            &[("{name}", &name), ("{command}", &command)],
+                        ),
                         retry,
                     },
                 });
@@ -1876,7 +1911,11 @@ impl Shell {
             Event::Done(id) | Event::Gone(id) => self.prompts.remove(&Origin::Root(id)),
             Event::Locked(id, secs) => {
                 self.prompts.remove(&Origin::Root(id));
-                self.toast(format!("Too many tries: wait {secs} s"));
+                self.toast(gh0st_core::i18n::tr_arg(
+                    "Too many tries: wait {secs} s",
+                    "{secs}",
+                    secs,
+                ));
             }
         }
         if self.screen == Screen::Prompt && self.prompts.is_empty() {
@@ -2126,7 +2165,12 @@ impl Shell {
     /// Re-reads config.json. Settings and stock apps write it while the shell
     /// waits, so it is read again after every app and before every write.
     fn reload_config(&mut self) {
+        let before = gh0st_core::i18n::language();
         self.config = Config::load(&config::default_path());
+        gh0st_core::i18n::set_language(gh0st_core::i18n::Language::of(&self.config));
+        if before != gh0st_core::i18n::language() {
+            self.sync_notices();
+        }
         self.t.c = theme::named(self.config.palette_name());
         self.home.set_layout(Layout::of(&self.config));
         self.home.set_sort(Sort::of(&self.config));
@@ -2249,8 +2293,8 @@ impl Shell {
         let icon = icon_for(&a.icon, a.ours, custom, tint, |p| self.picture(p));
         Entry {
             id: a.file.clone(),
-            name: a.entry.name.clone(),
-            note: a.entry.comment.clone(),
+            name: a.display_name().into(),
+            note: a.display_comment().into(),
             icon,
             count: self.count_for(a),
             folder: apps::folder(&self.config, &a.file),
@@ -2581,16 +2625,26 @@ impl Shell {
                     0 => self.held.retain(|&h| h != c),
                     _ => {}
                 }
-                if c == code::ESC && v != 2 {
-                    self.esc_down = v == 1;
-                }
                 // Fn+Tab switches apps: that Tab is the shell's alone, from
                 // its press to its release, even if Fn comes up first.
                 if c == code::TAB && v == 1 {
                     self.tab_os = self.app_front() && self.kb.fn_held(now);
                 }
                 let os_tab = c == code::TAB && self.tab_os;
-                // Over an app the shell only listens: Tab reaches the app too.
+                let key = self.kb.event(c, v, now);
+                let consumed = self.pinyin.absorbed(c, v)
+                    || (!os_tab && key.as_ref().is_some_and(|k| self.app_pinyin_key(k, now)));
+                if consumed {
+                    if v == 1 {
+                        self.last_input = now;
+                        self.undim();
+                    }
+                    continue;
+                }
+                if c == code::ESC && v != 2 {
+                    self.esc_down = v == 1;
+                }
+                // Outside composition, Tab reaches the app too.
                 if self.app_front() && !os_tab {
                     self.tab_hold.key(c, v, now, self.held.len() == 1);
                     // One the shell types into gets every key, as it would
@@ -2602,7 +2656,7 @@ impl Shell {
                 if os_tab && v == 0 {
                     self.tab_os = false;
                 }
-                if let Some(k) = self.kb.event(c, v, now) {
+                if let Some(k) = key {
                     self.on_key(k, now);
                 }
             }
@@ -2710,6 +2764,7 @@ impl Shell {
         self.return_to
             .retain(|(_, opener)| !gone.iter().any(|t| t.id == *opener));
         if gone.iter().any(|t| t.state == tasks::State::Front) {
+            self.reset_app_pinyin();
             if matches!(self.pending, Some(Pending::Pause | Pending::Lock)) {
                 self.pending = None;
             }
@@ -2948,7 +3003,11 @@ impl Shell {
                 lead: Lead::Battery,
                 before: "",
                 key: "",
-                after: format!("Battery low: shutting down in {left} s"),
+                after: gh0st_core::i18n::tr_arg(
+                    "Battery low: shutting down in {seconds} s",
+                    "{seconds}",
+                    left,
+                ),
                 tone: Tone::Critical,
                 line: (left * 1000 / whole).min(1000) as u16,
             });
@@ -2967,19 +3026,45 @@ impl Shell {
         match self.esc.phase(now) {
             // A mouse has no Esc to name, and its words leave the name room.
             Phase::Holding(line) if self.mouse_back => {
-                return esc("", "", format!("Hold to close {name}"), line);
+                return esc(
+                    "",
+                    "",
+                    gh0st_core::i18n::tr_arg("Hold to close {name}", "{name}", name),
+                    line,
+                );
             }
-            Phase::Holding(line) => return esc("Hold", "Esc", format!("to close {name}"), line),
-            Phase::Closing => return esc("", "", format!("Closing {name}\u{2026}"), 1000),
-            Phase::Killing => return esc("", "", format!("Force closing {name}\u{2026}"), 1000),
+            Phase::Holding(line) => {
+                return esc(
+                    gh0st_core::i18n::tr("Hold"),
+                    "Esc",
+                    gh0st_core::i18n::tr_arg("to close {name}", "{name}", name),
+                    line,
+                );
+            }
+            Phase::Closing => {
+                return esc(
+                    "",
+                    "",
+                    gh0st_core::i18n::tr_arg("Closing {name}…", "{name}", name),
+                    1000,
+                );
+            }
+            Phase::Killing => {
+                return esc(
+                    "",
+                    "",
+                    gh0st_core::i18n::tr_arg("Force closing {name}…", "{name}", name),
+                    1000,
+                );
+            }
             Phase::Hidden => {}
         }
         let (go, line) = self.tab_hold.phase(now)?;
         Some(StripKey {
             lead: Lead::Lock,
-            before: if go { "Let go of" } else { "Hold" },
+            before: gh0st_core::i18n::tr(if go { "Let go of" } else { "Hold" }),
             key: "Tab",
-            after: "to lock".into(),
+            after: gh0st_core::i18n::tr("to lock").into(),
             tone: Tone::Info,
             line,
         })
@@ -3087,8 +3172,11 @@ impl Shell {
                     // keeping it up means repainting. The apps draw their own.
                     self.spare = Some(o.hide(self.display.as_mut()));
                     self.bar_refused = true;
-                    let hellos: Vec<Vec<String>> =
-                        self.tasks.iter().map(|t| self.hello(t.speaks())).collect();
+                    let hellos: Vec<_> = self
+                        .tasks
+                        .iter()
+                        .map(|t| self.hello(t.speaks(), t.text_input.is_some()))
+                        .collect();
                     for (t, m) in self.tasks.iter_mut().zip(hellos) {
                         t.bar = None;
                         if let Some(l) = &t.link {
@@ -3107,7 +3195,7 @@ impl Shell {
     /// the driver holds it, so elsewhere the app draws its own and nothing
     /// repaints; the pointer where the shell reads one; and that it takes
     /// `home`.
-    fn hello(&self, s: link::Speak) -> Vec<String> {
+    fn hello(&self, s: link::Speak, text_input: bool) -> Vec<String> {
         let mut m = vec!["hello".to_string(), s.link.to_string()];
         if s.bar && self.display.holds_overlays() && !self.bar_refused {
             m.push(link::OFFERS_BAR.into());
@@ -3120,6 +3208,9 @@ impl Shell {
         }
         if s.keys {
             m.push(link::OFFERS_KEYS.into());
+        }
+        if text_input {
+            m.push(link::OFFERS_TEXT_INPUT.into());
         }
         m
     }
@@ -3164,6 +3255,7 @@ impl Shell {
 
     /// A toast over an app, changed in place if one is up.
     fn set_popup(&mut self, paint: impl Fn(&mut Canvas) -> Rect) {
+        self.pinyin.popup = false;
         if let Some(p) = &mut self.popup {
             p.update(self.display.as_mut(), paint);
             return;
@@ -3180,6 +3272,110 @@ impl Shell {
             let bottom = t.m.height - t.m.hint_h;
             widgets::toast(c, &t, bottom, gh0st_ui::theme::Tone::Info, text, None)
         });
+    }
+
+    fn reset_app_pinyin(&mut self) {
+        self.pinyin.target = None;
+        self.pinyin.engine.disable();
+        self.hide_pinyin_popup();
+    }
+
+    fn hide_pinyin_popup(&mut self) {
+        if std::mem::take(&mut self.pinyin.popup)
+            && let Some(p) = self.popup.take()
+        {
+            self.spare = Some(p.hide(self.display.as_mut()));
+        }
+    }
+
+    fn pinyin_area(&self) -> Rect {
+        let m = self.t.m;
+        Rect::new(0, 0, m.width, m.height - m.hint_h)
+    }
+
+    fn show_pinyin_popup(&mut self) {
+        self.toast = None;
+        self.toast_notice = None;
+        self.level = None;
+        let theme = self.t;
+        let area = self.pinyin_area();
+        if let Some(popup) = &mut self.popup {
+            popup.update(self.display.as_mut(), |canvas| {
+                self.pinyin.engine.draw(canvas, &theme, area)
+            });
+        } else {
+            let under = self.canvas_for_overlay();
+            let popup = Overlay::show(self.display.as_mut(), overlay::POPUP, under, |canvas| {
+                self.pinyin.engine.draw(canvas, &theme, area)
+            });
+            self.log_overlay("Pinyin candidates", &popup);
+            self.popup = Some(popup);
+        }
+        self.pinyin.popup = true;
+    }
+
+    /// A sandboxed editor with a ready adapter accepts committed UTF-8 over
+    /// its own link. All other apps keep their ordinary keyboard path.
+    fn app_pinyin_key(&mut self, key: &Key, now: u64) -> bool {
+        use gh0st_core::input_methods::InputMethod;
+        use gh0st_ui::ime::{Input, PinyinScheme};
+
+        let front = self
+            .tasks
+            .front()
+            .and_then(|t| Some((t.pgid, t.text_target()?)));
+        let Some(target) = front.filter(|_| {
+            self.screen == Screen::Home
+                && self.pending.is_none()
+                && self.bye.is_none()
+                && !self.lock_holds()
+                && InputMethod::ChinesePinyin.enabled(&self.config)
+        }) else {
+            if self.pinyin.target.is_some() {
+                self.reset_app_pinyin();
+            }
+            return false;
+        };
+        if self.pinyin.target != Some(target) {
+            self.reset_app_pinyin();
+            self.pinyin.target = Some(target);
+        }
+        self.pinyin
+            .engine
+            .set_scheme(PinyinScheme::of(&self.config));
+        // A sandboxed third-party editor shares neither its text nor its
+        // selection history with the shell.
+        let result = self.pinyin.engine.key(key, None);
+        if self.pinyin.engine.composing() {
+            if !matches!(result, Input::Pass) {
+                self.show_pinyin_popup();
+            }
+        } else {
+            self.hide_pinyin_popup();
+        }
+        match result {
+            Input::Pass => return false,
+            Input::Handled => {}
+            Input::Toggled(label) => self.toast(label),
+            Input::Unavailable => self.toast("Pinyin unavailable"),
+            Input::LimitReached => {}
+            Input::Commit(text) => {
+                let sent = self
+                    .tasks
+                    .front()
+                    .and_then(|t| t.link.as_ref())
+                    .is_some_and(|link| link.send(&["text-commit", &target.1.to_string(), &text]));
+                if !sent {
+                    self.reset_app_pinyin();
+                    self.toast("Couldn't insert text");
+                }
+            }
+        }
+        if key.state == State::Press {
+            self.pinyin.captured.push(key.code);
+        }
+        self.last_input = now;
+        true
     }
 
     /// When the screen goes dark if no key comes first. Never while an
@@ -3301,7 +3497,11 @@ impl Shell {
                 self.tab_hold.reset();
                 self.sync_strip(now);
                 if let Some(name) = name {
-                    self.toast(format!("{name} can't be paused"));
+                    self.toast(gh0st_core::i18n::tr_arg(
+                        "{name} can't be paused",
+                        "{name}",
+                        &name,
+                    ));
                 }
             }
         }
@@ -3782,7 +3982,22 @@ impl Shell {
                         t.takes_keys = s.keys
                             && t.link_v >= 5
                             && m.iter().skip(2).any(|w| w == link::OFFERS_KEYS);
+                        if let Some(input) = &mut t.text_input {
+                            input.negotiated = t.takes_keys
+                                && m.iter().skip(2).any(|w| w == link::OFFERS_TEXT_INPUT);
+                            if !input.negotiated {
+                                input.focus = None;
+                            }
+                        }
                         regrab = true;
+                    }
+                    Some("text-focus") => {
+                        if let Some(input) = &mut t.text_input
+                            && input.negotiated
+                            && let Some(focus) = link::text_focus_of(&m)
+                        {
+                            input.focus = focus;
+                        }
                     }
                     Some("toast") => toasts.extend(m.get(1).cloned()),
                     Some("bar") if t.speaks().bar => t.bar = link::Bar::parse(&m).flatten(),
@@ -3828,6 +4043,7 @@ impl Shell {
             // socket that will only ever say so.
             if t.link.as_ref().is_some_and(|l| l.closed()) {
                 t.link = None;
+                t.text_input = None;
                 t.awake = false;
                 t.takes_mouse = false;
                 t.takes_media_keys = false;
@@ -3838,6 +4054,15 @@ impl Shell {
         // It types through the shell now, or reads the keyboard again.
         if regrab {
             self.sync_grab();
+        }
+        if let Some((editor, target)) = self.pinyin.target
+            && editor == pgid
+            && !self
+                .tasks
+                .front()
+                .is_some_and(|t| t.pgid == editor && t.text_target() == Some(target))
+        {
+            self.reset_app_pinyin();
         }
         // In use until now: the Lock after count starts again from here.
         if released && self.dark_since.is_some() && !self.apps_locked {
@@ -3893,7 +4118,11 @@ impl Shell {
     /// An app in front asked, over the link, for app `name`.
     fn open_request(&mut self, name: &str) {
         let Some(app) = self.apps.iter().find(|a| a.answers_to(name)) else {
-            self.toast(format!("Can't find {name}"));
+            self.toast(gh0st_core::i18n::tr_arg(
+                "Can't find {name}",
+                "{name}",
+                name,
+            ));
             return;
         };
         let front = self.tasks.front().map(|t| t.id.clone());
@@ -3922,7 +4151,11 @@ impl Shell {
                 }
                 Some(a) => a.clone(),
                 None => {
-                    self.toast(format!("Can't find {name}"));
+                    self.toast(gh0st_core::i18n::tr_arg(
+                        "Can't find {name}",
+                        "{name}",
+                        name,
+                    ));
                     return false;
                 }
             },
@@ -3952,7 +4185,11 @@ impl Shell {
         }
         let running = self.tasks.get(&target.file);
         if running.is_some_and(|t| t.link_v < 2) {
-            self.toast(format!("Close {} to open this file", target.entry.name));
+            self.toast(gh0st_core::i18n::tr_arg(
+                "Close {name} to open this file",
+                "{name}",
+                target.display_name(),
+            ));
             return false;
         }
         let front = self.tasks.front().map(|t| t.id.clone());
@@ -3986,7 +4223,11 @@ impl Shell {
                 .all(|f| l.send(&["open", &link::path_field(f)]))
         });
         if !sent {
-            self.toast(format!("{name} didn't take the file"));
+            self.toast(gh0st_core::i18n::tr_arg(
+                "{name} didn't take the file",
+                "{name}",
+                &name,
+            ));
         }
         sent
     }
@@ -4008,7 +4249,13 @@ impl Shell {
         let opener = if self.tasks.front().is_some() {
             match self.park_front(now) {
                 Ok(o) => Some(o),
-                Err(Some(name)) => return self.toast(format!("{name} can't be paused")),
+                Err(Some(name)) => {
+                    return self.toast(gh0st_core::i18n::tr_arg(
+                        "{name} can't be paused",
+                        "{name}",
+                        &name,
+                    ));
+                }
                 Err(None) => return,
             }
         } else {
@@ -4024,7 +4271,11 @@ impl Shell {
                     self.return_to.pop();
                 }
                 self.take_screen();
-                self.toast(format!("{} is closing", app.entry.name));
+                self.toast(gh0st_core::i18n::tr_arg(
+                    "{name} is closing",
+                    "{name}",
+                    app.display_name(),
+                ));
             }
             Some(_) => {
                 self.resume(id, now);
@@ -4093,13 +4344,13 @@ impl Shell {
             Some(a) => {
                 let e = self.entry_for(&a);
                 notices::Row {
-                    notice: n.clone(),
+                    notice: notices::display_notice(n),
                     name: e.name,
                     icon: e.icon,
                 }
             }
             None => notices::Row {
-                notice: n.clone(),
+                notice: notices::display_notice(n),
                 name: n.app.clone(),
                 icon: Icon::Letter { tint: n.app.len() },
             },
@@ -4241,9 +4492,11 @@ impl Shell {
         };
         self.opened_notice(&n);
         match self.tasks.get(&app.file).map(|t| t.state) {
-            Some(tasks::State::Closing { .. }) => {
-                self.toast(format!("{} is closing", app.entry.name))
-            }
+            Some(tasks::State::Closing { .. }) => self.toast(gh0st_core::i18n::tr_arg(
+                "{name} is closing",
+                "{name}",
+                app.display_name(),
+            )),
             Some(_) => self.pending = Some(Pending::Resume(app.file.clone())),
             None => self.launch(&app, &[]),
         }
@@ -4368,7 +4621,7 @@ impl Shell {
             folders: self.home.folders(),
             card: None,
         };
-        m.select(sel, &self.t, MenuAct::ALL.len());
+        m.select(sel, &self.t);
         self.home_menu = Some(m);
         self.dirty = true;
     }
@@ -4382,12 +4635,12 @@ impl Shell {
         let date = rt::date_text();
         let wait = self.tries.wait(password::boottime());
         let pw_on = self.lock_password;
-        let wait_note = format!("Try again in {wait} s");
+        let wait_note = gh0st_core::i18n::tr_arg("Try again in {count} s", "{count}", wait);
         // Only how many: what they say stays behind the lock.
         let waiting = match self.notices.len() {
             0 => String::new(),
             1 => "1 notification".into(),
-            n => format!("{n} notifications"),
+            n => gh0st_core::i18n::tr_arg("{count} notifications", "{count}", n),
         };
         let no_password = !self.lock.field_open()
             && pw_on
@@ -4433,6 +4686,7 @@ impl Shell {
     /// The volume or brightness level in the top bar's place, over an app
     /// too, for as long as a toast.
     fn show_level(&mut self, icon: &'static str, label: &'static str, pct: u8) {
+        let label = gh0st_core::i18n::tr(label);
         if self.app_front() {
             let t = self.t;
             self.set_popup(|c| widgets::level_bar(c, &t, icon, label, pct));
@@ -4464,7 +4718,7 @@ impl Shell {
     }
 
     fn toast(&mut self, text: impl Into<String>) {
-        let text = text.into();
+        let text = gh0st_core::i18n::diagnostic(&text.into());
         if self.debug {
             eprintln!("gh0st shell: toast {text}");
         }
@@ -4477,9 +4731,15 @@ impl Shell {
         self.dirty = true;
     }
 
-    /// Saves what the panel shows. Over an app, without the shell's overlays.
+    /// Saves the app and its current text composition.
     fn screenshot(&mut self) -> std::io::Result<PathBuf> {
-        save_screenshot(&self.grab())
+        let mut shot = self.grab();
+        if self.pinyin.popup {
+            self.pinyin
+                .engine
+                .draw(&mut shot, &self.t, self.pinyin_area());
+        }
+        save_screenshot(&shot)
     }
 
     /// What the panel shows. Over an app, without the shell's overlays.
@@ -5339,7 +5599,7 @@ impl Shell {
                     if let Some(m) = self.home_menu.as_mut()
                         && m.sel != i
                     {
-                        m.select(i, &t, MenuAct::ALL.len());
+                        m.select(i, &t);
                         self.dirty = true;
                     }
                     return Press::MenuRow(i);
@@ -5513,7 +5773,7 @@ impl Shell {
             .filter(|_| self.screen == Screen::Home)
         {
             Some(m) if m.card.is_some() => 0,
-            Some(m) if n > 0 => MenuAct::ALL.len().saturating_sub(m.sel + 1),
+            Some(m) if n > 0 => m.actions().len().saturating_sub(m.sel + 1),
             Some(m) => m.sel,
             None => usize::MAX,
         };
@@ -5559,7 +5819,7 @@ impl Shell {
             Screen::Notices => {
                 let mut status = status_of(&self.clock, self.battery, self.net, &[], None);
                 status.icon = widgets::BACK_ICON;
-                status.title = NOTICES_TITLE;
+                status.title = gh0st_core::i18n::tr(NOTICES_TITLE);
                 status.bluetooth = self.bluetooth;
                 status.tools = !self.tools.is_empty();
                 status.root = !self.rooted.is_empty();
@@ -5747,41 +6007,50 @@ impl Shell {
         }
     }
 
-    /// Home's menu rows, in [`MenuAct::ALL`]'s order.
+    /// Home's menu rows, in their selection order.
     fn menu_rows(&self) -> Vec<MenuLine> {
-        let target = self.home_menu.as_ref().and_then(|m| m.target.as_ref());
+        use gh0st_core::i18n::{tr, tr_arg};
+
+        let Some(menu) = &self.home_menu else {
+            return Vec::new();
+        };
+        let target = menu.target.as_ref();
         let pin = match target {
-            Some(t) if self.pins.contains(&t.pin) => format!("Unpin {}", t.name),
-            Some(t) => format!("Pin {}", t.name),
-            None => "Pin".into(),
+            Some(t) if self.pins.contains(&t.pin) => tr_arg("Unpin {name}", "{name}", &t.name),
+            Some(t) => tr_arg("Pin {name}", "{name}", &t.name),
+            None => tr("Pin").into(),
         };
         let app = target.and_then(|t| t.app.as_deref());
-        MenuAct::ALL
+        menu.actions()
             .iter()
             .map(|&act| {
                 let (label, value, keys) = match act {
                     MenuAct::Pin => (pin.clone(), String::new(), "p"),
                     MenuAct::Folder => (
-                        "Folder".into(),
+                        tr("Folder").into(),
                         match app.map(|f| apps::folder(&self.config, f)) {
                             Some(f) if !f.is_empty() => f,
-                            _ => "None".into(),
+                            _ => tr("None").into(),
                         },
                         "o",
                     ),
-                    MenuAct::Layout => ("Layout".into(), self.home.layout().label().into(), "l"),
-                    MenuAct::Sort => ("Sort".into(), self.home.sort().label().into(), ""),
-                    MenuAct::Find => ("Find".into(), String::new(), "s"),
+                    MenuAct::Layout => (
+                        tr("Layout").into(),
+                        tr(self.home.layout().label()).into(),
+                        "l",
+                    ),
+                    MenuAct::Sort => (tr("Sort").into(), tr(self.home.sort().label()).into(), ""),
+                    MenuAct::Find => (tr("Find").into(), String::new(), "s"),
                     MenuAct::Notices => (
-                        "Notifications".into(),
+                        tr("Notifications").into(),
                         match self.notices.len() {
                             0 => String::new(),
                             n => n.to_string(),
                         },
                         "",
                     ),
-                    MenuAct::Lock => ("Lock".into(), String::new(), "Tab"),
-                    MenuAct::Power => ("Power".into(), String::new(), "Esc"),
+                    MenuAct::Lock => (tr("Lock").into(), String::new(), "Tab"),
+                    MenuAct::Power => (tr("Power").into(), String::new(), "Esc"),
                 };
                 let dim = match act {
                     MenuAct::Pin => target.is_none(),
@@ -5811,15 +6080,16 @@ impl Shell {
         if k.state != State::Press && k.state != State::Repeat {
             return;
         }
-        let Some(sel) = self.home_menu.as_ref().map(|m| m.sel) else {
+        let Some(menu) = &self.home_menu else {
             return;
         };
-        let n = MenuAct::ALL.len();
-        let here = MenuAct::ALL[sel];
+        let sel = menu.sel;
+        let n = menu.actions().len();
+        let here = menu.actions()[sel];
         let t = self.t;
         let mut go = |to: usize| {
             if let Some(m) = self.home_menu.as_mut() {
-                m.select(to, &t, n);
+                m.select(to, &t);
             }
         };
         let act = match k.nav(true) {
@@ -5884,7 +6154,7 @@ impl Shell {
             MenuAct::Folder => {
                 let t = self.t;
                 if let Some(m) = self.home_menu.as_mut() {
-                    m.select(MenuAct::Folder.row(), &t, n);
+                    m.select(MenuAct::Folder.row(), &t);
                 }
                 self.open_folder_card();
             }
@@ -5977,7 +6247,11 @@ impl Shell {
         if name.is_empty() {
             self.toast("On home, in no folder");
         } else {
-            self.toast(format!("In {name} on home"));
+            self.toast(gh0st_core::i18n::tr_arg(
+                "In {name} on home",
+                "{name}",
+                name,
+            ));
         }
         self.dirty = true;
     }
@@ -6067,9 +6341,21 @@ impl Shell {
         match apps::toggle_pin(key) {
             Ok((pins, on)) => {
                 self.pins = pins;
-                self.toast(format!("{} {name}", if on { "Pinned" } else { "Unpinned" }));
+                self.toast(gh0st_core::i18n::tr_arg(
+                    if on {
+                        "Pinned {name}"
+                    } else {
+                        "Unpinned {name}"
+                    },
+                    "{name}",
+                    name,
+                ));
             }
-            Err(e) => self.toast(format!("Couldn't save the pins: {e}")),
+            Err(e) => self.toast(gh0st_core::i18n::tr_arg(
+                "Couldn't save the pins: {e}",
+                "{e}",
+                gh0st_core::i18n::diagnostic(&e.to_string()),
+            )),
         }
         self.rescan();
     }
@@ -6102,7 +6388,11 @@ impl Shell {
         match self.tasks.get(&id).map(|t| t.state) {
             Some(tasks::State::Closing { .. }) => {
                 self.sound(Sound::Error);
-                self.toast(format!("{} is closing", app.entry.name))
+                self.toast(gh0st_core::i18n::tr_arg(
+                    "{name} is closing",
+                    "{name}",
+                    app.display_name(),
+                ))
             }
             Some(_) => {
                 self.sound(Sound::Open);
@@ -6130,7 +6420,11 @@ impl Shell {
                 link::SDK
             );
             self.sound(Sound::Error);
-            self.toast(format!("{} needs a newer Gh0st OS", app.entry.name));
+            self.toast(gh0st_core::i18n::tr_arg(
+                "{name} needs a newer Gh0st OS",
+                "{name}",
+                app.display_name(),
+            ));
             return;
         };
         self.power = None;
@@ -6152,7 +6446,7 @@ impl Shell {
                 self.prompts.push(Ask {
                     origin,
                     kind: Kind::Approve {
-                        app: app.entry.name.clone(),
+                        app: app.display_name().to_string(),
                         what: "read every key typed while it runs, in any app".into(),
                     },
                 });
@@ -6163,6 +6457,8 @@ impl Shell {
         iso.grants.keyboard |= once;
         let sandboxed = self.on_device && iso.sandbox;
         let mut keyboard = None;
+        let mut text_input = None;
+        let mut terminal_pinyin = false;
         let argv = if sandboxed {
             let user = notify::user_dir();
             let own = sandbox::notice_dir(&user, &stem);
@@ -6175,6 +6471,38 @@ impl Shell {
                 .map(PathBuf::from)
                 .unwrap_or_default();
             let host = sandbox::Host::read(&home, &runtime);
+            let shell_input = !iso.grants.keyboard
+                && host.bridges.is_empty()
+                && gh0st_core::pinyin::shell_input_enabled(&fresh, &app.file);
+            let pinyin_enabled =
+                gh0st_core::input_methods::InputMethod::ChinesePinyin.enabled(&fresh);
+            terminal_pinyin = shell_input
+                && pinyin_enabled
+                && !app.ours
+                && app.entry.terminal
+                && self.terminal == child::DEFAULT_TERMINAL;
+            let store_engine = runtime.join(gh0st_core::pinyin::STORE_ENGINE_HOST);
+            let store_mount = (shell_input
+                && !app.ours
+                && pinyin_enabled
+                && store_engine.join("engine.sock").exists())
+            .then(|| {
+                (
+                    store_engine,
+                    runtime.join(gh0st_core::pinyin::STORE_ENGINE_CLIENT),
+                )
+            });
+            let argv = if shell_input
+                && pinyin_enabled
+                && let Some(command) = gh0st_core::pinyin::lvgl_stock_command(app)
+            {
+                command
+            } else {
+                argv
+            };
+            if shell_input && !app.ours {
+                text_input = Some(tasks::TextInput::default());
+            }
             // Its own keyboard, the only input device it sees: no app in a
             // sandbox reads or types into another's keys. Fail closed, as
             // for the sandbox: without one it would see the device's.
@@ -6190,12 +6518,16 @@ impl Shell {
                     Err(e) => {
                         eprintln!("gh0st shell: app keyboard: {e}");
                         self.sound(Sound::Error);
-                        self.toast(format!("Couldn't open {}: no keyboard", app.entry.name));
+                        self.toast(gh0st_core::i18n::tr_arg(
+                            "Couldn't open {name}: no keyboard",
+                            "{name}",
+                            app.display_name(),
+                        ));
                         return;
                     }
                 }
             };
-            let extra = match &input {
+            let mut extra = match &input {
                 Some(input) => sandbox::Extra {
                     empty: &input.empty,
                     dirs: &input.dirs,
@@ -6205,6 +6537,7 @@ impl Shell {
                 },
                 None => sandbox::Extra::default(),
             };
+            extra.ro_aliases = store_mount.as_slice();
             // Fail closed: an app the user expects isolated never starts
             // outside its sandbox.
             match sandbox::argv_with(&host, iso.grants, &stem, &user, &argv, &extra)
@@ -6213,7 +6546,11 @@ impl Shell {
                 Some(a) => a,
                 None => {
                     self.sound(Sound::Error);
-                    self.toast(format!("Couldn't open {}: no sandbox", app.entry.name));
+                    self.toast(gh0st_core::i18n::tr_arg(
+                        "Couldn't open {app}: no sandbox",
+                        "{app}",
+                        app.display_name(),
+                    ));
                     return;
                 }
             }
@@ -6228,6 +6565,9 @@ impl Shell {
         // Pulse reports the pid inside a sandbox; `gh0st audio` finds the
         // app's streams by this instead.
         let mut env = vec![("PULSE_PROP", format!("gh0st.app={stem}"))];
+        if terminal_pinyin {
+            env.push((gh0st_core::pinyin::TERMINAL_PINYIN, "1".into()));
+        }
         // Outside a sandbox an input method's bridge comes as inside one:
         // only to an app granted it.
         if !sandboxed && iso.grants.input {
@@ -6279,7 +6619,7 @@ impl Shell {
         // The app holds its own copy now.
         drop(app_end);
         if let Some(l) = &link {
-            let m = self.hello(speaks);
+            let m = self.hello(speaks, text_input.is_some());
             l.send(&m.iter().map(String::as_str).collect::<Vec<_>>());
         }
         let pgid = match spawned {
@@ -6288,7 +6628,10 @@ impl Shell {
                 self.display.resume();
                 self.full_flush = true;
                 self.sync_grab();
-                self.toast(format!("Couldn't open {}: {e}", app.entry.name));
+                self.toast(gh0st_core::i18n::tr_args(
+                    "Couldn't open {app}: {error}",
+                    &[("{app}", app.display_name()), ("{error}", &e.to_string())],
+                ));
                 return;
             }
         };
@@ -6303,7 +6646,7 @@ impl Shell {
         let icon = self.entry_for(app).icon;
         self.tasks.add(Task {
             id: app.file.clone(),
-            name: app.entry.name.clone(),
+            name: app.display_name().to_string(),
             icon,
             pgid,
             cgroup: cgroup.clone(),
@@ -6331,6 +6674,7 @@ impl Shell {
             takes_mouse: false,
             takes_media_keys: false,
             takes_keys: false,
+            text_input,
             keyboard,
         });
         self.esc = EscHold::default();
@@ -6360,7 +6704,11 @@ impl Shell {
                     }
                 }
             }
-            Err(Some(name)) => self.toast(format!("{name} can't be paused")),
+            Err(Some(name)) => self.toast(gh0st_core::i18n::tr_arg(
+                "{name} can't be paused",
+                "{name}",
+                &name,
+            )),
             Err(None) => {}
         }
     }
@@ -6373,7 +6721,11 @@ impl Shell {
                 let at = self.card_of(&id);
                 self.open_switcher(Back::App(id), at);
             }
-            Err(Some(name)) => self.toast(format!("{name} can't be paused")),
+            Err(Some(name)) => self.toast(gh0st_core::i18n::tr_arg(
+                "{name} can't be paused",
+                "{name}",
+                &name,
+            )),
             Err(None) => {}
         }
     }
@@ -6394,6 +6746,7 @@ impl Shell {
     }
 
     fn stop_front(&mut self, now: u64) -> Result<String, Option<String>> {
+        self.reset_app_pinyin();
         self.strip = None;
         if let Some(b) = self.banner.take() {
             self.spare = Some(b.hide(self.display.as_mut()));
@@ -6653,7 +7006,7 @@ impl Shell {
             if let Some(r) = self.tools.iter().find(|r| r.app == stem) {
                 c.name = format!("{} \u{b7} {}", c.name, r.tool);
             } else if self.rooted.iter().any(|r| r.app == stem) {
-                c.name = format!("{} \u{b7} root", c.name);
+                c.name = gh0st_core::i18n::tr_arg("{name} · root", "{name}", &c.name);
             }
         }
         cards
@@ -6885,7 +7238,7 @@ impl Shell {
                     front: None,
                     // A page to go back from: the arrow is its Esc.
                     icon: widgets::BACK_ICON,
-                    title: NOTICES_TITLE,
+                    title: gh0st_core::i18n::tr(NOTICES_TITLE),
                     ..status
                 };
                 self.panel
@@ -6896,7 +7249,7 @@ impl Shell {
                     dock: &[],
                     front: None,
                     icon: "power",
-                    title: "Power",
+                    title: gh0st_core::i18n::tr("Power"),
                     ..status
                 };
                 if let Some(p) = &self.power {
@@ -7012,7 +7365,11 @@ impl Shell {
             Warning::Countdown => (
                 "Battery critically low",
                 format!("{}%", self.battery.map(|b| b.percent).unwrap_or(0)),
-                format!("Shutting down in {} s", self.low.seconds_left(now)),
+                gh0st_core::i18n::tr_arg(
+                    "Shutting down in {count} s",
+                    "{count}",
+                    self.low.seconds_left(now),
+                ),
                 t.c.critical,
             ),
         };
@@ -7036,8 +7393,13 @@ impl Shell {
         } else {
             "Any key closes this."
         };
-        t.f.small
-            .draw(c, inner.x, inner.bottom() - 2, foot, t.c.muted);
+        t.f.small.draw(
+            c,
+            inner.x,
+            inner.bottom() - 2,
+            gh0st_core::i18n::tr(foot),
+            t.c.muted,
+        );
     }
 }
 
@@ -7091,12 +7453,18 @@ fn sandbox_hint(id: &str, name: &str) {
     let n = Notice {
         app: "settings".into(),
         tag: format!("sandbox-{tag}"),
-        title: format!("{name} closed as it opened"),
+        title: gh0st_core::i18n::tr_arg("{name} closed as it opened", "{name}", name),
         body: if gh0st_core::root::blocked(stem) {
-            format!("Its Root access is off, or its sandbox may be why: Settings > Apps > {name}.")
+            gh0st_core::i18n::tr_arg(
+                "Its Root access is off, or its sandbox may be why: Settings > Apps > {name}.",
+                "{name}",
+                name,
+            )
         } else {
-            format!(
-                "Its sandbox may be why. Settings > Apps > {name} turns Isolation off, with your password."
+            gh0st_core::i18n::tr_arg(
+                "Its sandbox may be why. Settings > Apps > {name} turns Isolation off, with your password.",
+                "{name}",
+                name,
             )
         },
         tone: notify::Tone::Warning,
@@ -7482,13 +7850,18 @@ fn origin_id(o: &Origin) -> u64 {
 
 fn screenshot_message(r: std::io::Result<PathBuf>) -> String {
     match r {
-        Ok(p) => format!(
-            "Saved {}",
+        Ok(p) => gh0st_core::i18n::tr_arg(
+            "Saved {name}",
+            "{name}",
             p.file_name()
                 .and_then(|n| n.to_str())
-                .unwrap_or("screenshot")
+                .unwrap_or("screenshot"),
         ),
-        Err(e) => format!("Screenshot failed: {e}"),
+        Err(e) => gh0st_core::i18n::tr_arg(
+            "Screenshot failed: {error}",
+            "{error}",
+            gh0st_core::i18n::diagnostic(&e.to_string()),
+        ),
     }
 }
 
@@ -7694,9 +8067,13 @@ struct HomeMenu {
 }
 
 impl HomeMenu {
-    fn select(&mut self, sel: usize, t: &Theme, total: usize) {
+    fn actions(&self) -> &[MenuAct] {
+        &MenuAct::ALL
+    }
+
+    fn select(&mut self, sel: usize, t: &Theme) {
         self.sel = sel;
-        self.top = home::menu_top(home::menu_fit(t), total, sel, self.top);
+        self.top = home::menu_top(home::menu_fit(t), self.actions().len(), sel, self.top);
     }
 }
 

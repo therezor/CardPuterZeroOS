@@ -12,6 +12,7 @@ default = ["cjk"]
 cjk = ["dep:ab_glyph"]
 
 [dependencies]
+gh0st-core.workspace = true
 libc.workspace = true
 png = "0.17"
 # Wi-Fi QR codes, so a phone joins the hotspot by camera. No dependencies.

@@ -192,6 +192,14 @@ enum Overlay {
     },
 }
 
+#[derive(Default)]
+struct ShellTextInput {
+    offered: bool,
+    next: u32,
+    field: Option<std::num::NonZeroU32>,
+    sent: Option<std::num::NonZeroU32>,
+}
+
 /// Work keys wait for, from [`Cx::busy`].
 struct Busy {
     text: String,
@@ -272,6 +280,7 @@ pub(crate) struct Runtime {
     /// The shell types into the app (`key` messages): it reads no keyboard
     /// of its own.
     pub shell_keys: bool,
+    shell_text: ShellTextInput,
     /// The `bar` message sent last, so an unchanged bar sends nothing.
     bar_sent: Option<Vec<String>>,
     /// Files the app was started with, for [`Page::opened`] after start.
@@ -289,6 +298,7 @@ pub(crate) struct Runtime {
     pub(crate) pick_log: Vec<(u64, usize, crate::portal::PickSpec)>,
     /// The app menu or Help, while one is open.
     overlay: Overlay,
+    ime: gh0st_ui::ime::Ime,
     /// Keys whose press the menu or a command took: their repeats and
     /// releases don't reach the page.
     taken: Vec<u16>,
@@ -371,6 +381,7 @@ impl Runtime {
             shell_bar: false,
             shell_home: false,
             shell_keys: false,
+            shell_text: ShellTextInput::default(),
             bar_sent: None,
             files: Vec::new(),
             open_log: Vec::new(),
@@ -379,6 +390,7 @@ impl Runtime {
             portal_offline: false,
             pick_log: Vec::new(),
             overlay: Overlay::None,
+            ime: gh0st_ui::ime::Ime::default(),
             taken: Vec::new(),
             menu_last: None,
             toast: None,
@@ -582,6 +594,7 @@ impl Runtime {
             }
             match r {
                 Request::Push(page) => {
+                    self.ime.clear();
                     if self.quit {
                         continue;
                     }
@@ -784,6 +797,8 @@ impl Runtime {
                     // A question the work needs answered takes over.
                     self.busy = None;
                     self.s.asking = true;
+                    self.ime.clear();
+                    self.shell_text.field = None;
                     self.overlay = Overlay::Dialog {
                         id,
                         owner,
@@ -833,6 +848,11 @@ impl Runtime {
     }
 
     fn show_toast(&mut self, text: String, tone: Tone, now: u64) {
+        let text = if matches!(tone, Tone::Warning | Tone::Critical) {
+            gh0st_core::i18n::diagnostic(&text)
+        } else {
+            gh0st_core::i18n::tr(&text).into()
+        };
         self.toast = Some(Toast {
             text,
             tone,
@@ -1415,6 +1435,15 @@ impl Runtime {
         self.shell_v = m.get(1).and_then(|v| v.parse().ok()).unwrap_or(1);
         self.shell_home = m.iter().skip(2).any(|w| w == gh0st_core::link::OFFERS_HOME);
         self.shell_keys = m.iter().skip(2).any(|w| w == gh0st_core::link::OFFERS_KEYS);
+        let shell_text = self.shell_keys
+            && m.iter()
+                .skip(2)
+                .any(|w| w == gh0st_core::link::OFFERS_TEXT_INPUT);
+        if self.shell_text.offered != shell_text {
+            self.shell_text.offered = shell_text;
+            self.shell_text.field = None;
+            self.shell_text.sent = None;
+        }
         let offered =
             self.shell_v >= 4 && m.iter().skip(2).any(|w| w == gh0st_core::link::OFFERS_BAR);
         if offered != self.shell_bar {
@@ -1445,9 +1474,53 @@ impl Runtime {
         self.link = None;
         self.shell_home = false;
         self.shell_keys = false;
+        self.shell_text = ShellTextInput::default();
         if std::mem::take(&mut self.shell_bar) {
             let h24 = self.h24();
             self.bar.refresh(h24, now);
+            self.dirty = true;
+        }
+    }
+
+    /// A library-owned dialog knows whether its field is secret. Keep any
+    /// page's own input implementation independent of that decision.
+    fn shell_text_dialog(&self) -> bool {
+        self.shell_text.offered
+            && !self.paused
+            && !self.busy.as_ref().is_some_and(|b| b.shown)
+            && self.pinyin_available()
+            && matches!(&self.overlay, Overlay::Dialog { d, .. }
+                if d.field.as_ref().is_some_and(|field| !field.secret))
+    }
+
+    pub fn sync_text_focus(&mut self) {
+        if self.shell_text_dialog() {
+            if self.shell_text.field.is_none() {
+                self.shell_text.next = self.shell_text.next.wrapping_add(1).max(1);
+                self.shell_text.field = std::num::NonZeroU32::new(self.shell_text.next);
+            }
+        } else {
+            self.shell_text.field = None;
+        }
+        if self.shell_text.sent != self.shell_text.field {
+            let id = self.shell_text.field.map_or(0, std::num::NonZeroU32::get);
+            if self
+                .link
+                .as_ref()
+                .is_some_and(|l| l.send(&["text-focus", &id.to_string()]))
+            {
+                self.shell_text.sent = self.shell_text.field;
+            }
+        }
+    }
+
+    pub fn link_text_commit(&mut self, m: &[String]) {
+        if let Some((field, text)) = gh0st_core::link::text_commit_of(m)
+            && self.shell_text.field == Some(field)
+            && self.shell_text_dialog()
+            && let Overlay::Dialog { d, .. } = &mut self.overlay
+        {
+            d.paste(text);
             self.dirty = true;
         }
     }
@@ -1561,6 +1634,9 @@ impl Runtime {
                 }
                 self.dirty = true;
             }
+            return;
+        }
+        if self.handle_pinyin(top, raw, now) {
             return;
         }
         if !matches!(self.overlay, Overlay::None) {
@@ -1765,6 +1841,7 @@ impl Runtime {
             return;
         };
         self.s.asking = false;
+        self.shell_text.field = None;
         let answer = match how {
             Answered::Yes => Answer::Yes(d.take_text()),
             // A half-typed password goes too, zeroed in place.
@@ -1829,6 +1906,7 @@ impl Runtime {
         let wrong = std::mem::take(&mut self.tool_wrong);
         self.busy = None;
         self.s.asking = true;
+        self.shell_text.field = None;
         self.overlay = Overlay::Dialog {
             id: 0,
             owner: TOOL_OWNER,
@@ -1865,7 +1943,11 @@ impl Runtime {
             return;
         };
         if let (Held::Dialog, Overlay::Dialog { d, .. }) = (h.what, &self.overlay) {
-            let say = format!("Hold to {}", d.held_word().unwrap_or(&d.yes));
+            let say = gh0st_core::i18n::tr_arg(
+                "Hold to {action}",
+                "{action}",
+                gh0st_core::i18n::tr(d.held_word().unwrap_or(&d.yes)),
+            );
             self.show_toast(say, Tone::Info, now);
         }
         if let Held::Chip(n) = h.what {
@@ -1875,7 +1957,15 @@ impl Runtime {
                 .as_ref()
                 .map(|c| c.word.to_lowercase())
                 .unwrap_or_default();
-            self.show_toast(format!("Hold to {word}"), Tone::Info, now);
+            self.show_toast(
+                gh0st_core::i18n::tr_arg(
+                    "Hold to {action}",
+                    "{action}",
+                    gh0st_core::i18n::tr(&word),
+                ),
+                Tone::Info,
+                now,
+            );
         }
         self.dirty = true;
     }
@@ -1905,6 +1995,8 @@ impl Runtime {
     /// Help for page `i`: its chips and the menu, Esc and Enter, its
     /// commands, then the keys that work everywhere.
     fn help(&self, i: usize, menu: Option<Menu>) -> Sheet {
+        use gh0st_core::i18n::tr;
+
         let bars = self.stack.get(i).map(|p| p.bars()).unwrap_or_default();
         let cmds = self.commands_of(i);
         let mut under = Vec::new();
@@ -1915,22 +2007,22 @@ impl Runtime {
                 };
                 let mut keys = (k + 4).to_string();
                 // An icon-only chip is named by the command it runs.
-                let mut word = chip.word.clone();
+                let mut word = tr(&chip.word).to_owned();
                 if let Some(c) = chip.command.and_then(|id| cmds.iter().find(|c| c.id == id)) {
                     if !c.keys.is_empty() {
                         keys = format!("{keys} {}", c.keys_text());
                     }
                     if word.is_empty() {
-                        word = c.label.to_string();
+                        word = crate::command::display_text(&c.label).into();
                     }
                 }
                 under.push((keys, word));
             }
             if bars.menu {
-                under.push(("8".into(), "Menu".into()));
+                under.push(("8".into(), tr("Menu").into()));
             }
         } else if bars.corner && bars.menu {
-            under.push(("8".into(), "Menu".into()));
+            under.push(("8".into(), tr("Menu").into()));
         }
         // A page that opens the menu on an Esc tap says so, not "Back".
         let esc_menu = i == 0 && self.stack.first().is_some_and(|p| p.esc_menu());
@@ -1940,15 +2032,19 @@ impl Runtime {
             (false, true) => "Back; hold to close",
             (false, false) => "Back",
         };
-        let keys = vec![
-            ("Esc".into(), back.into()),
-            ("Enter".into(), "Open, or the main thing".into()),
+        let mut keys = vec![
+            ("Esc".into(), tr(back).into()),
+            ("Enter".into(), tr("Open, or the main thing").into()),
         ];
+        if self.pinyin_available() && self.stack.get(i).is_some_and(|page| page.pinyin_input()) {
+            keys.push(("Ctrl+Space".into(), tr("Switch input method").into()));
+            keys.push(("Ctrl+Tab".into(), tr("Show next-word suggestions").into()));
+        }
         let listed: Vec<&crate::command::Command> = cmds.iter().collect();
         let t = &self.s.theme;
         let about = self.stack.get(i).map(|p| p.about()).unwrap_or("");
         let w = t.m.width - 2 * t.m.margin - t.m.scrollbar_w - 18;
-        let about = gh0st_ui::text::wrap(t.f.small, about, w);
+        let about = gh0st_ui::text::wrap(t.f.small, tr(about), w);
         let head = crate::menu::chips_head(t.m.keys_under);
         Sheet::new(about, head, under, keys, listed.into_iter(), menu)
     }
@@ -1974,7 +2070,76 @@ impl Runtime {
         matches!(self.overlay, Overlay::Menu(_))
     }
 
+    fn pinyin_available(&self) -> bool {
+        gh0st_core::input_methods::InputMethod::ChinesePinyin.enabled(self.s.settings.config())
+    }
+
+    fn accepts_pinyin(&self, top: usize) -> bool {
+        match &self.overlay {
+            Overlay::None => self.stack[top].pinyin_input(),
+            Overlay::Dialog { d, .. } => d.field.as_ref().is_some_and(|field| !field.secret),
+            _ => false,
+        }
+    }
+
+    fn handle_pinyin(&mut self, top: usize, raw: &gh0st_core::keys::Key, now: u64) -> bool {
+        use gh0st_core::i18n::tr;
+        use gh0st_ui::ime::Input;
+
+        if !self.pinyin_available() {
+            self.ime.disable();
+            return false;
+        }
+        if self.shell_text_dialog() {
+            return false;
+        }
+        if !self.accepts_pinyin(top) {
+            self.ime.clear();
+            return false;
+        }
+        self.ime
+            .set_scheme(crate::PinyinScheme::of(self.s.settings.config()));
+        let learns = std::env::var_os("GH0ST_PINYIN_PRIVATE").is_none()
+            && self
+                .s
+                .settings
+                .get_bool(gh0st_core::config::key::PINYIN_LEARN)
+                .unwrap_or(true);
+        match self.ime.key(raw, learns.then_some(self.s.home.as_path())) {
+            Input::Pass => return false,
+            Input::Handled => (),
+            Input::Toggled(label) => {
+                if !self.top_bars().top {
+                    self.show_toast(tr(label).into(), Tone::Info, now);
+                }
+            }
+            Input::Unavailable => {
+                self.show_toast(tr("Pinyin unavailable").into(), Tone::Info, now);
+            }
+            Input::LimitReached => {
+                self.show_toast(
+                    tr("Select a candidate before typing more").into(),
+                    Tone::Info,
+                    now,
+                );
+            }
+            Input::Commit(text) => {
+                if let Overlay::Dialog { d, .. } = &mut self.overlay {
+                    d.paste(&text);
+                } else {
+                    self.call(top, now, |p, cx| p.insert_pinyin(&text, cx));
+                }
+            }
+        }
+        if raw.state == State::Press {
+            self.take(raw.code);
+        }
+        self.dirty = true;
+        true
+    }
+
     fn close_overlay(&mut self) {
+        self.ime.clear();
         let overlay = std::mem::replace(&mut self.overlay, Overlay::None);
         let menu = match overlay {
             Overlay::Menu(m) => Some(m),
@@ -2182,6 +2347,7 @@ impl Runtime {
 
     /// Another app or the shell is in front: no keys, no frames.
     pub fn pause_input(&mut self, now: u64) {
+        self.ime.clear();
         // A dialog waits for its answer; the menu and Help close.
         if !matches!(self.overlay, Overlay::Dialog { .. }) {
             self.overlay = Overlay::None;
@@ -2216,6 +2382,9 @@ impl Runtime {
         self.bar_sent = None;
         // Settings may have changed sounds or the palette meanwhile.
         self.s.settings.reload();
+        if !self.pinyin_available() {
+            self.ime.disable();
+        }
         self.retheme();
         self.kb.reset();
         self.paused = false;
@@ -2499,6 +2668,21 @@ impl Runtime {
         let full = self.canvas.bounds();
         self.canvas.set_clip(full);
         let top = self.stack.len() - 1;
+        let input_mode = if !busy
+            && !self.shell_text_dialog()
+            && self.pinyin_available()
+            && self.accepts_pinyin(top)
+        {
+            self.ime
+                .set_scheme(crate::PinyinScheme::of(self.s.settings.config()));
+            self.ime.draw(&mut self.canvas, &t, area);
+            self.ime
+                .enabled()
+                .then(|| (gh0st_core::i18n::tr(self.ime.indicator()), Tone::Info))
+        } else {
+            None
+        };
+        let status_item = input_mode.or_else(|| page.status());
         let root = &self.stack[0];
         let shell_bar = self.shell_bar && self.link.is_some();
         // Esc has a step to take: a page to leave, a step of the page's
@@ -2525,7 +2709,7 @@ impl Runtime {
                 // The shell lays its bar over these rows.
                 self.canvas
                     .fill(Rect::new(0, 0, t.m.width, t.m.bar_h), t.c.bg);
-                let (status, tone) = page.status().unwrap_or(("", Tone::Info));
+                let (status, tone) = status_item.unwrap_or(("", Tone::Info));
                 let bar = gh0st_core::link::Bar {
                     icon: icon.to_string(),
                     title: page.title().to_string(),
@@ -2546,7 +2730,7 @@ impl Runtime {
                     context,
                     tabs: &TABS[..n.min(TABS.len())],
                     front_tab: front,
-                    item: page.status(),
+                    item: status_item,
                     clock: &self.bar.clock,
                     battery: self.bar.battery,
                     net: self.bar.net,
@@ -2572,6 +2756,13 @@ impl Runtime {
             look,
         };
         let bottom = bars.bottom || !matches!(self.overlay, Overlay::None);
+        let describe_cancel = |hints: &mut [Hint<'_>]| {
+            if self.ime.composing()
+                && let Some(escape) = hints.iter_mut().find(|hint| hint.key == "Esc")
+            {
+                escape.label = gh0st_core::i18n::tr("Cancel Pinyin composition");
+            }
+        };
         match &self.overlay {
             Overlay::Menu(_) => {
                 let chips = [none, none, none, none, menu(Look::On)];
@@ -2584,11 +2775,12 @@ impl Runtime {
                 mark_chips(&mut self.hits, &t, &chips);
             }
             Overlay::Dialog { d, .. } if d.typing() => {
-                let h: Vec<Hint> = d
+                let mut h: Vec<Hint> = d
                     .hints()
                     .into_iter()
                     .map(|(key, label)| Hint { key, label })
                     .collect();
+                describe_cancel(&mut h);
                 let hits = &mut self.hits;
                 let screen = self.canvas.bounds();
                 widgets::hint_bar_marked(&mut self.canvas, &t, &h, None, &mut |r, k| {
@@ -2639,6 +2831,7 @@ impl Runtime {
                         label: "cancel",
                     });
                 }
+                describe_cancel(&mut keys);
                 let hits = &mut self.hits;
                 let screen = self.canvas.bounds();
                 widgets::find_bar(&mut self.canvas, &t, q, at, &keys, &mut |r, k| {
@@ -3410,6 +3603,7 @@ mod tests {
                 Bars::top()
                     .chip(5, Chip::new("pencil", "Name"))
                     .chip(6, Chip::new("trash-2", "Erase").danger())
+                    .chip(7, Chip::new("pencil", "Text"))
             }
             fn key(&mut self, key: Key, cx: &mut Cx) {
                 match key {
@@ -3417,6 +3611,7 @@ mod tests {
                     Key::Soft(6) => {
                         cx.ask(2, Dialog::confirm("Erase?", "Gone.").yes("erase").hold())
                     }
+                    Key::Soft(7) => cx.ask(3, Dialog::text("Text", "name").yes("save")),
                     _ => {}
                 }
             }
@@ -3455,6 +3650,65 @@ mod tests {
             let (mut d, log) = asker();
             d.keys("5\ntype abc").pause().resume().keys("enter");
             assert_eq!(*log.borrow(), ["1 Yes(\"abc\")"]);
+        }
+
+        #[test]
+        fn only_the_current_public_dialog_accepts_a_shell_commit() {
+            use crate::runtime::Runtime;
+            use gh0st_core::keys::code as keys_code;
+            use gh0st_core::link::Link;
+            let log = Log::default();
+            let config = std::env::temp_dir()
+                .join(format!("gh0st-dialog-text-link-{}", std::process::id()))
+                .join("config.json");
+            let mut rt = Runtime::new(
+                Box::new(Asker { log: log.clone() }),
+                Some(config),
+                (320, 170),
+            );
+            let (shell, app) = Link::pair().unwrap();
+            rt.link = Some(Link::from_fd(app).unwrap());
+            let fields = |w: &[&str]| w.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+            let read_focus = || -> Vec<String> {
+                loop {
+                    let packet = shell.recv().expect("focus message");
+                    if packet[0] == "text-focus" {
+                        return packet;
+                    }
+                }
+            };
+            let key = |rt: &mut Runtime, ch, now| {
+                rt.tap(gh0st_core::keys::code_for_char(ch).unwrap(), now);
+            };
+            rt.off_device();
+            rt.hello(&fields(&["hello", "5", "keys", "text-input-v1"]));
+            rt.start(0);
+            key(&mut rt, '7', 10);
+            rt.sync_text_focus();
+            assert_eq!(read_focus(), ["text-focus", "1"]);
+            rt.link_text_commit(&fields(&["text-commit", "1", "你好"]));
+            rt.tap(keys_code::ENTER, 20);
+            assert_eq!(*log.borrow(), ["3 Yes(\"你好\")"]);
+
+            key(&mut rt, '7', 30);
+            rt.sync_text_focus();
+            assert_eq!(read_focus(), ["text-focus", "2"]);
+            rt.link_text_commit(&fields(&["text-commit", "1", "旧输入"]));
+            for ch in "new".chars() {
+                key(&mut rt, ch, 40);
+            }
+            rt.tap(keys_code::ENTER, 50);
+            assert_eq!(log.borrow()[1], "3 Yes(\"new\")");
+
+            key(&mut rt, '5', 60);
+            rt.sync_text_focus();
+            assert_eq!(read_focus(), ["text-focus", "0"]);
+            rt.link_text_commit(&fields(&["text-commit", "2", "泄漏"]));
+            for ch in "direct".chars() {
+                key(&mut rt, ch, 70);
+            }
+            rt.tap(keys_code::ENTER, 80);
+            assert_eq!(log.borrow()[2], "1 Yes(\"direct\")");
         }
     }
 

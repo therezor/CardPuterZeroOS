@@ -1,7 +1,9 @@
 [Desktop Entry]
 Type=Application
 Name=Keyring
+Name[zh_CN]=钥匙串
 Comment=Passwords apps keep, and who may read them
+Comment[zh_CN]=管理应用保存的密码及读取权限
 Exec=/usr/bin/gh0st-keyring
 Icon=gh0st:key-round
 Terminal=false

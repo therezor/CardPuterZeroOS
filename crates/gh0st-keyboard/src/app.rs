@@ -11,6 +11,7 @@ use std::path::PathBuf;
 
 use gh0st_app::prelude::*;
 use gh0st_app::{Answer, Job, JobEvent, RawKey, Step, Timer, Watch};
+use gh0st_core::i18n::tr;
 
 use crate::engine::{Engine, LatchKey, Options};
 use crate::hid::report::Report;
@@ -171,7 +172,7 @@ impl Shared {
     pub fn target_name(&self) -> String {
         match &self.target {
             Some(Target::Bt(a)) => self.host(a).map(|h| h.name.clone()).unwrap_or_default(),
-            Some(Target::Usb) => words::USB.into(),
+            Some(Target::Usb) => tr(words::USB).into(),
             None => String::new(),
         }
     }
@@ -445,7 +446,7 @@ pub trait Screen {
         "keyboard"
     }
     fn context(&self) -> Option<&str> {
-        Some(words::APP)
+        Some(tr(words::APP))
     }
     fn about(&self) -> &str {
         ""
@@ -682,7 +683,7 @@ const NOTHING: Nothing = Nothing;
 
 impl Screen for Nothing {
     fn title(&self) -> &str {
-        words::APP
+        tr(words::APP)
     }
     fn draw(&self, _: &Shared, _: &mut Ui) {}
 }
@@ -708,7 +709,7 @@ impl Page for App {
     }
 
     fn status(&self) -> Option<(&str, Tone)> {
-        (self.s.leds & 2 != 0 && self.s.live()).then_some((words::CAPS, Tone::Info))
+        (self.s.leds & 2 != 0 && self.s.live()).then_some((tr(words::CAPS), Tone::Info))
     }
 
     fn bars(&self) -> Bars {

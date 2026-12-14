@@ -166,7 +166,11 @@ fn connect(path: &Path, req: &Request, password: &[u8]) -> Result<UnixStream, Re
     let s = UnixStream::connect(path).map_err(|e| match e.kind() {
         ErrorKind::NotFound => Refusal::NoKali,
         ErrorKind::ConnectionRefused => Refusal::NoGrant,
-        _ => Refusal::Failed(format!("Network tools: {e}")),
+        _ => Refusal::Failed(gh0st_core::i18n::tr_arg(
+            "Network tools: {error}",
+            "{error}",
+            e,
+        )),
     })?;
     let mut r = req.clone();
     r.password = password.to_vec();
@@ -174,9 +178,20 @@ fn connect(path: &Path, req: &Request, password: &[u8]) -> Result<UnixStream, Re
     r.password.fill(0);
     let sent = send_all(&s, &bytes);
     bytes.fill(0);
-    sent.map_err(|e| Refusal::Failed(format!("Network tools: {e}")))?;
-    s.set_nonblocking(true)
-        .map_err(|e| Refusal::Failed(format!("Network tools: {e}")))?;
+    sent.map_err(|e| {
+        Refusal::Failed(gh0st_core::i18n::tr_arg(
+            "Network tools: {error}",
+            "{error}",
+            e,
+        ))
+    })?;
+    s.set_nonblocking(true).map_err(|e| {
+        Refusal::Failed(gh0st_core::i18n::tr_arg(
+            "Network tools: {error}",
+            "{error}",
+            e,
+        ))
+    })?;
     Ok(s)
 }
 

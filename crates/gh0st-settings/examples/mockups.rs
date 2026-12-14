@@ -107,7 +107,7 @@ fn sample_state() -> State {
         // The user took RaspyJack out of its sandbox.
         exempt: (file == "raspyjack.desktop").then_some(gh0st_core::apps::Exempt::User),
         // An input method is installed: Music shows its switch.
-        input_methods: file == "music.desktop",
+        input_methods: (file == "music.desktop").then_some(("input", false)),
         ours: matches!(
             file,
             "files.desktop" | "camera.desktop" | "terminal.desktop"
@@ -133,6 +133,10 @@ fn sample_state() -> State {
         layout: Layout::Grid,
         sort: Sort::Default,
         palette: "Mint",
+        language: gh0st_core::i18n::Language::English,
+        input_method_states: Vec::new(),
+        pinyin_scheme: gh0st_app::PinyinScheme::Full,
+        pinyin_learn: true,
         palettes: theme::PALETTES
             .iter()
             .map(|p| (p.name, gh0st_ui::color::luminance(p.bg) > 0.5))

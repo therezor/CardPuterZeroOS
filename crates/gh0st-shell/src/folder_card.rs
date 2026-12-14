@@ -111,7 +111,7 @@ impl FolderCard {
     pub fn draw(&self, c: &mut Canvas, t: &Theme) {
         c.set_clip(c.bounds());
         widgets::scrim(c, t, widgets::body(t));
-        let title = format!("Folder for {}", self.app);
+        let title = gh0st_core::i18n::tr_arg("Folder for {name}", "{name}", &self.app);
         let body = widgets::card(c, t, Self::rect(t), &title, t.c.accent);
         let field = Rect::new(body.x, body.y, body.w, t.m.field_h);
         let (text, at) = (self.text.text(), Some(self.text.caret()));

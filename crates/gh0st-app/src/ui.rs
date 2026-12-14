@@ -324,7 +324,13 @@ impl<'a> Ui<'a> {
             self.t.c.muted,
         );
         let text = Rect::new(r.x, top + size + 6, r.w, 20);
-        widgets::text_centre(self.c, self.t.f.body, text, s, self.t.c.muted);
+        widgets::text_centre(
+            self.c,
+            self.t.f.body,
+            text,
+            gh0st_core::i18n::tr(s),
+            self.t.c.muted,
+        );
         self.y = r.bottom();
     }
 
@@ -640,7 +646,7 @@ impl<'a> Ui<'a> {
     pub fn qr(&mut self, text: &str, lines: &[(&str, &str)]) {
         let r = self.rest();
         if !widgets::qr_card(self.c, self.t, r, text, lines) {
-            self.note("Too long for a QR code");
+            self.note(gh0st_core::i18n::tr("Too long for a QR code"));
             return;
         }
         self.y = r.bottom();

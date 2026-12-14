@@ -407,7 +407,33 @@ pub fn failure(output: &str, gave_password: bool) -> String {
     let line = line
         .strip_prefix("Connection activation failed: ")
         .unwrap_or(line);
-    line.trim_end_matches('.').to_string()
+    let line = line.trim_end_matches('.');
+    use gh0st_core::i18n::{diagnostic, tr, tr_arg};
+    if let Some(ssid) = line
+        .strip_prefix("No network with SSID '")
+        .and_then(|value| value.strip_suffix("' found"))
+    {
+        return tr_arg("No network with SSID '{ssid}' found", "{ssid}", ssid);
+    }
+    if line.starts_with("IP configuration could not be reserved") {
+        return tr("Couldn't get an IP address").into();
+    }
+    if line.starts_with("No suitable device found") {
+        return tr("No suitable network device found").into();
+    }
+    if line.starts_with("Timeout expired") {
+        return tr("Connection timed out").into();
+    }
+    match line {
+        "The Wi-Fi network could not be found" => tr("Wi-Fi network not found").into(),
+        "NetworkManager is not running" => tr("NetworkManager is not running").into(),
+        "Device is not ready" => tr("Network device is not ready").into(),
+        "The device is unmanaged" | "Device is strictly unmanaged" => {
+            tr("Network device is unmanaged").into()
+        }
+        "Device disconnected" => tr("Network device disconnected").into(),
+        _ => diagnostic(line),
+    }
 }
 
 #[cfg(test)]
@@ -601,5 +627,23 @@ mod tests {
             ),
             "No network with SSID 'x' found"
         );
+    }
+
+    #[test]
+    fn network_failures_keep_the_ssid_and_translate_the_reason() {
+        use gh0st_core::i18n::{Language, set_language};
+        set_language(Language::SimplifiedChinese);
+        assert_eq!(
+            failure("Error: No network with SSID 'Office.5G' found.", false),
+            "找不到 SSID 为「Office.5G」的网络"
+        );
+        assert_eq!(
+            failure(
+                "Error: Connection activation failed: IP configuration could not be reserved (no available address, timeout, etc.).",
+                false,
+            ),
+            "无法获取 IP 地址"
+        );
+        set_language(Language::English);
     }
 }

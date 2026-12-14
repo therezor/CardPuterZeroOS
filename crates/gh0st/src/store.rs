@@ -165,16 +165,14 @@ fn post_notice() {
         let _ = notify::remove(&dir, POSTER, TAG);
         return;
     }
+    let titles: Vec<&str> = ups.iter().take(2).map(|app| app.title.as_str()).collect();
     let mut n = Notice {
         app: POSTER.into(),
         tag: TAG.into(),
         open: APP.into(),
-        title: if ups.len() == 1 {
-            "1 app update".into()
-        } else {
-            format!("{} app updates", ups.len())
-        },
-        body: names(&ups.iter().map(|a| a.title.as_str()).collect::<Vec<_>>()),
+        title: notify::app_updates(ups.len() as u32),
+        body: notify::app_names(&titles, ups.len()),
+        app_titles: titles.iter().map(|name| name.to_string()).collect(),
         count: ups.len() as u32,
         time: update::now(),
         until: Until::Poster,
@@ -188,16 +186,6 @@ fn post_notice() {
     }
     if let Err(e) = notify::post(&dir, &n) {
         eprintln!("gh0st store: notice: {e}");
-    }
-}
-
-/// "AcidZero, Weather and 2 more".
-fn names(titles: &[&str]) -> String {
-    match titles {
-        [] => String::new(),
-        [one] => one.to_string(),
-        [a, b] => format!("{a} and {b}"),
-        [a, b, rest @ ..] => format!("{a}, {b} and {} more", rest.len()),
     }
 }
 
@@ -1024,9 +1012,12 @@ mod tests {
 
     #[test]
     fn a_notice_names_two_apps_then_counts() {
-        assert_eq!(names(&["A"]), "A");
-        assert_eq!(names(&["A", "B"]), "A and B");
-        assert_eq!(names(&["A", "B", "C", "D"]), "A, B and 2 more");
+        assert_eq!(notify::app_names(&["A"], 1), "A");
+        assert_eq!(notify::app_names(&["A", "B"], 2), "A and B");
+        assert_eq!(
+            notify::app_names(&["A", "B", "C", "D"], 4),
+            "A, B and 2 more"
+        );
     }
 
     #[test]

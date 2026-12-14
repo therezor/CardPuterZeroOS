@@ -4,6 +4,7 @@
 
 use crate::words;
 use gh0st_app::prelude::*;
+use gh0st_core::i18n::tr;
 use gh0st_core::update::{self, Group, Package, Restart, Unused};
 
 struct Line {
@@ -43,7 +44,7 @@ impl Packages {
 
 impl Page for Packages {
     fn title(&self) -> &str {
-        "Packages"
+        gh0st_core::i18n::tr("Packages")
     }
 
     fn icon(&self) -> &str {
@@ -51,7 +52,7 @@ impl Page for Packages {
     }
 
     fn context(&self) -> Option<&str> {
-        Some("Updates")
+        Some(tr("Updates"))
     }
 
     fn key(&mut self, key: Key, cx: &mut Cx) {
@@ -100,12 +101,11 @@ impl Page for Packages {
                     .icon(words::group_icon(l.package.group))
                     .note(&l.versions)
             })
-            .chain(
-                self.unused
-                    .iter()
-                    .zip(&sizes)
-                    .map(|(u, size)| Row::info(&u.name, size).icon(UNUSED_ICON).note("unused")),
-            )
+            .chain(self.unused.iter().zip(&sizes).map(|(u, size)| {
+                Row::info(&u.name, size)
+                    .icon(UNUSED_ICON)
+                    .note(tr("unused"))
+            }))
             .collect();
         ui.list(&self.list, &rows);
     }
@@ -126,7 +126,7 @@ impl Page for UnusedDetails {
     }
 
     fn context(&self) -> Option<&str> {
-        Some("Packages")
+        Some(tr("Packages"))
     }
 
     fn draw(&self, ui: &mut Ui) {
@@ -137,7 +137,7 @@ impl Page for UnusedDetails {
         }
         ui.readout("Version", words::short_version(&u.version));
         ui.readout("Frees", &update::size_text(u.size));
-        ui.readout("Why", "Nothing needs it now");
+        ui.readout("Why", gh0st_core::i18n::tr("Nothing needs it now"));
     }
 }
 
@@ -155,7 +155,7 @@ impl Page for Details {
     }
 
     fn context(&self) -> Option<&str> {
-        Some("Packages")
+        Some(tr("Packages"))
     }
 
     fn draw(&self, ui: &mut Ui) {
@@ -171,7 +171,7 @@ impl Page for Details {
             Group::Security => "Debian security",
             Group::System => "Debian",
         };
-        ui.readout("From", from);
+        ui.readout("From", gh0st_core::i18n::tr(from));
         ui.readout("After", after(p.restart));
     }
 }
@@ -179,8 +179,8 @@ impl Page for Details {
 /// What installing a package brings after it.
 fn after(r: Restart) -> &'static str {
     match r {
-        Restart::Device => "The device restarts",
-        Restart::Shell => "Gh0st restarts",
-        Restart::None => "Nothing",
+        Restart::Device => gh0st_core::i18n::tr("The device restarts"),
+        Restart::Shell => gh0st_core::i18n::tr("Gh0st restarts"),
+        Restart::None => gh0st_core::i18n::tr("Nothing"),
     }
 }

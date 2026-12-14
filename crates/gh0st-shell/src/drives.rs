@@ -100,8 +100,12 @@ impl Drives {
                 self.out.push(Note::Post(Box::new(Notice {
                     app: APP.into(),
                     tag: tag(d.device().unwrap_or_default()),
-                    title: format!("{} was removed without Eject", d.name),
-                    body: "Recent changes on it may be lost.".into(),
+                    title: gh0st_core::i18n::tr_arg(
+                        "{name} was removed without Eject",
+                        "{name}",
+                        &d.name,
+                    ),
+                    body: gh0st_core::i18n::tr("Recent changes on it may be lost.").into(),
                     tone: Tone::Warning,
                     time: notify::now_secs(),
                     ..Notice::default()
@@ -150,8 +154,12 @@ impl Drives {
         let Some(out) = out else { return };
         let line = out.lines().next().unwrap_or_default();
         let what = match part {
-            Some(p) => format!("USB drive, {}", gh0st_core::update::size_text(p.bytes)),
-            None => "USB drive".into(),
+            Some(p) => gh0st_core::i18n::tr_arg(
+                "USB drive, {size}",
+                "{size}",
+                gh0st_core::update::size_text(p.bytes),
+            ),
+            None => gh0st_core::i18n::tr("USB drive").into(),
         };
         if let Some(path) = line.strip_prefix("mounted ") {
             let point = PathBuf::from(path);
@@ -162,8 +170,12 @@ impl Drives {
             self.out.push(Note::Post(Box::new(Notice {
                 app: APP.into(),
                 tag: tag(name),
-                title: format!("{label} is ready"),
-                body: format!("{what}. Eject it in Files before you pull it out."),
+                title: gh0st_core::i18n::tr_arg("{label} is ready", "{label}", &label),
+                body: gh0st_core::i18n::tr_arg(
+                    "{what}. Eject it in Files before you pull it out.",
+                    "{what}",
+                    &what,
+                ),
                 tone: Tone::Info,
                 time: notify::now_secs(),
                 file: Some(point),
@@ -173,8 +185,12 @@ impl Drives {
             self.out.push(Note::Post(Box::new(Notice {
                 app: APP.into(),
                 tag: tag(name),
-                title: "Can't read this drive".into(),
-                body: format!("Its format, {t}, isn't one Gh0st OS reads."),
+                title: gh0st_core::i18n::tr("Can't read this drive").into(),
+                body: gh0st_core::i18n::tr_arg(
+                    "Its format, {type}, isn't one Gh0st OS reads.",
+                    "{type}",
+                    t,
+                ),
                 tone: Tone::Warning,
                 time: notify::now_secs(),
                 ..Notice::default()

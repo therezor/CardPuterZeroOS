@@ -275,6 +275,29 @@ pub struct App {
 }
 
 impl App {
+    fn uses_system_labels(&self) -> bool {
+        self.ours
+            || (self.file == "recorder.desktop"
+                && self.entry.exec.split_whitespace().next()
+                    == Some("/usr/share/APPLaunch/bin/M5CardputerZero-Recorder"))
+    }
+
+    pub fn display_name(&self) -> &str {
+        if self.uses_system_labels() {
+            crate::i18n::app_name(&self.file).unwrap_or_else(|| self.entry.display_name())
+        } else {
+            self.entry.display_name()
+        }
+    }
+
+    pub fn display_comment(&self) -> &str {
+        if self.uses_system_labels() {
+            crate::i18n::app_comment(&self.file).unwrap_or_else(|| self.entry.display_comment())
+        } else {
+            self.entry.display_comment()
+        }
+    }
+
     /// True when `name` means this app: its desktop file stem (`update`)
     /// or the program its `Exec` runs (`gh0st-update`). Notices and the
     /// shell link name apps either way.
@@ -723,6 +746,29 @@ mod tests {
 
     fn names(apps: &[App]) -> Vec<&str> {
         apps.iter().map(|a| a.entry.name.as_str()).collect()
+    }
+
+    #[test]
+    fn stock_recorder_uses_the_system_alias_without_changing_its_launcher() {
+        use crate::i18n::{Language, set_language};
+
+        let tree = Tree::new("recorder-alias");
+        let exec = "/usr/share/APPLaunch/bin/M5CardputerZero-Recorder";
+        tree.add("stock", "recorder.desktop", "Rec", exec, "");
+        tree.add("stock", "other.desktop", "Rec", "/opt/other", "");
+        let config = Config::load(&tree.0.join("config.json"));
+        let apps = scan_all(&tree.dirs(), &config, |_| true);
+        let recorder = apps.iter().find(|a| a.id() == "recorder").unwrap();
+        let other = apps.iter().find(|a| a.id() == "other").unwrap();
+        assert!(!recorder.ours);
+        assert_eq!(recorder.entry.exec, exec);
+
+        set_language(Language::English);
+        assert_eq!(recorder.display_name(), "Recorder");
+        set_language(Language::SimplifiedChinese);
+        assert_eq!(recorder.display_name(), "录音机");
+        assert_eq!(recorder.display_comment(), "用麦克风录制声音");
+        assert_eq!(other.display_name(), "Rec");
     }
 
     #[test]

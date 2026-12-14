@@ -59,7 +59,7 @@ impl DateTime {
 
 impl Page for DateTime {
     fn title(&self) -> &str {
-        "Date and time"
+        gh0st_core::i18n::tr("Date and time")
     }
 
     fn icon(&self) -> &str {
@@ -108,7 +108,7 @@ impl Page for DateTime {
     }
 
     fn draw(&self, ui: &mut Ui) {
-        ui.note("No network time yet. Check these.");
+        ui.note(gh0st_core::i18n::tr("No network time yet. Check these."));
         ui.form(&self.form);
     }
 }

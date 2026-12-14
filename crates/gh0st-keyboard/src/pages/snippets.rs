@@ -5,6 +5,7 @@
 use std::collections::VecDeque;
 
 use gh0st_app::prelude::*;
+use gh0st_core::i18n::tr;
 
 use crate::app::Shared;
 use crate::engine;
@@ -194,7 +195,7 @@ impl Snippets {
         let mut rows: Vec<Row> = cuts
             .iter()
             .zip(&keys)
-            .map(|(c, k)| Row::info(c.label, k).icon("keyboard"))
+            .map(|(c, k)| Row::info(tr(c.label), k).icon("keyboard"))
             .collect();
         for snip in &s.snippets {
             let first = snip.text.lines().next().unwrap_or("");

@@ -1,6 +1,6 @@
 //! Word wrap, one copy for every program.
 
-use crate::font::Font;
+use crate::font::{Font, has_cjk};
 
 /// Greedy word wrap of `s` in `f` to `w` pixels. Each `\n` starts a
 /// paragraph, and an empty one stays as an empty line. A word wider than
@@ -8,6 +8,10 @@ use crate::font::Font;
 pub fn wrap(f: Font, s: &str, w: i32) -> Vec<String> {
     let mut lines = Vec::new();
     for para in s.split('\n') {
+        if has_cjk(para) {
+            lines.extend(f.wrap(para, w));
+            continue;
+        }
         let mut line = String::new();
         for word in para.split(' ') {
             let candidate = if line.is_empty() {
@@ -29,6 +33,14 @@ pub fn wrap(f: Font, s: &str, w: i32) -> Vec<String> {
 /// One paragraph wrapped to at most `max` lines: the rest joins the last,
 /// which the caller then elides.
 pub fn wrap_max(f: Font, s: &str, w: i32, max: usize) -> Vec<String> {
+    if max > 0 && has_cjk(s) {
+        let mut lines = f.wrap(s, w);
+        if lines.len() > max {
+            let rest = lines.split_off(max);
+            lines[max - 1].push_str(&rest.concat());
+        }
+        return lines;
+    }
     let mut lines = Vec::new();
     let mut line = String::new();
     for word in s.split(' ') {
@@ -75,5 +87,18 @@ mod tests {
         let lines = wrap_max(t.f.small, long.trim(), 100, 3);
         assert_eq!(lines.len(), 3);
         assert!(t.f.small.measure(&lines[2]) > 100);
+    }
+
+    #[test]
+    fn chinese_help_wraps_without_spaces_or_losing_text() {
+        let t = Theme::default();
+        let help = "可用名称、地区代码、全拼或拼音首字母搜索。";
+        let lines = wrap(t.f.body, help, 72);
+        assert!(lines.len() > 1);
+        assert!(lines.iter().all(|line| t.f.body.measure(line) <= 72));
+        assert_eq!(lines.concat(), help);
+        let limited = wrap_max(t.f.body, help, 72, 2);
+        assert_eq!(limited.len(), 2);
+        assert_eq!(limited.concat(), help);
     }
 }

@@ -11,6 +11,7 @@ use crate::icon::{self, IconSize};
 use crate::image::Image;
 use crate::marquee::Marquee;
 use crate::theme::{self, Theme, Tone};
+use gh0st_core::i18n::tr;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Net {
@@ -604,7 +605,8 @@ pub fn hint_bar_marked(
         x += w + KEY_ROW_GAP;
     }
     if let Some(h) = right {
-        let lw = t.f.small.measure(h.label);
+        let label = tr(h.label);
+        let lw = t.f.small.measure(label);
         let lx = r.right() - t.m.pad - lw;
         let kx = lx - 4 - pills_w(t, h.key);
         if kx >= end + 12 {
@@ -613,7 +615,7 @@ pub fn hint_bar_marked(
                 c,
                 t.f.small,
                 Rect::new(lx, y, lw, t.m.pill_h),
-                h.label,
+                label,
                 t.c.muted,
             );
             mark(Rect::new(kx, y, lx + lw - kx, t.m.pill_h), h.key);
@@ -638,8 +640,9 @@ pub fn key_row(c: &mut Canvas, t: &Theme, x: i32, y: i32, hints: &[Hint]) -> i32
             Pill::Normal
         };
         x = pills(c, t, x, y, h.key, style) + 4;
-        let lr = Rect::new(x, y, t.f.small.measure(h.label), t.m.pill_h);
-        x = text_in(c, t.f.small, lr, h.label, t.c.muted);
+        let label = tr(h.label);
+        let lr = Rect::new(x, y, t.f.small.measure(label), t.m.pill_h);
+        x = text_in(c, t.f.small, lr, label, t.c.muted);
     }
     x
 }
@@ -648,7 +651,7 @@ pub fn key_row(c: &mut Canvas, t: &Theme, x: i32, y: i32, hints: &[Hint]) -> i32
 pub fn key_row_w(t: &Theme, hints: &[Hint]) -> i32 {
     hints
         .iter()
-        .map(|h| pills_w(t, h.key) + 4 + t.f.small.measure(h.label))
+        .map(|h| pills_w(t, h.key) + 4 + t.f.small.measure(tr(h.label)))
         .sum::<i32>()
         + KEY_ROW_GAP * (hints.len() as i32 - 1).max(0)
 }
@@ -703,7 +706,7 @@ fn chip_ink_w(t: &Theme, ch: &Chip) -> i32 {
     let word = if ch.word.is_empty() {
         0
     } else {
-        t.f.chip.measure(ch.word) + busy
+        t.f.chip.measure(tr(ch.word)) + busy
     };
     // A word stands alone; only a chip with none shows its icon.
     if ch.word.is_empty() && !ch.icon.is_empty() {
@@ -729,10 +732,10 @@ pub fn bar_widths(t: &Theme, chips: &[Chip; 5]) -> [i32; 5] {
 fn chip_ink(c: &mut Canvas, t: &Theme, r: Rect, ch: &Chip, ink: Color, icon_ink: Color) {
     let busy;
     let word = if ch.look == Look::Busy {
-        busy = format!("{}\u{2026}", ch.word);
+        busy = format!("{}\u{2026}", tr(ch.word));
         busy.as_str()
     } else {
-        ch.word
+        tr(ch.word)
     };
     let inner = r;
     // Centred, so the padding is even on both sides.
@@ -939,7 +942,7 @@ pub fn find_bar(
     let py = r.y + (r.h - t.m.pill_h + 1) / 2;
     let mut keys_x = right + KEY_ROW_GAP;
     for h in keys[..n].iter().rev() {
-        let lx = text_right(c, t.f.small, right, label, h.label, t.c.muted);
+        let lx = text_right(c, t.f.small, right, label, tr(h.label), t.c.muted);
         let px = lx - 4 - pills_w(t, h.key);
         let style = if h.key == "Enter" {
             Pill::Main
@@ -1593,7 +1596,7 @@ pub fn pills(c: &mut Canvas, t: &Theme, x: i32, y: i32, keys: &str, style: Pill)
 
 /// A line of a Keys screen: the keys in pills, what they do, and a value on
 /// the right. Labels start `keys_w` in, so they line up, unless the keys
-/// need more room.
+/// need more room. The caller supplies the display-ready label and value.
 pub fn keys_line(
     c: &mut Canvas,
     t: &Theme,
@@ -1681,7 +1684,7 @@ fn row_body(
             right = toggle(c, t, right, r, on) - 8;
         }
         Trailing::Armed => {
-            right = text_right(c, t.f.small_bold, right, r, PRESS_AGAIN, t.c.warning) - 8;
+            right = text_right(c, t.f.small_bold, right, r, tr(PRESS_AGAIN), t.c.warning) - 8;
         }
         Trailing::Choice(v) => {
             let arrow = if selected { t.c.accent } else { muted };
@@ -1814,7 +1817,7 @@ pub fn section(c: &mut Canvas, t: &Theme, r: Rect, label: &str) {
         c,
         t.f.small_bold,
         Rect::new(r.x + 9, r.y, r.w - 9, r.h),
-        label,
+        tr(label),
         t.c.accent,
     );
 }
@@ -1858,7 +1861,7 @@ pub fn qr_card(c: &mut Canvas, t: &Theme, r: Rect, text: &str, lines: &[(&str, &
             c,
             t.f.small,
             Rect::new(tx, y, tw, t.m.field_label_h),
-            label,
+            tr(label),
             t.c.muted,
         );
         y += t.m.field_label_h;
@@ -1874,7 +1877,13 @@ pub fn qr_card(c: &mut Canvas, t: &Theme, r: Rect, text: &str, lines: &[(&str, &
 /// Label on the left in sans, value on the right in mono: a readout.
 pub fn readout(c: &mut Canvas, t: &Theme, r: Rect, label: &str, value: &str) {
     let x = r.x + 9;
-    text_in(c, t.f.small, Rect::new(x, r.y, 76, r.h), label, t.c.muted);
+    text_in(
+        c,
+        t.f.small,
+        Rect::new(x, r.y, 76, r.h),
+        tr(label),
+        t.c.muted,
+    );
     let vx = x + 78;
     text_in(
         c,
@@ -1967,7 +1976,7 @@ pub fn text_field(
             0
         };
         let words = Rect::new(inner.x + lead, inner.y, inner.w - lead, inner.h);
-        text_in(c, f, words, placeholder, t.c.muted);
+        text_in(c, f, words, tr(placeholder), t.c.muted);
         inner.x + t.m.caret_gap
     } else if masked {
         masked_dots(c, t, inner, text, cursor)
@@ -2043,7 +2052,7 @@ pub struct Field<'a> {
 /// the field, and its error line. Returns the height it took.
 pub fn form_field(c: &mut Canvas, t: &Theme, r: Rect, f: &Field) -> i32 {
     let lr = Rect::new(r.x + 3, r.y, r.w - 6, t.m.field_label_h - 1);
-    text_in(c, t.f.small, lr, f.label, t.c.muted);
+    text_in(c, t.f.small, lr, tr(f.label), t.c.muted);
     let fr = Rect::new(r.x, r.y + t.m.field_label_h, r.w, t.m.field_h);
     text_field(c, t, fr, f.text, f.masked, f.cursor, f.placeholder);
     let Some(why) = f.error else {
@@ -2057,7 +2066,7 @@ pub fn form_field(c: &mut Canvas, t: &Theme, r: Rect, f: &Field) -> i32 {
 /// foot.
 pub fn field_note(c: &mut Canvas, t: &Theme, fr: Rect, note: &str) -> i32 {
     let nr = Rect::new(fr.x + 3, fr.bottom() + 2, fr.w - 6, t.m.field_note_h);
-    text_in(c, t.f.small, nr, note, t.c.muted);
+    text_in(c, t.f.small, nr, tr(note), t.c.muted);
     nr.bottom()
 }
 
@@ -2076,7 +2085,7 @@ pub fn field_error(c: &mut Canvas, t: &Theme, fr: Rect, why: &str) -> i32 {
         t.c.critical,
     );
     let tr = Rect::new(nr.x + s + 4, nr.y, nr.w - s - 4, nr.h);
-    text_in(c, t.f.small, tr, why, t.c.critical);
+    text_in(c, t.f.small, tr, gh0st_core::i18n::tr(why), t.c.critical);
     nr.bottom()
 }
 
@@ -2092,7 +2101,7 @@ pub fn card(c: &mut Canvas, t: &Theme, r: Rect, title: &str, edge: Color) -> Rec
     lifted(c, t, r, t.m.card_r);
     c.stroke_round_rect(r, t.m.card_r, mix(t.c.surface, edge, 120));
     let head = card_head(t, r);
-    text_in(c, t.f.body_bold, head, title, t.c.fg);
+    text_in(c, t.f.body_bold, head, tr(title), t.c.fg);
     let y = head.bottom() + t.m.card_gap;
     let i = t.m.card_inset;
     Rect::new(r.x + i, y, r.w - 2 * i, r.bottom() - 1 - t.m.card_pad - y)
@@ -2128,6 +2137,7 @@ pub fn toast(
     text: &str,
     held: Option<u8>,
 ) -> Rect {
+    let text = tr(text);
     let s = IconSize::Tiny as i32;
     let w = (8 + s + 5 + t.f.small_bold.measure(text) + 10).min(t.m.width - 2 * t.m.margin);
     let h = t.m.toast_h;
@@ -2368,7 +2378,7 @@ pub struct Message<'a> {
 /// that act on it. Empty lists and errors use it. Returns where the keys'
 /// row starts, if there are keys.
 pub fn message(c: &mut Canvas, t: &Theme, area: Rect, m: &Message) -> Option<(i32, i32)> {
-    let (icon_name, text, note, keys) = (m.icon, m.text, m.note, m.keys);
+    let (icon_name, text, note, keys) = (m.icon, tr(m.text), tr(m.note), m.keys);
     let ink = m.tone.map_or(t.c.muted, |k| t.c.tone(k));
     // A note breaks at each `\n`, and wraps where a line is too long.
     let w = area.w - 24;
@@ -2420,7 +2430,7 @@ pub fn progress(c: &mut Canvas, t: &Theme, r: Rect, label: &str, value: Option<u
         c,
         t.f.small,
         Rect::new(line.x, line.y, right - line.x, line.h),
-        label,
+        tr(label),
         t.c.fg,
     );
     let bar = Rect::new(r.x, line.bottom() + 3, r.w, t.m.progress_bar_h);
@@ -2518,7 +2528,7 @@ pub fn stepper(c: &mut Canvas, t: &Theme, r: Rect, steps: &[&str], current: usiz
             c,
             f,
             Rect::new(cx - step_w / 2, r.y + 12, step_w, 14),
-            name,
+            tr(name),
             ink,
         );
     }
@@ -2544,7 +2554,7 @@ pub fn busy(c: &mut Canvas, t: &Theme, area: Rect, text: &str, phase: u8) {
 pub fn disabled_row(c: &mut Canvas, t: &Theme, r: Rect, icon_name: &str, label: &str, why: &str) {
     let ink = t.c.disabled();
     let x = icon_tile(c, t, r, icon_name, t.c.border, ink);
-    let wx = text_right(c, t.f.small, r.right() - 8, r, why, ink);
+    let wx = text_right(c, t.f.small, r.right() - 8, r, tr(why), ink);
     text_in(c, t.f.body, Rect::new(x, r.y, wx - 8 - x, r.h), label, ink);
 }
 
@@ -2578,11 +2588,11 @@ pub fn note_row(
 }
 
 /// About how wide a row's right side draws, so a second line stops short.
-fn trailing_w(t: &Theme, tr: &Trailing) -> i32 {
-    match tr {
+fn trailing_w(t: &Theme, trailing: &Trailing) -> i32 {
+    match trailing {
         Trailing::None => 0,
         Trailing::Value(v) => t.f.small.measure(v) + 8,
-        Trailing::Armed => t.f.small_bold.measure(PRESS_AGAIN) + 8,
+        Trailing::Armed => t.f.small_bold.measure(tr(PRESS_AGAIN)) + 8,
         Trailing::ValueChevron(v) => t.f.small.measure(v) + 8 + 17,
         Trailing::Chevron => 17,
         Trailing::Toggle(_) => 30,
@@ -2702,6 +2712,7 @@ pub fn lock_screen(c: &mut Canvas, t: &Theme, s: &Status, l: &Lock) {
     if let (None, Some((icon_name, text))) = (l.field, l.line) {
         lock_line(c, t, note_y, (icon_name, text), l.note, l.bell);
     } else if let Some((tone, text)) = l.note {
+        let text = tr(text);
         let col = match tone {
             Tone::Info => soft(t),
             _ => t.c.tone(tone),
@@ -2774,18 +2785,39 @@ mod tests {
 
     #[test]
     fn the_search_bar_s_esc_is_where_it_is_drawn() {
-        for t in [Theme::new(theme::MINT), Theme::sized(theme::MINT, 480, 270)] {
-            let mut c = Canvas::new(t.m.width, t.m.height);
-            let esc = Hint {
-                key: "Esc",
-                label: "cancel",
-            };
-            let mut drawn = Rect::default();
-            find_bar(&mut c, &t, "re", 2, &[esc], &mut |r, _| drawn = r);
-            let spot = search_bar_esc(&t);
-            assert_eq!((spot.x, spot.right()), (drawn.x, drawn.right()));
-            assert!(spot.y <= drawn.y && spot.bottom() >= drawn.bottom());
+        use gh0st_core::i18n::{Language, set_language};
+
+        for language in [Language::English, Language::SimplifiedChinese] {
+            set_language(language);
+            for t in [Theme::new(theme::MINT), Theme::sized(theme::MINT, 480, 270)] {
+                let mut c = Canvas::new(t.m.width, t.m.height);
+                let esc = Hint {
+                    key: "Esc",
+                    label: "cancel",
+                };
+                let mut drawn = Rect::default();
+                find_bar(
+                    &mut c,
+                    &t,
+                    "re",
+                    2,
+                    std::slice::from_ref(&esc),
+                    &mut |r, _| drawn = r,
+                );
+                let spot = search_bar_esc(&t);
+                assert_eq!((spot.x, spot.right()), (drawn.x, drawn.right()));
+                assert!(spot.y <= drawn.y && spot.bottom() >= drawn.bottom());
+
+                let localized = Hint {
+                    label: tr("cancel"),
+                    ..esc
+                };
+                let mut expected = Canvas::new(t.m.width, t.m.height);
+                find_bar(&mut expected, &t, "re", 2, &[localized], &mut |_, _| {});
+                assert!(c.pixels() == expected.pixels(), "{language:?}");
+            }
         }
+        set_language(Language::English);
     }
 
     #[test]

@@ -6,7 +6,7 @@ Section: x11
 Priority: optional
 Depends: gh0st-panel-modules, xdg-user-dirs, network-manager, wireplumber, pulseaudio-utils,
  bluez, rfkill, pkexec, polkitd, libpam-modules-bin, raspi-utils-core, passwd, apt,
- iw, dnsmasq-base, nftables, curl, libarchive-tools, openssh-client, bubblewrap,
+ iw, dnsmasq-base, nftables, curl, libarchive-tools, openssh-client, bubblewrap, libstdc++6,
  gh0st-base (>= @BASE_VERSION@)
 Provides: applaunch (= 0.6.111)
 Conflicts: applaunch
@@ -17,8 +17,8 @@ Description: the Gh0st OS shell and Settings
  (gh0st-settings), Updates (gh0st-update and the update engine), the
  Store (gh0st-store and its engine), the keyring and session services
  (gh0st keyring, gh0st session) with the Keyring app (gh0st-keyring), and
- the root helper, and the boot splash (gh0st boot). Static binaries;
- the Depends are the commands they run: nmcli, wpctl, pactl, pacat, rfkill,
+ the root helper, and the boot splash (gh0st boot). The static binaries
+ run nmcli, wpctl, pactl, pacat, rfkill,
  pkexec, vcgencmd, unix_chkpwd, passwd, iw, and systemd's systemctl,
  timedatectl and hostnamectl. Settings and Keyboard talk to bluetoothd
  (bluez) on the system bus. dnsmasq-base and nftables are what

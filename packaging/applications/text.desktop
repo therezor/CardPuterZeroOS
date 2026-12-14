@@ -1,7 +1,9 @@
 [Desktop Entry]
 Type=Application
 Name=Text
+Name[zh_CN]=文本编辑器
 Comment=Code and text, any size
+Comment[zh_CN]=编辑代码和文本，支持大文件
 Exec=/usr/bin/gh0st-text %f
 Icon=gh0st:file-code
 Terminal=false

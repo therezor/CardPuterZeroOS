@@ -124,6 +124,19 @@ pub trait Page {
         false
     }
 
+    /// Whether a focused text control accepts Pinyin composition.
+    /// Secret fields and inputs with a fixed format leave this off.
+    fn pinyin_input(&self) -> bool {
+        false
+    }
+
+    /// Inserts the committed text. Editors can handle it as a single edit.
+    fn insert_pinyin(&mut self, text: &str, cx: &mut Cx) {
+        for ch in text.chars() {
+            self.key(Key::Char(ch), cx);
+        }
+    }
+
     /// A dialog from [`Cx::ask`] closed: Yes with its field's text, or No.
     fn answer(&mut self, id: u32, answer: Answer, cx: &mut Cx) {
         let _ = (id, answer, cx);
@@ -442,13 +455,13 @@ pub struct Settings {
 impl Settings {
     /// Reads the file again, for changes other programs made meanwhile.
     pub(crate) fn reload(&mut self) {
-        self.config = Config::load(self.config.path());
+        *self = Self::load(self.config.path());
     }
 
     pub(crate) fn load(path: &std::path::Path) -> Settings {
-        Settings {
-            config: Config::load(path),
-        }
+        let config = Config::load(path);
+        gh0st_core::i18n::set_language(gh0st_core::i18n::Language::of(&config));
+        Settings { config }
     }
 
     /// The whole file, for the typed readers of the OS's own keys, as our
@@ -492,7 +505,10 @@ impl Settings {
     fn update(&mut self, f: impl FnOnce(&mut Config)) {
         let path = self.config.path().to_path_buf();
         match Config::update(&path, f) {
-            Ok(fresh) => self.config = fresh,
+            Ok(fresh) => {
+                gh0st_core::i18n::set_language(gh0st_core::i18n::Language::of(&fresh));
+                self.config = fresh;
+            }
             Err(e) => eprintln!("gh0st app: saving {}: {e}", path.display()),
         }
     }
@@ -898,7 +914,7 @@ impl Cx<'_> {
             .enumerate()
             .map(|(i, a)| Handler {
                 id: a.id().to_string(),
-                name: a.entry.name.clone(),
+                name: a.display_name().to_string(),
                 icon: a
                     .entry
                     .icon

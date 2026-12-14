@@ -3,6 +3,7 @@
 
 use super::{HELPER, Shared, failure};
 use gh0st_app::prelude::*;
+use gh0st_core::i18n::{territory_name, tr, zone_name};
 use gh0st_core::sysconf;
 use gh0st_ui::widgets;
 
@@ -28,7 +29,7 @@ pub struct Finish {
     net_job: Option<(Job, String)>,
     country: String,
     zone: String,
-    network: String,
+    network: Option<String>,
 }
 
 impl Finish {
@@ -36,10 +37,16 @@ impl Finish {
         let boot = sysconf::boot_dir();
         let read = |p: std::path::PathBuf| std::fs::read_to_string(p).unwrap_or_default();
         let cc = sysconf::regdom(&read(boot.join(sysconf::CMDLINE))).unwrap_or_default();
-        let country = sysconf::countries(&read(sysconf::COUNTRIES.into()))
-            .into_iter()
+        let countries = sysconf::countries(&read(sysconf::COUNTRIES.into()));
+        let english = countries
+            .iter()
             .find(|(c, _)| *c == cc)
-            .map_or(cc, |(_, n)| n);
+            .map_or(cc.as_str(), |(_, name)| name.as_str());
+        let country = if cc.is_empty() {
+            tr("world")
+        } else {
+            territory_name(&cc, english)
+        };
         let zone = std::fs::read_link(super::path("/etc/localtime"))
             .ok()
             .and_then(|p| {
@@ -47,7 +54,7 @@ impl Finish {
                 p.split_once("zoneinfo/").map(|(_, z)| z.to_string())
             })
             .unwrap_or_default();
-        Finish::with(label, a, &country, &zone, "None")
+        Finish::with(label, a, country, &zone, "")
     }
 
     /// The page with what it would read from the system: for mockups.
@@ -60,7 +67,7 @@ impl Finish {
             net_job: None,
             country: country.into(),
             zone: zone.into(),
-            network: network.into(),
+            network: (!network.is_empty()).then(|| network.into()),
         }
     }
 
@@ -102,7 +109,7 @@ impl Finish {
 
 impl Page for Finish {
     fn title(&self) -> &str {
-        "Ready"
+        gh0st_core::i18n::tr("Ready")
     }
 
     fn icon(&self) -> &str {
@@ -165,7 +172,7 @@ impl Page for Finish {
                         .find(|(_, kind)| *kind != "loopback")
                         .map(|(n, _)| n.to_string())
                     {
-                        self.network = name;
+                        self.network = Some(name);
                     }
                 }
                 _ => {}
@@ -216,14 +223,21 @@ impl Page for Finish {
                 let name = self.a.borrow().name.clone();
                 for (k, v) in [
                     ("Country", self.country.as_str()),
-                    ("Time zone", self.zone.as_str()),
-                    ("Network", self.network.as_str()),
+                    ("Time zone", zone_name(&self.zone)),
+                    (
+                        "Network",
+                        self.network.as_deref().unwrap_or_else(|| tr("None")),
+                    ),
                     ("Account", name.as_str()),
                 ] {
                     ui.readout(k, v);
                 }
                 if self.phase == Phase::Making {
-                    ui.progress(&format!("Making {name}"), None, 0);
+                    ui.progress(
+                        &gh0st_core::i18n::tr_arg("Making {name}", "{name}", &name),
+                        None,
+                        0,
+                    );
                 } else {
                     let gap = ui.theme().m.block_gap;
                     ui.space(gap);

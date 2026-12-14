@@ -345,6 +345,7 @@ pub fn prepare(home: &Path, notify: &Path) {
     for d in LOCKED_DIRS.iter().chain(&HIDDEN).chain(&["bin"]) {
         dir(home.join(d));
     }
+    dir(home.join(crate::pinyin::HISTORY_DIR));
     for app in OUR_APPS {
         dir(home.join(".local/share").join(app));
         dir(home.join(".cache").join(app));
@@ -443,6 +444,8 @@ pub struct Extra<'a> {
     pub binds: &'a [PathBuf],
     /// Shown read-only: a folder of files the app reads.
     pub ro_binds: &'a [PathBuf],
+    /// Read-only resources mounted at a different path in the sandbox.
+    pub ro_aliases: &'a [(PathBuf, PathBuf)],
     /// Device nodes stood in for by /dev/null.
     pub hide: &'a [PathBuf],
     /// Folders emptied: /dev/input.
@@ -544,6 +547,9 @@ pub fn argv_with(
     for p in extra.ro_binds {
         a.pair("--ro-bind-try", p, p);
     }
+    for (src, dst) in extra.ro_aliases {
+        a.pair("--ro-bind-try", src, dst);
+    }
     for d in extra.empty {
         a.one("--tmpfs", d);
     }
@@ -609,6 +615,13 @@ fn home(a: &mut Args, host: &Host, stem: &str, notify: &Path) {
         let p = h.join(d);
         a.pair("--ro-bind-try", &p, &p);
     }
+    let history = h.join(crate::pinyin::HISTORY_DIR);
+    if history.is_dir() {
+        a.one("--tmpfs", history);
+    }
+    a.raw("--setenv");
+    a.raw("GH0ST_PINYIN_PRIVATE");
+    a.raw("1");
     // Our other apps' data: Text's unsaved edits, Keyboard's snippets.
     let own = format!("gh0st-{stem}");
     for d in &host.ours {
@@ -907,6 +920,10 @@ mod tests {
         let extra = Extra {
             binds: &[PathBuf::from("/run/user/1000/wayland-0")],
             ro_binds: &[PathBuf::from("/run/user/1000/gh0st-desktop")],
+            ro_aliases: &[(
+                PathBuf::from("/run/user/1000/gh0st-store-pinyin"),
+                PathBuf::from("/run/user/1000/cardputer-pinyin"),
+            )],
             hide: &[PathBuf::from("/dev/fb1"), PathBuf::from("/dev/dri/card1")],
             empty: &[PathBuf::from("/dev/input")],
             dirs: &[PathBuf::from("/dev/input/by-path")],
@@ -927,6 +944,12 @@ mod tests {
             "/run/user/1000/wayland-0",
         ]);
         assert!(sock.unwrap() > tmpfs);
+        let pinyin = at(&[
+            "--ro-bind-try",
+            "/run/user/1000/gh0st-store-pinyin",
+            "/run/user/1000/cardputer-pinyin",
+        ]);
+        assert!(pinyin.unwrap() > tmpfs);
         assert!(has(
             &v,
             &[

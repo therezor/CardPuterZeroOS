@@ -104,20 +104,42 @@ pub fn password_dialog(wrong: bool) -> Dialog {
 
 /// The words for too many wrong passwords.
 pub fn locked(secs: u64) -> String {
-    format!("Too many tries. Wait {secs} s")
+    gh0st_core::i18n::tr_arg("Too many tries. Wait {secs} s", "{secs}", secs)
 }
 
 /// The words for a failed run: the helper's last line, or why pkexec
 /// refused.
 pub fn failure(out: &str) -> String {
-    if out.contains("Not authorized") || out.contains("dismissed") || out.contains("polkit") {
-        return "Not allowed: polkit rule missing".into();
+    use gh0st_core::i18n::{diagnostic, tr, tr_arg};
+    if out.contains("dismissed") {
+        return tr("Authorization canceled").into();
     }
-    out.lines()
+    if out.contains("Not authorized") || out.contains("polkit") {
+        return tr("Not allowed: polkit rule missing").into();
+    }
+    let line = out
+        .lines()
         .rev()
         .find(|l| !l.trim().is_empty())
-        .map(|l| l.trim_start_matches("gh0st-helper: ").to_string())
-        .unwrap_or_else(|| "Failed".into())
+        .map(|l| l.trim().trim_start_matches("gh0st-helper: "))
+        .unwrap_or("Failed");
+    if let Some(command) = line.strip_suffix(" failed")
+        && matches!(
+            command.split_whitespace().next(),
+            Some(
+                "systemctl"
+                    | "localectl"
+                    | "timedatectl"
+                    | "chpasswd"
+                    | "usermod"
+                    | "useradd"
+                    | "nmcli"
+            )
+        )
+    {
+        return tr_arg("{command} failed", "{command}", command);
+    }
+    diagnostic(line)
 }
 
 /// A call that ended for good: done, failed, or the password was refused.
@@ -286,7 +308,11 @@ impl Held {
         wipe(&mut line);
         match r {
             Ok(fd) => HeldEvent::Started(fd),
-            Err(e) => HeldEvent::Ended(Err(format!("Couldn't start the helper: {e}"))),
+            Err(e) => HeldEvent::Ended(Err(gh0st_core::i18n::tr_arg(
+                "Couldn't start the helper: {e}",
+                "{e}",
+                e,
+            ))),
         }
     }
 

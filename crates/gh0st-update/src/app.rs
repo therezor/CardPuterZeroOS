@@ -8,6 +8,7 @@ use crate::words;
 use gh0st_app::helper::{Finished, Helper};
 use gh0st_app::prelude::*;
 use gh0st_app::system;
+use gh0st_core::i18n::{tr, tr_arg, tr_args};
 use gh0st_core::update::{self, Group, MIN_BATTERY, Outcome, Phase, Progress, Restart, State};
 use gh0st_ui::Rect;
 use gh0st_ui::widgets::{self, Row as WRow, Trailing};
@@ -177,16 +178,30 @@ impl Updates {
         if let Some(pct) = self.kernel_short() {
             cx.toast_tone(
                 Tone::Warning,
-                &format!("Kernel update needs {MIN_BATTERY}%, at {pct}%"),
+                &gh0st_core::i18n::tr_args(
+                    "Kernel update needs {required}%, at {current}%",
+                    &[
+                        ("{required}", &MIN_BATTERY.to_string()),
+                        ("{current}", &pct.to_string()),
+                    ],
+                ),
             );
             return;
         }
         let st = &self.state;
-        let title = format!("Install {}?", words::updates(st.packages.len()));
-        let mut line = format!("{} to download.", update::size_text(st.download()));
+        let title = tr_arg(
+            "Install {updates}?",
+            "{updates}",
+            words::updates(st.packages.len()),
+        );
+        let mut line = tr_arg(
+            "{size} to download.",
+            "{size}",
+            update::size_text(st.download()),
+        );
         match st.needs() {
-            Restart::Device => line.push_str(" The device restarts at the end."),
-            Restart::Shell => line.push_str(" Gh0st restarts at the end."),
+            Restart::Device => line.push_str(tr(" The device restarts at the end.")),
+            Restart::Shell => line.push_str(tr(" Gh0st restarts at the end.")),
             Restart::None => {}
         }
         cx.ask(ASK_INSTALL, Dialog::confirm(&title, &line).yes("install"));
@@ -198,11 +213,12 @@ impl Updates {
         if u.is_empty() || self.busy() {
             return;
         }
-        let title = format!("Remove {}?", words::unused(u.len()));
-        let line = format!(
-            "{}. Nothing needs them now. Frees {}.",
-            words::names(&u.iter().map(|p| p.name.as_str()).collect::<Vec<_>>()),
-            update::size_text(self.state.frees())
+        let title = tr_arg("Remove {packages}?", "{packages}", words::unused(u.len()));
+        let names = words::names(&u.iter().map(|p| p.name.as_str()).collect::<Vec<_>>());
+        let size = update::size_text(self.state.frees());
+        let line = tr_args(
+            "{names}. Nothing needs them now. Frees {size}.",
+            &[("{names}", &names), ("{size}", &size)],
         );
         cx.ask(ASK_UNUSED, Dialog::confirm(&title, &line).yes("remove"));
     }
@@ -294,7 +310,7 @@ impl Updates {
             update::size_text(st.download())
         );
         let keys = [KeyHint::new("Enter", "install").runs(CMD_INSTALL)];
-        ui.header(&Header::new(&title).keys(&keys));
+        ui.header(&Header::new(tr(&title)).keys(&keys));
         let groups: Vec<(Group, Vec<&update::Package>)> =
             [Group::Gh0st, Group::Security, Group::System]
                 .into_iter()
@@ -304,7 +320,11 @@ impl Updates {
         // Lines under the groups: what waits, and what goes.
         let mut notes = Vec::new();
         if st.held > 0 {
-            notes.push(format!("{} more wait for the rest of their set", st.held));
+            notes.push(gh0st_core::i18n::tr_arg(
+                "{count} more wait for the rest of their set",
+                "{count}",
+                st.held,
+            ));
         }
         if let Some(note) = words::skipped(st) {
             notes.push(note);
@@ -364,25 +384,41 @@ impl Updates {
             (true, _) if p.item == update::UNUSED_ITEM => "Removing unused packages".to_string(),
             (false, _) => "Checking for updates".to_string(),
             (true, Phase::Lists) => "Checking before installing".to_string(),
-            (true, Phase::Download) => {
-                format!("Downloading {}", words::updates(n.max(p.m as usize)))
-            }
-            (true, Phase::Install) => format!("Installing {}", words::updates(n.max(p.m as usize))),
+            (true, Phase::Download) => tr_arg(
+                "Downloading {updates}",
+                "{updates}",
+                words::updates(n.max(p.m as usize)),
+            ),
+            (true, Phase::Install) => tr_arg(
+                "Installing {updates}",
+                "{updates}",
+                words::updates(n.max(p.m as usize)),
+            ),
             (true, Phase::Clean) => "Cleaning up".to_string(),
         };
         let label = match p.phase {
             _ if self.progress.is_none() => "Starting\u{2026}".to_string(),
-            Phase::Lists if p.m > 0 => format!("Package lists · {} of {}", p.n, p.m),
+            Phase::Lists if p.m > 0 => tr_args(
+                "Package lists · {done} of {total}",
+                &[("{done}", &p.n.to_string()), ("{total}", &p.m.to_string())],
+            ),
             Phase::Lists => "Package lists".to_string(),
-            Phase::Download if p.total > 0 => format!(
-                "{} of {}",
-                update::size_text(p.done),
-                update::size_text(p.total)
+            Phase::Download if p.total > 0 => tr_args(
+                "{done} of {total}",
+                &[
+                    ("{done}", &update::size_text(p.done)),
+                    ("{total}", &update::size_text(p.total)),
+                ],
             ),
             Phase::Download => "Downloading".to_string(),
-            Phase::Install if !p.item.is_empty() => {
-                format!("{} · {} of {}", p.item, (p.n + 1).min(p.m.max(1)), p.m)
-            }
+            Phase::Install if !p.item.is_empty() => tr_args(
+                "{package} · {done} of {total}",
+                &[
+                    ("{package}", &p.item),
+                    ("{done}", &(p.n + 1).min(p.m.max(1)).to_string()),
+                    ("{total}", &p.m.to_string()),
+                ],
+            ),
             Phase::Install => "Installing".to_string(),
             Phase::Clean => "Clearing the download cache".to_string(),
         };
@@ -393,9 +429,9 @@ impl Updates {
         };
         let steps = p.install || self.starting == Some(true);
         column(ui, |ui| {
-            ui.header(&Header::new(&title));
+            ui.header(&Header::new(tr(&title)));
             ui.progress(&label, p.percent, self.phase);
-            ui.note(note);
+            ui.note(tr(note));
             if steps {
                 let step = match p.phase {
                     Phase::Lists | Phase::Download => 1,
@@ -412,7 +448,7 @@ impl Updates {
     }
 
     fn draw_problem(&self, ui: &mut Ui, o: Outcome) {
-        let why = self.state.why.as_str();
+        let why = update::failure_message(o, &self.state.why);
         let retry = [("Enter", "try again")];
         let (icon, tone, text, note): (&str, Tone, &str, String) = match o {
             Outcome::Offline => (
@@ -437,9 +473,13 @@ impl Updates {
                 "hard-drive",
                 Tone::Warning,
                 "Not enough space",
-                format!("{why}\nClear downloads from the menu (8)."),
+                tr_arg(
+                    "{reason}\nClear downloads from the menu (8).",
+                    "{reason}",
+                    &why,
+                ),
             ),
-            Outcome::Battery => ("battery-full", Tone::Warning, "Battery low", why.into()),
+            Outcome::Battery => ("battery-full", Tone::Warning, "Battery low", why),
             Outcome::Locked => (
                 "triangle-alert",
                 Tone::Warning,
@@ -447,9 +487,9 @@ impl Updates {
                 "The Store may be installing. Try again soon.".into(),
             ),
             Outcome::Stopped => ("square", Tone::Info, "Stopped", "Nothing changed.".into()),
-            _ => ("circle-x", Tone::Critical, "Update failed", why.into()),
+            _ => ("circle-x", Tone::Critical, "Update failed", why),
         };
-        ui.notice(icon, Some(tone), text, &note, &retry);
+        ui.notice(icon, Some(tone), text, tr(&note), &retry);
     }
 }
 
@@ -480,7 +520,7 @@ impl Updates {
 
 impl Page for Updates {
     fn title(&self) -> &str {
-        "Updates"
+        gh0st_core::i18n::tr("Updates")
     }
 
     fn icon(&self) -> &str {
@@ -488,7 +528,7 @@ impl Page for Updates {
     }
 
     fn status(&self) -> Option<(&str, Tone)> {
-        (self.state.channel == "edge").then_some(("EDGE", Tone::Warning))
+        (self.state.channel == "edge").then(|| (gh0st_core::i18n::tr("EDGE"), Tone::Warning))
     }
 
     fn start(&mut self, cx: &mut Cx) {
@@ -617,15 +657,23 @@ impl Page for Updates {
                 .enabled(has || !self.state.unused.is_empty()),
         );
         let unused = if self.state.unused.is_empty() {
-            "Remove unused".to_string()
+            gh0st_core::i18n::tr("Remove unused").into()
         } else {
-            format!("Remove unused, {}", update::size_text(self.state.frees()))
+            tr_arg(
+                "Remove unused, {size}",
+                "{size}",
+                update::size_text(self.state.frees()),
+            )
         };
         c.add(Command::action(CMD_UNUSED, unused).enabled(!busy && !self.state.unused.is_empty()));
         let clean = if self.cache > 0 {
-            format!("Clear downloads, {}", update::size_text(self.cache))
+            tr_arg(
+                "Clear downloads, {size}",
+                "{size}",
+                update::size_text(self.cache),
+            )
         } else {
-            "Clear downloads".to_string()
+            gh0st_core::i18n::tr("Clear downloads").into()
         };
         c.add(Command::action(CMD_CLEAN, clean).enabled(!busy && self.cache > 0));
     }
@@ -650,7 +698,7 @@ impl Page for Updates {
                 APP_ICON,
                 None,
                 "Not checked yet",
-                &format!("{channel} channel"),
+                &gh0st_core::i18n::tr_arg("{channel} channel", "{channel}", gh0st_core::i18n::tr(channel)),
                 &[("Enter", "check now")],
             ),
             View::Current => {
@@ -667,22 +715,20 @@ impl Page for Updates {
             View::KernelBattery(pct) => ui.notice(
                 "triangle-alert",
                 Some(Tone::Warning),
-                &format!("Kernel update needs {MIN_BATTERY}%"),
-                &format!(
-                    "The battery is at {pct}%. Plug in the charger, then install.\nA power cut here can stop the device booting."
-                ),
+                &gh0st_core::i18n::tr_arg("Kernel update needs {required}%", "{required}", MIN_BATTERY),
+                &gh0st_core::i18n::tr_arg("The battery is at {current}%. Plug in the charger, then install.\nA power cut here can stop the device booting.", "{current}", pct),
                 &[("Enter", "install")],
             ),
             View::Busy(p) => self.draw_busy(ui, &p),
             View::Done(r) => {
                 let text = match st.installed_count {
                     0 | 1 => "Update installed".to_string(),
-                    n => format!("{n} updates installed"),
+                    n => tr_arg("{count} updates installed", "{count}", n),
                 };
                 let (note, key) = match r {
                     Restart::Device => ("Restart to start the new system", "restart"),
                     _ => (
-                        "Restarting Gh0st closes open apps\nand locks the screen",
+                        "Restarting Gh0st OS closes open apps\nand locks the screen",
                         "restart Gh0st",
                     ),
                 };

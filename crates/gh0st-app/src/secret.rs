@@ -163,7 +163,10 @@ impl Keyring {
         member: &str,
         args: Vec<Value>,
     ) -> Result<Vec<Value>, String> {
-        let wire = self.wire.as_mut().ok_or("No keyring")?;
+        let wire = self
+            .wire
+            .as_mut()
+            .ok_or_else(|| gh0st_core::i18n::tr("No keyring"))?;
         let mut m = Message::call(NAME, path, iface, member);
         m.body = args;
         let r = wire.call(m);
@@ -184,7 +187,7 @@ impl Keyring {
         let s = b
             .get(1)
             .and_then(Value::as_str)
-            .ok_or("No session")?
+            .ok_or_else(|| gh0st_core::i18n::tr("No session"))?
             .to_string();
         self.session = Some(s.clone());
         Ok(s)

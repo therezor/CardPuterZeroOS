@@ -3,6 +3,7 @@
 //! typing" first, so Enter goes straight to typing.
 
 use gh0st_app::prelude::*;
+use gh0st_core::i18n::tr;
 
 use crate::app::{Nav, Screen, Shared, Target};
 use crate::host::System;
@@ -73,10 +74,10 @@ impl Screen for Profile {
             ui.note(&words::paired(&h.name));
         }
         let rows = [
-            Row::link(words::START_TYPING).icon("keyboard"),
-            Row::link(words::NAME).value(&h.name).icon("pencil"),
-            Row::choice(words::SYSTEM, h.system.name()).icon(icon_of(h.system)),
-            Row::toggle(words::STAY, h.stay).icon("link"),
+            Row::link(tr(words::START_TYPING)).icon("keyboard"),
+            Row::link(tr(words::NAME)).value(&h.name).icon("pencil"),
+            Row::choice(tr(words::SYSTEM), h.system.name()).icon(icon_of(h.system)),
+            Row::toggle(tr(words::STAY), h.stay).icon("link"),
         ];
         ui.list(&self.list, &rows);
     }
@@ -178,7 +179,7 @@ impl Default for UsbProfile {
 
 impl Screen for UsbProfile {
     fn title(&self) -> &str {
-        words::USB
+        tr(words::USB)
     }
 
     fn icon(&self) -> &str {
@@ -191,8 +192,8 @@ impl Screen for UsbProfile {
 
     fn draw(&self, s: &Shared, ui: &mut Ui) {
         let rows = [
-            Row::link(words::START_TYPING).icon("keyboard"),
-            Row::choice(words::SYSTEM, s.usb_system.name()).icon(icon_of(s.usb_system)),
+            Row::link(tr(words::START_TYPING)).icon("keyboard"),
+            Row::choice(tr(words::SYSTEM), s.usb_system.name()).icon(icon_of(s.usb_system)),
         ];
         ui.list(&self.list, &rows);
     }

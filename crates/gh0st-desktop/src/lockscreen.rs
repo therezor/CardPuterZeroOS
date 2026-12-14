@@ -190,18 +190,33 @@ impl LockScreen {
             }
         } else {
             let r = Rect::new(x0, field.y, field.right() - x0 - TV.pad, field.h);
-            widgets::text_in(c, TV.text, r, "No password set", t.c.muted);
+            widgets::text_in(
+                c,
+                TV.text,
+                r,
+                gh0st_core::i18n::tr("No password set"),
+                t.c.muted,
+            );
         }
         // What to do, or what came of the last try.
         let (line, ink) = match (&self.state, self.password) {
-            (State::Checking, _) => ("Checking".to_string(), t.c.soft()),
-            (State::Refused(0), _) => ("Wrong password".to_string(), t.c.critical),
-            (State::Refused(s), _) => (format!("Too many tries: wait {s} s"), t.c.critical),
+            (State::Checking, _) => (gh0st_core::i18n::tr("Checking").to_string(), t.c.soft()),
+            (State::Refused(0), _) => (
+                gh0st_core::i18n::tr("Wrong password").to_string(),
+                t.c.critical,
+            ),
+            (State::Refused(s), _) => (
+                gh0st_core::i18n::tr_arg("Too many tries: wait {secs} s", "{secs}", s),
+                t.c.critical,
+            ),
             (State::Typing, true) => (
-                "Type the password on a keyboard here, then Enter".to_string(),
+                gh0st_core::i18n::tr("Type the password on a keyboard here, then Enter")
+                    .to_string(),
                 t.c.muted,
             ),
-            (State::Typing, false) => ("Enter unlocks".to_string(), t.c.muted),
+            (State::Typing, false) => {
+                (gh0st_core::i18n::tr("Enter unlocks").to_string(), t.c.muted)
+            }
         };
         let msg = Rect::new(pad, field.bottom() + TV.gap * 2, w - 2 * pad, TV.menu_row);
         widgets::text_centre(c, TV.text, msg, &line, ink);

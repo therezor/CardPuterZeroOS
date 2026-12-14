@@ -353,14 +353,18 @@ impl<'a> Viewer<'a> {
 
 /// A file's time as a picture's details give it: 22 Nov 2026, 10:15.
 pub fn date(secs: i64) -> String {
-    let l = gh0st_core::rt::local_at(secs);
-    format!(
-        "{} {} {}, {:02}:{:02}",
-        l.day,
-        gh0st_core::rt::month_short(l.month),
-        l.year,
-        l.hour,
-        l.minute
+    use gh0st_core::i18n::{tr, tr_args};
+    use gh0st_core::rt;
+
+    let l = rt::local_at(secs);
+    tr_args(
+        "{day} {month} {year}, {time}",
+        &[
+            ("{day}", &l.day.to_string()),
+            ("{month}", tr(rt::month_short(l.month))),
+            ("{year}", &l.year.to_string()),
+            ("{time}", &rt::clock_format(l.hour, l.minute, true)),
+        ],
     )
 }
 

@@ -432,6 +432,7 @@ name = "gh0st-ui"
 version = "0.7.1"
 dependencies = [
  "ab_glyph",
+ "gh0st-core",
  "libc",
  "png",
  "qrcodegen",

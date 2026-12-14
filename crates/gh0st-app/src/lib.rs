@@ -43,6 +43,8 @@ pub use gh0st_core::keys::Nav;
 pub use gh0st_core::keys::{Key as RawKey, State as KeyState};
 /// System sounds, for [`Cx::sound`].
 pub use gh0st_core::sound::Sound;
+pub use gh0st_ui::ime::PinyinScheme;
+pub use gh0st_ui::ime::clear_history as clear_pinyin_history;
 /// What a toast or a top-bar word says about itself.
 pub use gh0st_ui::theme::Tone;
 pub use hit::{Pointer, PointerKind, Target};

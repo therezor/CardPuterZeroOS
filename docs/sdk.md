@@ -20,6 +20,9 @@ ABI: `sdk-c.md` for C and C++, `sdk-python.md` for Python. This page
 stays the guide to what each part does. An app in any other language
 uses the contract in `apps.md` directly.
 
+See [display languages and Pinyin](i18n.md#third-party-apps) to localize an
+app and enable Pinyin in its Rust SDK text fields.
+
 The SDK draws the OS bars inside the app. Under Gh0st, on its panel driver,
 the shell draws the top bar over the app instead, from what the page says
 it shows, so an idle app keeps no clock of its own. A page sees no

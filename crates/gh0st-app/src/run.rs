@@ -148,6 +148,7 @@ fn main_loop(
     }
 
     rt_.start(rt::now_ms());
+    rt_.sync_text_focus();
     rt_.render();
     display.flush_all(&rt_.canvas);
     rt_.last_frame = rt::now_ms();
@@ -276,6 +277,7 @@ fn main_loop(
                     }
                     Some("pointer") => rt_.link_pointer(&m, now),
                     Some("key") => rt_.link_key(&m, now),
+                    Some("text-commit") => rt_.link_text_commit(&m),
                     Some("action") => {
                         if let (Some(tag), Some(id)) = (m.get(1), m.get(2)) {
                             rt_.notice_action(tag, id, now);
@@ -300,6 +302,7 @@ fn main_loop(
                     }
                     _ => {}
                 }
+                rt_.sync_text_focus();
             }
             // The shell is gone: run on alone rather than spin on its socket.
             if rt_.link.as_ref().is_some_and(|l| l.closed()) {
@@ -363,6 +366,7 @@ fn main_loop(
             }
         }
         rt_.tick(now);
+        rt_.sync_text_focus();
         if rt_.frame_due(now) {
             rt_.render();
             if std::mem::take(&mut full) {
@@ -389,6 +393,7 @@ fn hello() -> Vec<String> {
         "hello".into(),
         gh0st_core::link::VERSION.to_string(),
         gh0st_core::link::OFFERS_KEYS.into(),
+        gh0st_core::link::OFFERS_TEXT_INPUT.into(),
         gh0st_core::link::sdk_word(crate::SDK),
     ]
 }
@@ -425,7 +430,7 @@ mod tests {
     #[test]
     fn the_hello_names_sdk_v1() {
         let m = hello();
-        assert_eq!(m, ["hello", "5", "keys", "sdk=1"]);
+        assert_eq!(m, ["hello", "5", "keys", "text-input-v1", "sdk=1"]);
         assert_eq!(gh0st_core::link::sdk_of(&m), Some(crate::SDK));
     }
 }

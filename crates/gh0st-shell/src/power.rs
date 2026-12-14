@@ -8,6 +8,7 @@
 //! Also the last frame, [`bye`]: the panel keeps it until the power goes.
 
 use crate::hold::{HeldKey, HoldTick};
+use gh0st_core::i18n::tr;
 use gh0st_core::keys::{Key, State, code};
 use gh0st_ui::Canvas;
 use gh0st_ui::geom::Rect;
@@ -18,7 +19,6 @@ use gh0st_ui::widgets::{self, Chip, Hint, Look, Status};
 pub const LOW_FOOT: &str = "Plug in to cancel.";
 
 const TITLE: &str = "Restart?";
-const BODY: &str = "Open apps close first. To power off, turn the side switch off.";
 
 /// The screen while the system goes down: the mark, the name, and
 /// restarting or shutting down. Only the side switch cuts the power, so a
@@ -105,7 +105,12 @@ impl Power {
         let area = widgets::body(t);
         let w = t.m.width - 2 * t.m.dialog_margin;
         let inner = w - 2 * t.m.card_inset;
-        let lines = crate::prompt::wrap(t.f.small, BODY, inner, 3);
+        let lines = crate::prompt::wrap(
+            t.f.small,
+            tr("Open apps close first. To power off, turn the side switch off."),
+            inner,
+            3,
+        );
         let body_h = lines.len() as i32 * t.m.line_h + t.m.card_gap + t.m.pill_h;
         let h = widgets::card_h(t, body_h);
         let room_h = t.m.height - t.m.hint_h - area.y;

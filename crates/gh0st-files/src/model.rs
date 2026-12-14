@@ -279,10 +279,20 @@ impl Loc {
     /// "old.zip/docs".
     pub fn show(&self, home: &Path) -> String {
         match self {
-            Loc::Places => "Places".into(),
+            Loc::Places => gh0st_core::i18n::tr("Places").into(),
             Loc::Local(p) => match p.strip_prefix(home) {
                 Ok(rest) if rest.as_os_str().is_empty() => "~".into(),
-                Ok(rest) => format!("~/{}", rest.display()),
+                Ok(rest) => {
+                    let mut parts = rest.components();
+                    let alias = parts.next().and_then(|first| {
+                        gh0st_core::i18n::directory_alias(home, &home.join(first))
+                    });
+                    match (alias, parts.as_path()) {
+                        (Some(alias), tail) if tail.as_os_str().is_empty() => format!("~/{alias}"),
+                        (Some(alias), tail) => format!("~/{alias}/{}", tail.display()),
+                        (None, _) => format!("~/{}", rest.display()),
+                    }
+                }
                 Err(_) => p.display().to_string(),
             },
             Loc::Remote { server, path } => format!("{server}:{path}"),
@@ -484,7 +494,7 @@ pub fn mode_text(mode: u32) -> String {
 /// "2026-11-24 14:05", local time.
 pub fn time_text(secs: i64) -> String {
     if secs <= 0 {
-        return "unknown".into();
+        return gh0st_core::i18n::tr("unknown").into();
     }
     // SAFETY: localtime_r into a local struct tm.
     let tm = unsafe {

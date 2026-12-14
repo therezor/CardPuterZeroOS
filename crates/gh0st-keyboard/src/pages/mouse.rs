@@ -3,6 +3,7 @@
 
 use gh0st_app::prelude::*;
 use gh0st_app::{KeyState, RawKey};
+use gh0st_core::i18n::tr;
 use gh0st_core::keys::code;
 use gh0st_ui::Rect;
 use gh0st_ui::icon::{self, IconSize};
@@ -214,7 +215,7 @@ impl Mouse {
             let c = ui.canvas();
             let end = widgets::pills(c, &t, x, y, keys, style);
             let r = Rect::new(end + t.m.gap * 2, y, a.right() - end, t.m.pill_h);
-            let label_end = widgets::text_in(c, t.f.small, r, what, t.c.muted);
+            let label_end = widgets::text_in(c, t.f.small, r, tr(what), t.c.muted);
             // One key takes its line; each of two takes its own pill.
             if let [key] = codes {
                 ui.hit(
@@ -242,7 +243,7 @@ impl Mouse {
                 ui.canvas(),
                 t.f.small,
                 r,
-                crate::words::IPHONE_POINTER,
+                tr(crate::words::IPHONE_POINTER),
                 t.c.warning,
             );
             return;

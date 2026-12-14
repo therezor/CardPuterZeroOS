@@ -74,9 +74,9 @@ impl Spec {
     pub fn verb(&self) -> &str {
         match (&self.accept, self.mode) {
             (Some(a), _) => a,
-            (None, Mode::Open) => "Open",
-            (None, Mode::Save) => "Save",
-            (None, Mode::Folder) => "Choose",
+            (None, Mode::Open) => gh0st_core::i18n::tr("Open"),
+            (None, Mode::Save) => gh0st_core::i18n::tr("Save"),
+            (None, Mode::Folder) => gh0st_core::i18n::tr("Choose"),
         }
     }
 

@@ -1,13 +1,14 @@
 //! What the app says: group names, short versions, times, and the line
 //! under each group. Pure, so the tests read like the screen.
 
+use gh0st_core::i18n::{tr, tr_arg, tr_args};
 use gh0st_core::update::{Group, Package, State, is_kernel_set};
 
 pub fn group_name(g: Group) -> &'static str {
     match g {
         Group::Gh0st => "Gh0st OS",
-        Group::Security => "Security",
-        Group::System => "System",
+        Group::Security => tr("Security"),
+        Group::System => tr("System"),
     }
 }
 
@@ -50,7 +51,11 @@ pub fn group_note(packages: &[&Package]) -> String {
                 ),
             );
         } else if p.name == "gh0st-kernel" {
-            parts.push(format!("kernel {}", short_version(&p.to)));
+            parts.push(tr_arg(
+                "kernel {version}",
+                "{version}",
+                short_version(&p.to),
+            ));
         } else if !is_kernel_set(&p.name) {
             parts.push(p.name.clone());
         }
@@ -61,7 +66,7 @@ pub fn group_note(packages: &[&Package]) -> String {
 /// What a package's versions read as: "0.4.1 → 0.5.0", "new 1.2".
 pub fn versions(p: &Package) -> String {
     if p.from.is_empty() {
-        format!("new {}", short_version(&p.to))
+        tr_arg("new {version}", "{version}", short_version(&p.to))
     } else {
         format!("{} → {}", short_version(&p.from), short_version(&p.to))
     }
@@ -76,20 +81,26 @@ pub fn when(epoch: u64, now: u64, h24: bool) -> String {
     let yesterday = day(rt::local_at(now as i64 - 86_400));
     let clock = rt::clock_format(t.hour, t.minute, h24);
     if day(t) == today {
-        format!("today at {clock}")
+        tr_arg("today at {time}", "{time}", clock)
     } else if day(t) == yesterday {
-        format!("yesterday at {clock}")
+        tr_arg("yesterday at {time}", "{time}", clock)
     } else {
-        format!("on {} {}", t.day, rt::month_short(t.month))
+        tr_args(
+            "on {day} {month}",
+            &[
+                ("{day}", &t.day.to_string()),
+                ("{month}", tr(rt::month_short(t.month))),
+            ],
+        )
     }
 }
 
 /// "12 updates", "1 update".
 pub fn updates(n: usize) -> String {
     if n == 1 {
-        "1 update".into()
+        tr("1 update").into()
     } else {
-        format!("{n} updates")
+        tr_arg("{count} updates", "{count}", n)
     }
 }
 
@@ -98,17 +109,20 @@ pub fn names(n: &[&str]) -> String {
     match n {
         [] => String::new(),
         [one] => one.to_string(),
-        [a, b] => format!("{a} and {b}"),
-        [a, b, rest @ ..] => format!("{a}, {b} and {} more", rest.len()),
+        [a, b] => tr_args("{a} and {b}", &[("{a}", a), ("{b}", b)]),
+        [a, b, rest @ ..] => tr_args(
+            "{a}, {b} and {count} more",
+            &[("{a}", a), ("{b}", b), ("{count}", &rest.len().to_string())],
+        ),
     }
 }
 
 /// "2 unused packages": what Remove unused in the menu takes.
 pub fn unused(n: usize) -> String {
     if n == 1 {
-        "1 unused package".into()
+        tr("1 unused package").into()
     } else {
-        format!("{n} unused packages")
+        tr_arg("{count} unused packages", "{count}", n)
     }
 }
 
@@ -117,10 +131,15 @@ pub fn current_note(st: &State, gh0st: &str, now: u64, h24: bool) -> String {
     let mut s = format!(
         "Gh0st {} · {}",
         short_version(gh0st),
-        channel_name(&st.channel)
+        tr(channel_name(&st.channel))
     );
     if st.checked > 0 {
-        s.push_str(&format!("\nChecked {}", when(st.checked, now, h24)));
+        s.push('\n');
+        s.push_str(&tr_arg(
+            "Checked {time}",
+            "{time}",
+            when(st.checked, now, h24),
+        ));
     }
     if let Some(note) = skipped(st) {
         s.push_str(&format!("\n{note}"));
@@ -133,10 +152,10 @@ pub fn current_note(st: &State, gh0st: &str, now: u64, h24: bool) -> String {
 pub fn skipped(st: &State) -> Option<String> {
     match st.skipped.as_slice() {
         [] => None,
-        [one] => Some(format!("Skipped {one}, which failed")),
-        [first, rest @ ..] => Some(format!(
-            "Skipped {first} and {} more, which failed",
-            rest.len()
+        [one] => Some(tr_arg("Skipped {name}, which failed", "{name}", one)),
+        [first, rest @ ..] => Some(tr_args(
+            "Skipped {first} and {count} more, which failed",
+            &[("{first}", first), ("{count}", &rest.len().to_string())],
         )),
     }
 }
@@ -183,7 +202,13 @@ mod tests {
 
     #[test]
     fn counts_read_as_words() {
+        use gh0st_core::i18n::{Language, set_language};
+
         assert_eq!(updates(1), "1 update");
         assert_eq!(updates(12), "12 updates");
+        set_language(Language::SimplifiedChinese);
+        assert_eq!(updates(12), "12 项更新");
+        assert_eq!(versions(&pkg("x", "", "1.2-3")), "新增 1.2-3");
+        assert_eq!(names(&["a", "b"]), "a、b");
     }
 }

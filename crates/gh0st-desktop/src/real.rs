@@ -11,6 +11,7 @@ use crate::sway;
 use crate::topbar::{self, Ask, TopBar};
 use crate::tv::{Phase, Tv, Window, WindowId};
 use gh0st_app::watch::DirWatch;
+use gh0st_core::i18n::{tr, tr_arg, tr_args};
 use gh0st_core::{apps, child, config, sandbox};
 use gh0st_ui::theme::TV;
 use gh0st_wayland::{Change, Client, Pointer, SurfaceId};
@@ -149,7 +150,7 @@ pub fn command(
         )
         .collect();
     let argv = sandboxed(paths, &runtime, display, app, &inner)
-        .ok_or_else(|| format!("Couldn't open {}: no sandbox", app.label))?;
+        .ok_or_else(|| tr_arg("Couldn't open {app}: no sandbox", "{app}", app.label))?;
     let mut cmd = Command::new(&argv[0]);
     cmd.args(&argv[1..])
         .envs(
@@ -403,7 +404,7 @@ impl Real {
         let desktop = crate::menu::installed(Path::new("/"))
             .into_iter()
             .map(|e| Item {
-                label: e.label.into(),
+                label: gh0st_core::i18n::tr(e.label).into(),
                 icon: crate::menu::icon_for("", e.program).into(),
                 pick: Pick::Desktop(e.id),
             })
@@ -412,7 +413,7 @@ impl Real {
         let device = apps
             .iter()
             .map(|a| Item {
-                label: a.entry.name.clone(),
+                label: a.display_name().to_string(),
                 icon: self.app_icon(a),
                 pick: Pick::Device(a.file.clone()),
             })
@@ -670,7 +671,7 @@ impl Real {
                     self.show_lock_screen();
                 }
             }
-            Err(e) => self.error = Some(format!("Can't reach the desktop: {e}")),
+            Err(e) => self.error = Some(tr_arg("Can't reach the desktop: {e}", "{e}", e)),
         }
     }
 
@@ -905,7 +906,7 @@ impl Tv for Real {
                 self.dir = DirWatch::new(&paths.run).ok();
                 self.try_connect();
             }
-            Err(e) => self.error = Some(format!("The desktop didn't start: {e}")),
+            Err(e) => self.error = Some(tr_arg("The desktop didn't start: {e}", "{e}", e)),
         }
     }
 
@@ -960,7 +961,7 @@ impl Tv for Real {
         }
         self.focused_panel = None;
         if !self.stopping && self.error.is_none() && self.client.is_none() {
-            self.error = Some("The desktop ended as it started.".into());
+            self.error = Some(tr("The desktop ended as it started.").into());
         }
         self.running = None;
         self.client = None;
@@ -1020,8 +1021,12 @@ impl Tv for Real {
             self.cgroups.as_ref(),
             app,
         )?;
-        cmd.spawn()
-            .map_err(|e| format!("{} didn't start: {e}", app.label))?;
+        cmd.spawn().map_err(|e| {
+            tr_args(
+                "{app} didn't start: {error}",
+                &[("{app}", app.label), ("{error}", &e.to_string())],
+            )
+        })?;
         self.show_opening(app.label);
         Ok(())
     }
@@ -1029,7 +1034,7 @@ impl Tv for Real {
     fn device_apps(&self) -> Vec<(String, String)> {
         self.apps
             .iter()
-            .map(|a| (a.file.clone(), a.entry.name.clone()))
+            .map(|a| (a.file.clone(), a.display_name().to_string()))
             .collect()
     }
 
@@ -1042,15 +1047,20 @@ impl Tv for Real {
             .iter()
             .find(|a| a.file == file)
             .cloned()
-            .ok_or_else(|| "That app is gone.".to_string())?;
+            .ok_or_else(|| tr("That app is gone.").to_string())?;
         // An app that lays out on any screen gets a panel of its window's
         // size at the user's scale; any other, the device's.
         let fit = app.entry.any_screen.then(|| {
             let (w, h) = panel::space(self.screen_w as u32, self.screen_h as u32);
             gh0st_ui::screen::fit(w, h, self.app_scale)
         });
-        let pair = Pair::open_sized(fit.map(|f| (f.w, f.h)))
-            .map_err(|e| format!("No virtual panel: {e}"))?;
+        let pair = Pair::open_sized(fit.map(|f| (f.w, f.h))).map_err(|e| {
+            tr_arg(
+                "No virtual panel: {error}",
+                "{error}",
+                gh0st_core::i18n::diagnostic(&e.to_string()),
+            )
+        })?;
         let c = config::Config::load(&paths.config);
         let terminal = c
             .get_str(config::key::TERMINAL)
@@ -1074,7 +1084,11 @@ impl Tv for Real {
         // it (ours, which read the env), the env names the pair.
         let (argv, dev_fb, dev_kb) = if iso.sandbox {
             if !Path::new(sandbox::BWRAP).exists() {
-                return Err(format!("Couldn't open {}: no sandbox", app.entry.name));
+                return Err(tr_arg(
+                    "Couldn't open {app}: no sandbox",
+                    "{app}",
+                    app.display_name(),
+                ));
             }
             let l = panel::layout(
                 &pair.fb,
@@ -1094,7 +1108,13 @@ impl Tv for Real {
                 ..sandbox::Extra::default()
             };
             let a = sandbox::argv_with(&host, iso.grants, &stem, &user, &inner, &extra)
-                .ok_or_else(|| format!("Couldn't open {}: no sandbox", app.entry.name))?;
+                .ok_or_else(|| {
+                    tr_arg(
+                        "Couldn't open {app}: no sandbox",
+                        "{app}",
+                        app.display_name(),
+                    )
+                })?;
             (
                 a,
                 "/dev/fb_lcd".to_string(),
@@ -1136,7 +1156,12 @@ impl Tv for Real {
         );
         // The app holds its own copy now.
         drop(app_end);
-        let pid = spawned.map_err(|e| format!("{} didn't start: {e}", app.entry.name))?;
+        let pid = spawned.map_err(|e| {
+            tr_args(
+                "{app} didn't start: {error}",
+                &[("{app}", app.display_name()), ("{error}", &e.to_string())],
+            )
+        })?;
         if let (Some(l), Some(s)) = (&link, gh0st_core::link::for_sdk(app.entry.sdk)) {
             let v = s.link.to_string();
             l.send(&["hello", &v, gh0st_core::link::OFFERS_POINTER]);
@@ -1149,7 +1174,7 @@ impl Tv for Real {
         };
         let opened = self.client.as_mut().map(|c| {
             c.open_window(
-                &app.entry.name,
+                app.display_name(),
                 &format!("gh0st-panel-{stem}"),
                 (pw * s, ph * s),
                 (pw, ph),
@@ -1159,7 +1184,7 @@ impl Tv for Real {
             Some(Ok(w)) => w,
             _ => {
                 child::terminate(pid);
-                return Err("The desktop can't make windows.".into());
+                return Err(tr("The desktop can't make windows.").into());
             }
         };
         self.panels.push(Panel {
@@ -1172,7 +1197,7 @@ impl Tv for Real {
             pointer: panel::Pointer::default(),
         });
         self.fresh.push(pid);
-        self.show_opening(&app.entry.name);
+        self.show_opening(app.display_name());
         self.flush();
         Ok(())
     }

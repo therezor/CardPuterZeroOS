@@ -164,6 +164,8 @@ struct Tab {
     view: View,
     /// Synchronized output began: the hold ends at this timer.
     sync: Option<Timer>,
+    /// Only the Store command's tab participates, never a separate login shell.
+    pinyin: bool,
 }
 
 /// How the selection's head moves.
@@ -202,11 +204,12 @@ struct Hit {
 
 pub struct Term {
     opts: Options,
+    pinyin: bool,
     tabs: Vec<Tab>,
     cur: usize,
     buf: Vec<u8>,
     out: Vec<u8>,
-    title: String,
+    title: Option<String>,
     zoom: usize,
     /// Window mode's grid; None is fit mode.
     layout: Layout,
@@ -279,11 +282,12 @@ impl Term {
     pub fn new(opts: Options) -> Term {
         Term {
             opts,
+            pinyin: std::env::var(gh0st_core::pinyin::TERMINAL_PINYIN).is_ok_and(|v| v == "1"),
             tabs: Vec::new(),
             cur: 0,
             buf: vec![0; 16 * 1024],
             out: Vec::new(),
-            title: "Terminal".into(),
+            title: None,
             zoom: 0,
             layout: Layout::Magnify,
             window_size: (80, 24),
@@ -416,6 +420,7 @@ impl Term {
 
     fn open_tab(&mut self, cx: &mut Cx) -> io::Result<()> {
         let (cols, rows) = self.grid_size();
+        let pinyin = self.pinyin && self.opts.command.is_some() && self.tabs.is_empty();
         let (argv, arg0, cwd) = match &self.opts.command {
             Some(c) if self.tabs.is_empty() => (c.clone(), None, None),
             _ => {
@@ -457,6 +462,7 @@ impl Term {
             watch: Some(watch),
             view: View::new(self.window()),
             sync: None,
+            pinyin,
         });
         self.cur = self.tabs.len() - 1;
         self.retitle();
@@ -483,7 +489,9 @@ impl Term {
         }
         tab.pty = None;
         if self.opts.command.is_some() && self.opts.sysplause && last {
-            tab.vt.feed(b"\r\n\x1b[0m-- press any key --");
+            tab.vt.feed(b"\r\n\x1b[0m");
+            tab.vt
+                .feed(gh0st_core::i18n::tr("-- press any key --").as_bytes());
             self.waiting = true;
             self.mode = Mode::Typing;
             cx.redraw();
@@ -575,7 +583,9 @@ impl Term {
         let bell = events & event::BELL != 0 && (i != self.cur || !cx.in_front());
         // The text comes from whatever runs in the tab, perhaps a remote
         // host: say where it is from, and not more than one a while.
-        let text = notice.or_else(|| bell.then(|| format!("bell in tab {}", i + 1)));
+        let text = notice.or_else(|| {
+            bell.then(|| gh0st_core::i18n::tr_arg("bell in tab {tab}", "{tab}", i + 1))
+        });
         if let Some(text) = text {
             let now = std::time::Instant::now();
             if self
@@ -583,7 +593,11 @@ impl Term {
                 .is_none_or(|t| now.duration_since(t).as_millis() >= NOTICE_GAP_MS)
             {
                 self.noticed = Some(now);
-                cx.notify(&format!("Terminal: {text}"));
+                cx.notify(&gh0st_core::i18n::tr_arg(
+                    "Terminal: {text}",
+                    "{text}",
+                    text,
+                ));
             }
         }
         // Synchronized output: draw when it ends, or after SYNC_MS.
@@ -653,12 +667,12 @@ impl Term {
         let name = self
             .tab()
             .map(|t| t.vt.t.title.as_str())
-            .filter(|s| !s.is_empty())
-            .unwrap_or("Terminal");
+            .filter(|s| !s.is_empty());
         self.title = if self.tabs.len() > 1 {
-            format!("{}/{} {name}", self.cur + 1, self.tabs.len())
+            let name = name.unwrap_or_else(|| gh0st_core::i18n::tr("Terminal"));
+            Some(format!("{}/{} {name}", self.cur + 1, self.tabs.len()))
         } else {
-            name.to_string()
+            name.map(str::to_owned)
         };
     }
 
@@ -672,7 +686,15 @@ impl Term {
         cx.settings().set_int(key::ZOOM, zoom as i64);
         let look = self.look();
         let (c, r) = self.grid_size();
-        cx.toast(&format!("Text {}x{}, grid {c}x{r}", look.cw, look.ch));
+        cx.toast(&gh0st_core::i18n::tr_args(
+            "Text {width}x{height}, grid {columns}x{rows}",
+            &[
+                ("{width}", &look.cw.to_string()),
+                ("{height}", &look.ch.to_string()),
+                ("{columns}", &c.to_string()),
+                ("{rows}", &r.to_string()),
+            ],
+        ));
     }
 
     /// Magnify or fit.
@@ -684,7 +706,14 @@ impl Term {
         self.relayout(cx);
         cx.settings().set_str(key::MODE, self.layout.key());
         let (c, r) = self.grid_size();
-        cx.toast(&format!("{}, grid {c}x{r}", self.layout.name()));
+        cx.toast(&gh0st_core::i18n::tr_args(
+            "{layout}, grid {columns}x{rows}",
+            &[
+                ("{layout}", self.layout.name()),
+                ("{columns}", &c.to_string()),
+                ("{rows}", &r.to_string()),
+            ],
+        ));
     }
 
     /// Writes bytes to the program in front, back at the cursor.
@@ -753,7 +782,11 @@ impl Term {
             }
             cmd::NEW_TAB => match self.open_tab(cx) {
                 Ok(()) => self.mode = Mode::Typing,
-                Err(e) => cx.toast(&format!("No new tab: {e}")),
+                Err(e) => cx.toast(&gh0st_core::i18n::tr_arg(
+                    "No new tab: {e}",
+                    "{e}",
+                    gh0st_core::i18n::diagnostic(&e.to_string()),
+                )),
             },
             cmd::CLOSE_TAB => {
                 let i = self.cur;
@@ -952,7 +985,11 @@ impl Term {
                     v.pan(want - v.pan_x as isize, cols, vis.0);
                 }
             }
-            None => cx.toast(&format!("No more \"{}\"", self.query)),
+            None => cx.toast(&gh0st_core::i18n::tr_arg(
+                "No more \"{query}\"",
+                "{query}",
+                &self.query,
+            )),
         }
         cx.redraw();
     }
@@ -1246,12 +1283,18 @@ impl Term {
         if !copied {
             cx.toast("Couldn't copy that");
         } else {
-            let (n, what) = match lines {
-                true => (text.lines().count().max(1), "line"),
-                false => (text.chars().count(), "character"),
+            let count = if lines {
+                text.lines().count().max(1)
+            } else {
+                text.chars().count()
             };
-            let s = if n == 1 { "" } else { "s" };
-            cx.toast(&format!("Copied {n} {what}{s}"));
+            let label = match (lines, count) {
+                (true, 1) => "Copied {count} line",
+                (true, _) => "Copied {count} lines",
+                (false, 1) => "Copied {count} character",
+                (false, _) => "Copied {count} characters",
+            };
+            cx.toast(&gh0st_core::i18n::tr_arg(label, "{count}", count));
         }
         cx.redraw();
     }
@@ -1276,7 +1319,11 @@ impl Term {
         keys::paste(&text, &tab.vt.t.modes, &mut out);
         self.send(&out, cx);
         if end < bytes.len() {
-            cx.toast(&format!("Pasted the first {} KB", PASTE_MAX >> 10));
+            cx.toast(&gh0st_core::i18n::tr_arg(
+                "Pasted the first {n} KB",
+                "{n}",
+                PASTE_MAX >> 10,
+            ));
         }
     }
 
@@ -1581,7 +1628,9 @@ const TOLD: &str = "gh0st.term.esc_told";
 
 impl Page for Term {
     fn title(&self) -> &str {
-        &self.title
+        self.title
+            .as_deref()
+            .unwrap_or_else(|| gh0st_core::i18n::tr("Terminal"))
     }
 
     fn icon(&self) -> &str {
@@ -1748,6 +1797,21 @@ impl Page for Term {
         matches!(self.mode, Mode::Typing | Mode::Find)
     }
 
+    fn pinyin_input(&self) -> bool {
+        self.mode == Mode::Typing
+            && !self.waiting
+            && !self.yielded
+            && self
+                .tab()
+                .is_some_and(|tab| tab.pinyin && tab.watch.is_some())
+    }
+
+    fn insert_pinyin(&mut self, text: &str, cx: &mut Cx) {
+        if self.pinyin_input() {
+            self.send(text.as_bytes(), cx);
+        }
+    }
+
     fn commands(&self, c: &mut Commands) {
         // A program has the screen: every key is its.
         if self.yielded {
@@ -1798,7 +1862,7 @@ impl Page for Term {
         c.add(on(Command::choice(cmd::SIZE, "Text size", size)
             .keys("r t")
             .repeats()));
-        let grid = format!("{} {gc}x{gr}", self.layout.name());
+        let grid = format!("{} {gc}x{gr}", gh0st_core::i18n::tr(self.layout.name()));
         c.add(on(Command::choice(cmd::LAYOUT, "Grid", grid).keys("m")));
         c.add(on(Command::action(cmd::FIND, "Find").keys("n")));
         c.add(on(Command::action(cmd::COPY, "Select mode")
@@ -1809,8 +1873,16 @@ impl Page for Term {
         c.group("Tabs");
         c.add(on(Command::action(cmd::NEW_TAB, "New tab").keys("o")));
         if self.tabs.len() > 1 {
-            let at = format!("{} of {}", self.cur + 1, self.tabs.len());
-            c.add(on(Command::choice(cmd::TAB, "Tab", at).keys("Tab 1-9")));
+            let at = gh0st_core::i18n::tr_args(
+                "{done} of {total}",
+                &[
+                    ("{done}", &(self.cur + 1).to_string()),
+                    ("{total}", &(self.tabs.len()).to_string()),
+                ],
+            );
+            c.add(on(
+                Command::choice(cmd::TAB, "Switch tab", at).keys("Tab 1-9")
+            ));
         }
         c.add(on(Command::action(cmd::CLOSE_TAB, "Close tab")
             .keys("w")

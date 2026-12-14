@@ -1,0 +1,10 @@
+[Unit]
+Description=Gh0st Store input method socket
+
+[Socket]
+ListenSequentialPacket=%t/gh0st-store-pinyin/engine.sock
+DirectoryMode=0700
+SocketMode=0600
+Accept=yes
+MaxConnections=16
+RemoveOnStop=yes

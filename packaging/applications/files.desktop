@@ -1,7 +1,9 @@
 [Desktop Entry]
 Type=Application
 Name=Files
+Name[zh_CN]=文件
 Comment=The card, archives and servers
+Comment[zh_CN]=浏览存储卡、压缩包和服务器
 Exec=/usr/bin/gh0st-files %f
 MimeType=inode/directory;
 Icon=gh0st:folder

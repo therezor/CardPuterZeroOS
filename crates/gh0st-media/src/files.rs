@@ -205,6 +205,16 @@ pub struct Place {
     pub path: PathBuf,
 }
 
+impl Place {
+    pub fn label(&self) -> &'static str {
+        gh0st_core::i18n::tr(if self.name == "Home" {
+            "Home (location)"
+        } else {
+            self.name
+        })
+    }
+}
+
 /// An XDG user folder (`PICTURES`, `VIDEOS`, `MUSIC`), from
 /// user-dirs.dirs, else its usual name in home.
 pub fn user_dir(home: &Path, key: &str, fallback: &str) -> PathBuf {

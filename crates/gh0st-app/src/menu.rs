@@ -2,8 +2,9 @@
 //! Help. The SDK builds both from the commands of the page in front, and
 //! adds Help, Home and Close app to the menu. The rules are in docs/design.md.
 
-use crate::command::{Command, Commands, Hit, Kind, Step};
+use crate::command::{Command, Commands, Hit, Kind, Step, display_text};
 use crate::hit::{HitMap, Target};
+use gh0st_core::i18n::tr;
 use gh0st_core::keys::{Key as RawKey, Nav, State, code};
 use gh0st_ui::marquee::Marquee;
 use gh0st_ui::widgets::{self, Trailing};
@@ -359,12 +360,12 @@ impl Menu {
             Kind::Action if cmd.opening() => Trailing::Chevron,
             Kind::Action => Trailing::None,
             Kind::Toggle(on) => Trailing::Toggle(*on),
-            Kind::Choice(v) => Trailing::Choice(v),
+            Kind::Choice(v) => Trailing::Choice(display_text(v)),
         };
         widgets::Row {
             icon: None,
             tint: t.c.accent,
-            label: &cmd.label,
+            label: display_text(&cmd.label),
             trailing,
         }
     }
@@ -414,7 +415,7 @@ pub(crate) fn chips_head(keys_under: bool) -> &'static str {
     if keys_under {
         "Under the screen"
     } else {
-        "Number keys"
+        tr("Number keys")
     }
 }
 
@@ -463,12 +464,12 @@ impl Sheet {
             for c in cmds.iter().filter(|c| section(c) == s) {
                 let value = match &c.kind {
                     Kind::Action => String::new(),
-                    Kind::Toggle(on) => if *on { "On" } else { "Off" }.to_string(),
-                    Kind::Choice(v) => v.to_string(),
+                    Kind::Toggle(on) => tr(if *on { "On" } else { "Off" }).into(),
+                    Kind::Choice(v) => display_text(v).into(),
                 };
                 lines.push(Entry::Key {
                     keys: c.keys_text(),
-                    label: c.label.to_string(),
+                    label: display_text(&c.label).into(),
                     value,
                 });
             }
@@ -477,7 +478,7 @@ impl Sheet {
         for &(keys, label) in EVERYWHERE {
             lines.push(Entry::Key {
                 keys: keys.into(),
-                label: label.into(),
+                label: tr(label).into(),
                 value: String::new(),
             });
         }
@@ -582,6 +583,52 @@ mod tests {
         assert_eq!(ids, [1, 2, 3, HELP, CLOSE_APP]);
         assert!(matches!(m.lines[0], Line::Head("View")));
         assert!(matches!(m.lines[4], Line::Head("App")));
+    }
+
+    #[test]
+    fn the_menu_and_keys_translate_commands_and_keep_file_names() {
+        use gh0st_core::i18n::{Language, set_language};
+
+        let mut commands = Commands::new();
+        commands.group("View");
+        commands.add(Command::choice(1, "Sort", "Name").keys("s"));
+        commands.add(Command::action(2, "Open".to_owned()).keys("o"));
+        let menu = Menu::new(0, commands, None, true, true);
+        let t = Theme::default();
+        for (language, sort, name, close, help, home) in [
+            (
+                Language::English,
+                "Sort",
+                "Name",
+                "Close app",
+                "Help",
+                "Home",
+            ),
+            (
+                Language::SimplifiedChinese,
+                "排序",
+                "名称",
+                "关闭应用",
+                "帮助",
+                "主页",
+            ),
+        ] {
+            set_language(language);
+            let row = |id| {
+                let command = menu.cmds.iter().find(|command| command.id == id).unwrap();
+                menu.row(&t, command, false)
+            };
+            assert_eq!(row(1).label, sort);
+            assert!(matches!(row(1).trailing, Trailing::Choice(value) if value == name));
+            assert_eq!(row(2).label, "Open");
+            assert_eq!(row(CLOSE_APP).label, close);
+            assert_eq!(row(HELP).label, help);
+            assert_eq!(row(HOME).label, home);
+            let sheet = Sheet::new(vec![], "", vec![], vec![], menu.cmds.iter(), None);
+            assert_eq!(sheet.says("s"), Some(sort));
+            assert_eq!(sheet.says("o"), Some("Open"));
+        }
+        set_language(Language::English);
     }
 
     #[test]

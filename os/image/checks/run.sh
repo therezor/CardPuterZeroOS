@@ -168,6 +168,18 @@ rm -rf "$tree"
 mkdir -p "$tree"
 tar -xf "$build/rootfs.tar" -C "$tree"
 
+if grep -Fxq '# Gh0st locale 1 en' "$tree/usr/share/gh0st/locale/en.tsv" &&
+   grep -Fxq '# Gh0st locale 1 zh-CN' "$tree/usr/share/gh0st/locale/zh-CN.tsv" &&
+   [ -s "$tree/usr/share/gh0st/ime/pinyin.tsv" ] &&
+   [ -s "$tree/usr/share/gh0st/ime/pinyin-initials.tsv" ] &&
+   [ -s "$tree/usr/share/fonts/truetype/gh0st/ZLabsPixel_12px_M_CN.ttf" ] &&
+   [ -s "$tree/usr/share/fonts/truetype/gh0st/ZLabsRoundPix_16px_MS_CN.ttf" ] &&
+   [ -s "$tree/usr/share/fonts/opentype/gh0st/NotoSansSC-Regular.otf" ]; then
+    ok "both language packs, Pinyin dictionaries and Chinese fonts present"
+else
+    bad "the locale package payload is incomplete"
+fi
+
 for f in /usr/bin/pkexec /usr/bin/sudo /usr/sbin/unix_chkpwd; do
     [ -e "$tree$f" ] && stat -c '%A %U:%G %n' "$tree$f" | sed "s|$tree||"
 done > "$build/modes.txt"

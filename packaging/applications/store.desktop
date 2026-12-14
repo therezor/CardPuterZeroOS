@@ -1,7 +1,9 @@
 [Desktop Entry]
 Type=Application
 Name=Store
+Name[zh_CN]=应用商店
 Comment=Find and install apps
+Comment[zh_CN]=查找和安装应用
 Exec=/usr/bin/gh0st-store
 Icon=gh0st:shopping-bag
 Terminal=false

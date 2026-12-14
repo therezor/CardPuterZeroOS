@@ -15,6 +15,7 @@
 
 use crate::tree::{ConId, Layout};
 use crate::tv::WindowId;
+use gh0st_core::i18n::tr;
 use gh0st_core::status::Net;
 use gh0st_ui::canvas::Canvas;
 use gh0st_ui::color::Color;
@@ -388,7 +389,13 @@ impl Bar {
         let r = Rect::new(0, 0, self.width, TV.bar_h - 1);
         let x = pill(c, t, x, r, MENU_KEYS) + TV.pad;
         let tr = Rect::new(x, r.y, TEXT.measure("opens the apps"), r.h);
-        widgets::text_in(c, TEXT, tr, "opens the apps", t.c.muted);
+        widgets::text_in(
+            c,
+            TEXT,
+            tr,
+            gh0st_core::i18n::tr("opens the apps"),
+            t.c.muted,
+        );
     }
 
     fn draw_apps(&self, c: &mut Canvas, t: &Theme, r: Rect) {
@@ -406,7 +413,7 @@ impl Bar {
         icon::draw(c, LOGO, ICON, r.x + TV.pad, iy, mark);
         let tx = r.x + TV.pad + TV.icon + TV.pad / 2;
         let tr = Rect::new(tx, r.y, r.right() - tx - TV.pad, r.h);
-        widgets::text_in(c, TEXT_BOLD, tr, "Apps", ink);
+        widgets::text_in(c, TEXT_BOLD, tr, gh0st_core::i18n::tr("Apps"), ink);
     }
 
     /// Bluetooth, the network and the battery, right to left before the
@@ -487,7 +494,7 @@ fn draw_task(c: &mut Canvas, t: &Theme, r: Rect, task: &Task, hover: bool, on_cl
         (TEXT, t.c.soft())
     };
     let title = if task.title.is_empty() {
-        "Window"
+        gh0st_core::i18n::tr("Window")
     } else {
         &task.title
     };
@@ -926,7 +933,13 @@ impl Menu {
         let rows = self.main_rows();
         if rows.is_empty() {
             let r = Rect::new(list.x + TV.pad, list.y, list.w, TV.menu_row);
-            widgets::text_in(c, TEXT, r, "Nothing matches", t.c.muted);
+            widgets::text_in(
+                c,
+                TEXT,
+                r,
+                gh0st_core::i18n::tr("Nothing matches"),
+                t.c.muted,
+            );
         }
         for (k, row) in rows.iter().enumerate().skip(self.top[0]).take(shown) {
             let r = Rect::new(
@@ -946,7 +959,7 @@ impl Menu {
                     let right = TV.icon + TV.pad * 2 + TEXT.measure(&n.to_string());
                     let lr = Rect::new(r.x, r.y, r.w - right, r.h);
                     draw_row(c, t, r, "", &icon, on(k) || open, false);
-                    draw_row(c, t, lr, title, &icon, false, false);
+                    draw_row(c, t, lr, tr(title), &icon, false, false);
                     let (_, iy) = r.centre(TV.icon, TV.icon);
                     let ink = if on(k) || open {
                         t.c.accent
@@ -969,13 +982,14 @@ impl Menu {
         scrollbar(c, t, list, self.top[0], shown, rows.len());
         let stop = self.stop_rect();
         c.hline(p, TV.menu_w - p, stop.y - p / 2 - 1, t.c.border);
-        let stop_w = TV.pad * 3 + TV.icon + TEXT.measure("Stop desktop") + TV.pad;
+        let stop_label = tr("Stop desktop");
+        let stop_w = TV.pad * 3 + TV.icon + TEXT.measure(stop_label) + TV.pad;
         let stop_on = self.stop_row().is_some_and(on);
         draw_row(
             c,
             t,
             Rect::new(stop.x, stop.y, stop_w, stop.h),
-            "Stop desktop",
+            stop_label,
             &Icon::from("power"),
             stop_on,
             true,
@@ -985,7 +999,7 @@ impl Menu {
             let side = Rect::new(TV.menu_w, 0, TV.menu_w, h);
             c.stroke_round_rect(side, TV.radius, t.c.border);
             let head = Rect::new(TV.menu_w + p + TV.pad, p, TV.menu_w, TV.menu_head);
-            widgets::text_in(c, TEXT, head, g.title, t.c.muted);
+            widgets::text_in(c, TEXT, head, tr(g.title), t.c.muted);
             let (list, shown) = self.sub_list();
             for (k, it) in g.items.iter().enumerate().skip(self.top[1]).take(shown) {
                 let r = Rect::new(
@@ -1007,7 +1021,13 @@ impl Menu {
         let tx = r.x + TV.pad + 2 + TV.icon + TV.pad;
         let tr = Rect::new(tx, r.y, r.right() - tx - TV.pad, r.h);
         if self.query.is_empty() {
-            widgets::text_in(c, TEXT, tr, "Type to find an app", t.c.muted);
+            widgets::text_in(
+                c,
+                TEXT,
+                tr,
+                gh0st_core::i18n::tr("Type to find an app"),
+                t.c.muted,
+            );
             c.fill(Rect::new(tx, r.y + r.h / 4, 2, r.h / 2), t.c.accent);
         } else {
             let end = widgets::text_in(c, TEXT, tr, &self.query, t.c.fg);
@@ -1018,7 +1038,7 @@ impl Menu {
     /// The keys that work here, right-aligned on the foot, as many as fit
     /// right of `left`: the last go first when the menu is narrow.
     fn draw_keys(&self, c: &mut Canvas, t: &Theme, r: Rect, left: i32) {
-        let all: [(&str, &str); 2] = [("Enter", "open"), ("Esc", "close")];
+        let all = [("Enter", tr("open")), ("Esc", tr("close"))];
         let width = |k: &str, l: &str| pill_w(k) + TV.pad / 2 + TEXT.measure(l) + TV.pad;
         let mut n = all.len();
         while n > 0 && all[..n].iter().map(|(k, l)| width(k, l)).sum::<i32>() > r.right() - left {
@@ -1222,17 +1242,21 @@ pub fn window_menu(task: &Task, current: i32, workspaces: bool) -> List {
     let mut rows = vec![
         Row {
             on: task.floating,
-            ..row("Float", "copy", Act::Float(task.id))
+            ..row(gh0st_core::i18n::tr("Float"), "copy", Act::Float(task.id))
         },
         Row {
             on: task.fullscreen,
-            ..row("Full screen", "maximize", Act::Fullscreen(task.id))
+            ..row(
+                gh0st_core::i18n::tr("Full screen"),
+                "maximize",
+                Act::Fullscreen(task.id),
+            )
         },
     ];
     if workspaces {
         for n in (1..=WORKSPACES).filter(|&n| n != current) {
             rows.push(row(
-                format!("Move to workspace {n}"),
+                gh0st_core::i18n::tr_arg("Move to workspace {n}", "{n}", n),
                 "arrow-right",
                 Act::MoveTo(task.id, n),
             ));
@@ -1240,7 +1264,7 @@ pub fn window_menu(task: &Task, current: i32, workspaces: bool) -> List {
     }
     rows.push(Row {
         danger: true,
-        ..row("Close", "x", Act::Close(task.id))
+        ..row(gh0st_core::i18n::tr("Close"), "x", Act::Close(task.id))
     });
     List::new(rows)
 }
@@ -1276,10 +1300,10 @@ pub fn date_menu(date: &str) -> List {
 /// Lock and Stop desktop, under the power button.
 pub fn power_menu() -> List {
     List::new(vec![
-        row("Lock", "lock", Act::Lock),
+        row(gh0st_core::i18n::tr("Lock"), "lock", Act::Lock),
         Row {
             danger: true,
-            ..row("Stop desktop", "power", Act::Stop)
+            ..row(gh0st_core::i18n::tr("Stop desktop"), "power", Act::Stop)
         },
     ])
 }
