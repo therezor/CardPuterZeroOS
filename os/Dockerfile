@@ -19,7 +19,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         e2fsprogs libarchive13t64 dosfstools mtools fdisk bmap-tools \
         make gcc gcc-14 gcc-14-for-host linux-base libc6-dev bc bison flex kmod device-tree-compiler cpp \
         binutils pahole python3 libelf1t64 libssl3t64 \
-        g++ pkg-config libjpeg62-turbo-dev \
+        g++ cmake pkg-config libjpeg62-turbo-dev \
         libavformat-dev libavcodec-dev libswscale-dev libswresample-dev libavutil-dev \
         libavfilter-dev libpulse-dev \
         libheif-dev libraw-dev libwebp-dev libass-dev \

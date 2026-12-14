@@ -37,7 +37,9 @@ restart_launcher() {
 if [ "${1:-}" = rollback ]; then
     # It expands on the device.
     # shellcheck disable=SC2016
-    remote 'sudo rm -f /etc/systemd/user/APPLaunch.service.d/gh0st.conf \
+    remote 'export XDG_RUNTIME_DIR=/run/user/$(id -u)
+        systemctl --user stop gh0st-fcitx-pinyin.service gh0st-store-pinyin.socket "gh0st-store-pinyin@*.service" 2>/dev/null || true
+        sudo rm -f /etc/systemd/user/APPLaunch.service.d/gh0st.conf \
         /etc/systemd/system/fb_load.service.d/gh0st.conf \
         /etc/systemd/system/user@1000.service.d/gh0st.conf \
         /etc/polkit-1/rules.d/50-gh0st.rules \
@@ -45,6 +47,7 @@ if [ "${1:-}" = rollback ]; then
         /usr/share/polkit-1/actions/org.cpzero.gh0st.policy \
         /usr/libexec/gh0st-helper /etc/udev/rules.d/61-gh0st-cpu.rules \
         /usr/lib/python3/dist-packages/gh0st_text_input.py \
+        /usr/lib/systemd/user/gh0st-store-pinyin.socket /usr/lib/systemd/user/gh0st-store-pinyin@.service /usr/lib/systemd/user/gh0st-fcitx-pinyin.service \
         /etc/rpi/swap.conf.d/90-gh0st-swap.conf /etc/sysctl.d/90-gh0st-swap.conf \
         /etc/systemd/zram-generator.conf.d/90-gh0st-swap-size.conf \
         /etc/systemd/zram-generator.conf.d/90-gh0st-swap-compression.conf \
@@ -117,6 +120,7 @@ scp -q "$out/gh0st" "$out/gh0st-settings" "$out/gh0st-term" "$out/gh0st-update" 
     "$root/packaging/systemd/APPLaunch.service.d/gh0st.conf" "$host:/tmp/"
 scp -q "$root/packaging/systemd/fb_load.service.d/gh0st.conf" "$host:/tmp/fb_load-gh0st.conf"
 scp -q "$root/packaging/input/gh0st_text_input.py" "$host:/tmp/gh0st_text_input.py"
+scp -q "$root/packaging/systemd/pinyin/"* "$host:/tmp/"
 scp -q "$root/packaging/systemd/user@1000.service.d/gh0st.conf" "$host:/tmp/user1000-gh0st.conf"
 scp -q "$root/packaging/polkit/50-gh0st.rules" "$root/packaging/polkit/org.gh0st.policy" "$host:/tmp/"
 # The update engine's units, folders and network trigger (docs/updates.md).
@@ -174,6 +178,8 @@ remote 'set -e
     sudo install -d /usr/libexec
     sudo ln -f /usr/bin/gh0st /usr/libexec/gh0st-helper
     sudo install -D -m 644 /tmp/gh0st_text_input.py /usr/lib/python3/dist-packages/gh0st_text_input.py
+    sudo install -D -m 644 -t /usr/lib/systemd/user \
+        /tmp/gh0st-store-pinyin.socket /tmp/gh0st-store-pinyin@.service /tmp/gh0st-fcitx-pinyin.service
     sudo install -d /usr/share/gh0st/applications /etc/systemd/user/APPLaunch.service.d
     sudo install -m 644 /tmp/store.desktop /tmp/settings.desktop /tmp/terminal.desktop \
         /tmp/update.desktop /tmp/keyring.desktop /tmp/files.desktop /tmp/text.desktop \
@@ -225,6 +231,6 @@ remote 'set -e
         /tmp/gh0st.conf /tmp/fb_load-gh0st.conf /tmp/user1000-gh0st.conf /tmp/50-gh0st.rules /tmp/org.gh0st.policy \
         /tmp/50-gh0st-streams.conf /tmp/50-gh0st-bluetooth.conf /tmp/gh0st-session.conf /tmp/gh0st-nomic.lua \
         /tmp/50-gh0st-nomic.conf /tmp/gh0st-nomic-pulse.conf /tmp/gh0st-pulse-socket.conf \
-        /tmp/gh0st.service'
+        /tmp/gh0st.service /tmp/gh0st-store-pinyin.socket /tmp/gh0st-store-pinyin@.service /tmp/gh0st-fcitx-pinyin.service'
 restart_launcher
 echo "gh0st $(git -C "$root" rev-parse --short HEAD) running on $host"

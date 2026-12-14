@@ -22,6 +22,16 @@ install -d "$dest/usr/libexec"
 ln "$dest/usr/bin/gh0st" "$dest/usr/libexec/gh0st-helper"
 install -D -m 644 "$pk/input/gh0st_text_input.py" \
     "$dest/usr/lib/python3/dist-packages/gh0st_text_input.py"
+# Build against the pinned LVGL headers. The bridge uses each app's own
+# LVGL at runtime.
+lvgl_build="$WORK/build/lvgl-stock"
+cmake -S "$pk/input/lvgl-stock" -B "$lvgl_build" \
+    -DCMAKE_BUILD_TYPE=Release -DLVGL_SOURCE_DIR="$CACHE/git/lvgl"
+cmake --build "$lvgl_build" --parallel
+DESTDIR="$dest" cmake --install "$lvgl_build" --prefix /usr
+install -D -m 644 -t "$dest/usr/lib/systemd/user" \
+    "$pk/systemd/pinyin/gh0st-store-pinyin.socket" "$pk/systemd/pinyin/gh0st-store-pinyin@.service" \
+    "$pk/systemd/pinyin/gh0st-fcitx-pinyin.service"
 install -D -m 644 -t "$dest/usr/share/gh0st/applications" \
     "$pk/applications/settings.desktop" "$pk/applications/store.desktop" \
     "$pk/applications/update.desktop" "$pk/applications/keyring.desktop" \

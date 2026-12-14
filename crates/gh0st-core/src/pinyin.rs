@@ -1,9 +1,65 @@
 //! Per-user data shared by Settings and the SDK's Pinyin input.
 
+use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
+use std::{ffi::OsString, fs};
 
 pub const HISTORY_DIR: &str = ".local/state/gh0st/pinyin-history";
 pub const SHELL_INPUT_SETTING: &str = "shell_input";
+/// CPY1 clients use the Store name inside their sandbox. The system
+/// endpoint has a separate host path so the Store engine keeps its name.
+pub const STORE_ENGINE_HOST: &str = "gh0st-store-pinyin";
+pub const STORE_ENGINE_CLIENT: &str = "cardputer-pinyin";
+pub const TERMINAL_PINYIN: &str = "GH0ST_TERM_PINYIN";
+const LVGL_STOCK_BRIDGE: &str = "/usr/lib/gh0st/libgh0st-lvgl-text-input.so";
+const LVGL_STOCK_PROBE: &str = "/usr/libexec/gh0st-lvgl-probe";
+
+/// Start a compatible native Store editor with the shared LVGL bridge.
+pub fn lvgl_stock_command(app: &crate::apps::App) -> Option<Vec<OsString>> {
+    if app.ours
+        || app.entry.terminal
+        || app.entry.sdk.is_some()
+        || !Path::new(LVGL_STOCK_BRIDGE).is_file()
+    {
+        return None;
+    }
+    // Shell expansion and desktop field codes still go through the
+    // stock launcher. A simple command can run its executable directly.
+    let mut args = app.entry.exec.split_ascii_whitespace();
+    let exe = args.next()?;
+    if !app
+        .entry
+        .exec
+        .bytes()
+        .all(|b| b.is_ascii_alphanumeric() || b" /_-.+:=,".contains(&b))
+    {
+        return None;
+    }
+    let exe_path = Path::new(exe);
+    if !exe_path.is_absolute() {
+        return None;
+    }
+    let file = fs::metadata(exe_path).ok()?;
+    if !file.is_file() || file.uid() != 0 || file.mode() & 0o022 != 0 {
+        return None;
+    }
+    if !std::process::Command::new(LVGL_STOCK_PROBE)
+        .arg(exe)
+        .status()
+        .ok()
+        .is_some_and(|status| status.success())
+    {
+        return None;
+    }
+    let mut command = vec![
+        "/usr/bin/env".into(),
+        format!("LD_PRELOAD={LVGL_STOCK_BRIDGE}").into(),
+        "GH0ST_LVGL_TEXT_INPUT=1".into(),
+    ];
+    command.push(exe.into());
+    command.extend(args.map(OsString::from));
+    Some(command)
+}
 
 /// The Shell composes text for a compatible editor without preloading a
 /// third-party bridge. An explicit per-app choice still wins.

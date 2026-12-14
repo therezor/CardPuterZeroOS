@@ -74,6 +74,25 @@ Unicode field before it receives text. Keys and commits use only
 that app's private link while it is in front.
 See the [text-input extension](apps.md#messages).
 
+Eligible sandboxes also receive a read-only mount of the built-in
+CPY1 socket directory at `$XDG_RUNTIME_DIR/cardputer-pinyin`. The app
+needs Shell-managed keyboard input, its built-in input-method grant,
+and system Pinyin enabled. Each connection composes only with the keys
+submitted by its client and has no access to physical keyboard events
+or selection history.
+See [Store apps with a CPY1 client](i18n.md#store-apps-with-a-cpy1-client).
+
+Store entries that use the system terminal can compose while typing
+into their own PTY. The same built-in input-method grant applies.
+Composition stays in the terminal, and a selected word goes to the
+foreground program as UTF-8. Per-app selection history stays off inside
+the sandbox. See [Store editors in the system terminal](i18n.md#store-editors-in-the-system-terminal).
+
+Fcitx5 clients can use the session bus for their own input contexts.
+The service replies only to the connection that owns the context. It
+receives the keys the client submits while focused and keeps no selection
+history. Clients draw their own candidate panel.
+
 A Store input method, such as voice typing or pinyin, types into other
 apps through a bridge: a library loaded into them with `LD_PRELOAD`. It
 names the library in a drop-in for the stock launcher's unit,

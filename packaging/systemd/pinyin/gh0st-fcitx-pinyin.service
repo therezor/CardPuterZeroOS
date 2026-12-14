@@ -1,0 +1,11 @@
+[Unit]
+Description=Gh0st Pinyin for Fcitx5 clients
+ConditionUser=1000
+
+[Service]
+ExecStart=/usr/bin/gh0st fcitx-pinyin
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=default.target

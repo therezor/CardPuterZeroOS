@@ -21,6 +21,7 @@ const PRIVATE: &[&str] = &[
     "GH0ST_SHELL_FD",
     "GH0ST_SYSPLAUSE",
     "GH0ST_APP_ID",
+    gh0st_core::pinyin::TERMINAL_PINYIN,
     "LV_LINUX_",
     "APPLAUNCH_LINUX_",
 ];

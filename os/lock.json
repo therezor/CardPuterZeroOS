@@ -284,6 +284,11 @@
   ],
   "git": [
     {
+      "name": "lvgl",
+      "url": "https://github.com/lvgl/lvgl.git",
+      "commit": "85aa60d18b3d5e5588d7b247abf90198f07c8a63"
+    },
+    {
       "name": "m5stack-linux-dtoverlays",
       "url": "https://github.com/m5stack/m5stack-linux-dtoverlays.git",
       "commit": "a3fd3e83c0247e16e194e7e40f7fc1f5be933dd4"

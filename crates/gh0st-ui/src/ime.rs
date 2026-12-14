@@ -317,6 +317,33 @@ impl Ime {
         !self.spelling.is_empty() || self.predicting
     }
 
+    /// The unpaged candidates for a client that draws its own panel.
+    pub fn composition(&self) -> (&str, &[String]) {
+        (&self.spelling, &self.candidates)
+    }
+
+    /// Candidates and navigation state for a client that draws our current page.
+    pub fn candidate_page(&self) -> (&[String], usize, bool, bool) {
+        let start = self.page * PER_PAGE;
+        let page = self.candidates.get(start..).unwrap_or_default();
+        let more = page.len() > PER_PAGE;
+        (
+            &page[..page.len().min(PER_PAGE)],
+            start,
+            self.page != 0,
+            more,
+        )
+    }
+
+    /// Commit an absolute candidate index for a client with its own paging.
+    pub fn select(&mut self, index: usize) -> Option<String> {
+        if let Input::Commit(text) = self.commit_at(index, false, None) {
+            Some(text)
+        } else {
+            None
+        }
+    }
+
     pub fn clear(&mut self) {
         self.clear_composition();
         self.context.clear();
@@ -502,7 +529,16 @@ impl Ime {
     }
 
     fn commit(&mut self, index: usize, use_spelling: bool, history_home: Option<&Path>) -> Input {
-        let choice = self.candidates.get(self.page * PER_PAGE + index).cloned();
+        self.commit_at(self.page * PER_PAGE + index, use_spelling, history_home)
+    }
+
+    fn commit_at(
+        &mut self,
+        index: usize,
+        use_spelling: bool,
+        history_home: Option<&Path>,
+    ) -> Input {
+        let choice = self.candidates.get(index).cloned();
         if let Some(choice) = choice {
             if let Some(home) = history_home
                 && !self.predicting

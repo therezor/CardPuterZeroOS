@@ -164,6 +164,8 @@ struct Tab {
     view: View,
     /// Synchronized output began: the hold ends at this timer.
     sync: Option<Timer>,
+    /// Only the Store command's tab participates, never a separate login shell.
+    pinyin: bool,
 }
 
 /// How the selection's head moves.
@@ -202,6 +204,7 @@ struct Hit {
 
 pub struct Term {
     opts: Options,
+    pinyin: bool,
     tabs: Vec<Tab>,
     cur: usize,
     buf: Vec<u8>,
@@ -279,6 +282,7 @@ impl Term {
     pub fn new(opts: Options) -> Term {
         Term {
             opts,
+            pinyin: std::env::var(gh0st_core::pinyin::TERMINAL_PINYIN).is_ok_and(|v| v == "1"),
             tabs: Vec::new(),
             cur: 0,
             buf: vec![0; 16 * 1024],
@@ -416,6 +420,7 @@ impl Term {
 
     fn open_tab(&mut self, cx: &mut Cx) -> io::Result<()> {
         let (cols, rows) = self.grid_size();
+        let pinyin = self.pinyin && self.opts.command.is_some() && self.tabs.is_empty();
         let (argv, arg0, cwd) = match &self.opts.command {
             Some(c) if self.tabs.is_empty() => (c.clone(), None, None),
             _ => {
@@ -457,6 +462,7 @@ impl Term {
             watch: Some(watch),
             view: View::new(self.window()),
             sync: None,
+            pinyin,
         });
         self.cur = self.tabs.len() - 1;
         self.retitle();
@@ -1789,6 +1795,21 @@ impl Page for Term {
     /// Typing goes to the program; find mode types its query.
     fn typing(&self) -> bool {
         matches!(self.mode, Mode::Typing | Mode::Find)
+    }
+
+    fn pinyin_input(&self) -> bool {
+        self.mode == Mode::Typing
+            && !self.waiting
+            && !self.yielded
+            && self
+                .tab()
+                .is_some_and(|tab| tab.pinyin && tab.watch.is_some())
+    }
+
+    fn insert_pinyin(&mut self, text: &str, cx: &mut Cx) {
+        if self.pinyin_input() {
+            self.send(text.as_bytes(), cx);
+        }
     }
 
     fn commands(&self, c: &mut Commands) {

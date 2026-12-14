@@ -109,6 +109,12 @@ pub fn spawn_with<S: AsRef<OsStr>>(
         .env("CAMERA_APP_KEYBOARD_GRAB", "false");
     // A preload reaches an app only through its grant, in `extra`.
     cmd.env_remove("LD_PRELOAD");
+    // Clients based on the Cardputer text-input SDK render their own
+    // candidates. Give them the system CJK face when no font is selected.
+    const CP0_IME_FONT: &str = "/usr/share/fonts/opentype/gh0st/NotoSansSC-Regular.otf";
+    if std::env::var_os("CP0_IME_FONT").is_none() && Path::new(CP0_IME_FONT).is_file() {
+        cmd.env("CP0_IME_FONT", CP0_IME_FONT);
+    }
     if Path::new(APP_CWD).is_dir() {
         cmd.current_dir(APP_CWD);
     }

@@ -8,9 +8,11 @@ mod audio;
 mod auth;
 mod boot;
 mod drive;
+mod fcitx_pinyin;
 mod helper;
 mod kali;
 mod open;
+mod pinyin_client;
 mod root;
 mod store;
 mod sudo;
@@ -52,6 +54,8 @@ fn main() {
         "audio" => std::process::exit(audio::main(&text(args))),
         "boot" => std::process::exit(boot::main(&text(args))),
         "store" => std::process::exit(store::main(&text(args))),
+        "pinyin-client" => std::process::exit(pinyin_client::main()),
+        "fcitx-pinyin" => std::process::exit(fcitx_pinyin::main()),
         "kali" => std::process::exit(kali::main(&text(args))),
         // Root access's stand-in, bound over sudo in every app's sandbox.
         "sudo" => std::process::exit(sudo::main(args)),

@@ -3314,8 +3314,8 @@ impl Shell {
         self.pinyin.popup = true;
     }
 
-    /// A sandboxed editor accepts UTF-8 over its private link while a
-    /// Unicode field is in focus.
+    /// A sandboxed editor with a ready adapter accepts committed UTF-8 over
+    /// its own link. All other apps keep their ordinary keyboard path.
     fn app_pinyin_key(&mut self, key: &Key, now: u64) -> bool {
         use gh0st_core::input_methods::InputMethod;
         use gh0st_ui::ime::{Input, PinyinScheme};
@@ -4621,7 +4621,7 @@ impl Shell {
             folders: self.home.folders(),
             card: None,
         };
-        m.select(sel, &self.t, MenuAct::ALL.len());
+        m.select(sel, &self.t);
         self.home_menu = Some(m);
         self.dirty = true;
     }
@@ -5599,7 +5599,7 @@ impl Shell {
                     if let Some(m) = self.home_menu.as_mut()
                         && m.sel != i
                     {
-                        m.select(i, &t, MenuAct::ALL.len());
+                        m.select(i, &t);
                         self.dirty = true;
                     }
                     return Press::MenuRow(i);
@@ -5773,7 +5773,7 @@ impl Shell {
             .filter(|_| self.screen == Screen::Home)
         {
             Some(m) if m.card.is_some() => 0,
-            Some(m) if n > 0 => MenuAct::ALL.len().saturating_sub(m.sel + 1),
+            Some(m) if n > 0 => m.actions().len().saturating_sub(m.sel + 1),
             Some(m) => m.sel,
             None => usize::MAX,
         };
@@ -6007,18 +6007,21 @@ impl Shell {
         }
     }
 
-    /// Home's menu rows, in [`MenuAct::ALL`]'s order.
+    /// Home's menu rows, in their selection order.
     fn menu_rows(&self) -> Vec<MenuLine> {
         use gh0st_core::i18n::{tr, tr_arg};
 
-        let target = self.home_menu.as_ref().and_then(|m| m.target.as_ref());
+        let Some(menu) = &self.home_menu else {
+            return Vec::new();
+        };
+        let target = menu.target.as_ref();
         let pin = match target {
             Some(t) if self.pins.contains(&t.pin) => tr_arg("Unpin {name}", "{name}", &t.name),
             Some(t) => tr_arg("Pin {name}", "{name}", &t.name),
             None => tr("Pin").into(),
         };
         let app = target.and_then(|t| t.app.as_deref());
-        MenuAct::ALL
+        menu.actions()
             .iter()
             .map(|&act| {
                 let (label, value, keys) = match act {
@@ -6077,15 +6080,16 @@ impl Shell {
         if k.state != State::Press && k.state != State::Repeat {
             return;
         }
-        let Some(sel) = self.home_menu.as_ref().map(|m| m.sel) else {
+        let Some(menu) = &self.home_menu else {
             return;
         };
-        let n = MenuAct::ALL.len();
-        let here = MenuAct::ALL[sel];
+        let sel = menu.sel;
+        let n = menu.actions().len();
+        let here = menu.actions()[sel];
         let t = self.t;
         let mut go = |to: usize| {
             if let Some(m) = self.home_menu.as_mut() {
-                m.select(to, &t, n);
+                m.select(to, &t);
             }
         };
         let act = match k.nav(true) {
@@ -6150,7 +6154,7 @@ impl Shell {
             MenuAct::Folder => {
                 let t = self.t;
                 if let Some(m) = self.home_menu.as_mut() {
-                    m.select(MenuAct::Folder.row(), &t, n);
+                    m.select(MenuAct::Folder.row(), &t);
                 }
                 self.open_folder_card();
             }
@@ -6454,6 +6458,7 @@ impl Shell {
         let sandboxed = self.on_device && iso.sandbox;
         let mut keyboard = None;
         let mut text_input = None;
+        let mut terminal_pinyin = false;
         let argv = if sandboxed {
             let user = notify::user_dir();
             let own = sandbox::notice_dir(&user, &stem);
@@ -6469,6 +6474,32 @@ impl Shell {
             let shell_input = !iso.grants.keyboard
                 && host.bridges.is_empty()
                 && gh0st_core::pinyin::shell_input_enabled(&fresh, &app.file);
+            let pinyin_enabled =
+                gh0st_core::input_methods::InputMethod::ChinesePinyin.enabled(&fresh);
+            terminal_pinyin = shell_input
+                && pinyin_enabled
+                && !app.ours
+                && app.entry.terminal
+                && self.terminal == child::DEFAULT_TERMINAL;
+            let store_engine = runtime.join(gh0st_core::pinyin::STORE_ENGINE_HOST);
+            let store_mount = (shell_input
+                && !app.ours
+                && pinyin_enabled
+                && store_engine.join("engine.sock").exists())
+            .then(|| {
+                (
+                    store_engine,
+                    runtime.join(gh0st_core::pinyin::STORE_ENGINE_CLIENT),
+                )
+            });
+            let argv = if shell_input
+                && pinyin_enabled
+                && let Some(command) = gh0st_core::pinyin::lvgl_stock_command(app)
+            {
+                command
+            } else {
+                argv
+            };
             if shell_input && !app.ours {
                 text_input = Some(tasks::TextInput::default());
             }
@@ -6496,7 +6527,7 @@ impl Shell {
                     }
                 }
             };
-            let extra = match &input {
+            let mut extra = match &input {
                 Some(input) => sandbox::Extra {
                     empty: &input.empty,
                     dirs: &input.dirs,
@@ -6506,6 +6537,7 @@ impl Shell {
                 },
                 None => sandbox::Extra::default(),
             };
+            extra.ro_aliases = store_mount.as_slice();
             // Fail closed: an app the user expects isolated never starts
             // outside its sandbox.
             match sandbox::argv_with(&host, iso.grants, &stem, &user, &argv, &extra)
@@ -6533,6 +6565,9 @@ impl Shell {
         // Pulse reports the pid inside a sandbox; `gh0st audio` finds the
         // app's streams by this instead.
         let mut env = vec![("PULSE_PROP", format!("gh0st.app={stem}"))];
+        if terminal_pinyin {
+            env.push((gh0st_core::pinyin::TERMINAL_PINYIN, "1".into()));
+        }
         // Outside a sandbox an input method's bridge comes as inside one:
         // only to an app granted it.
         if !sandboxed && iso.grants.input {
@@ -8032,9 +8067,13 @@ struct HomeMenu {
 }
 
 impl HomeMenu {
-    fn select(&mut self, sel: usize, t: &Theme, total: usize) {
+    fn actions(&self) -> &[MenuAct] {
+        &MenuAct::ALL
+    }
+
+    fn select(&mut self, sel: usize, t: &Theme) {
         self.sel = sel;
-        self.top = home::menu_top(home::menu_fit(t), total, sel, self.top);
+        self.top = home::menu_top(home::menu_fit(t), self.actions().len(), sel, self.top);
     }
 }
 
