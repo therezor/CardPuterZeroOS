@@ -54,7 +54,8 @@ draws each into `mockups/media`.
   (`gh0st.media.hide-controls`, in seconds, 0 for Never). Any key or press
   brings them back, and they stay while it is paused or its details show.
   A key works as it brings them back, but for 8, which opens the menu once
-  they show. A pointer press only brings them back.
+  they show. A pointer press only brings them back. Their time runs on
+  under the menu and Help, so a video left there longer comes back bare.
 - When memory runs short (`sdk.md`, Low memory), the helper drops the
   picture it keeps for pan and zoom, unless it is on screen, and the app
   drops tile pictures away from the screen. They go anyway past 200, and
