@@ -542,3 +542,106 @@ fn a_video_left_behind_keeps_its_place() {
         d.toast()
     );
 }
+
+/// A video playing, its controls on.
+fn playing(name: &str) -> Driver {
+    let h = home(name);
+    let film = h.join("Pictures/d.mp4");
+    let mut d = Driver::new(Media::with(Source::Fake, h, Some(film)));
+    d.pump(300);
+    d.frame();
+    step(&mut d, "enter");
+    assert!(controls(&mut d), "they show as it starts");
+    d
+}
+
+/// The seek bar and the chips, as a pointer finds them: both or neither.
+fn controls(d: &mut Driver) -> bool {
+    use gh0st_app::Target;
+    d.frame();
+    let hits = d.hits();
+    let bar = hits.iter().any(|h| matches!(h.1, Target::Raw(_)));
+    let chips = hits.iter().any(|h| matches!(h.1, Target::Chip(_)));
+    assert_eq!(bar, chips, "the bar and the chips go together");
+    bar
+}
+
+#[test]
+fn the_controls_leave_a_playing_video_and_a_key_brings_them_back() {
+    let mut d = playing("controls");
+    d.wait(2000);
+    assert!(controls(&mut d), "not yet");
+    d.wait(1500);
+    assert!(!controls(&mut d), "3 s after the last key");
+    // A key with nothing to do here.
+    step(&mut d, "j");
+    assert!(controls(&mut d), "any key");
+    d.wait(2000);
+    step(&mut d, "j");
+    d.wait(2000);
+    assert!(controls(&mut d), "each key starts their time again");
+    d.wait(1500);
+    assert!(!controls(&mut d));
+    // 8 shows them, and opens the menu once they show.
+    step(&mut d, "8");
+    assert!(controls(&mut d) && !d.menu_open());
+    step(&mut d, "8");
+    assert!(d.menu_open());
+}
+
+#[test]
+fn a_chips_key_works_while_the_chips_are_out_of_sight() {
+    let mut d = playing("bare-chips");
+    d.wait(3500);
+    assert!(!controls(&mut d));
+    step(&mut d, "6");
+    assert!(!d.awake(), "6 paused it");
+    d.wait(5000);
+    assert!(controls(&mut d), "paused, they stay");
+    assert!(d.idle_wakes(600_000) <= 11, "with no timer left");
+    step(&mut d, "6");
+    d.wait(3500);
+    assert!(d.awake() && !controls(&mut d), "playing again, they go");
+}
+
+#[test]
+fn the_controls_stay_under_the_details_and_after_another_app() {
+    let mut d = playing("stay");
+    step(&mut d, "i");
+    d.wait(5000);
+    assert!(controls(&mut d), "the details keep them");
+    step(&mut d, "i");
+    d.wait(3500);
+    assert!(!controls(&mut d));
+    d.pause().pump(100).resume().wait(5000);
+    assert!(controls(&mut d), "back in front it is paused");
+}
+
+/// What the menu's Hide controls left in the test's config file.
+fn saved_hide(d: &Driver) -> Option<String> {
+    let config = d.home().parent().unwrap().join("config.json");
+    let text = std::fs::read_to_string(config).ok()?;
+    let (_, rest) = text.split_once("\"hide-controls\":")?;
+    let end = rest.find([',', '}', '\n'])?;
+    Some(rest[..end].trim().to_string())
+}
+
+#[test]
+fn hide_controls_in_the_menu_sets_how_long_they_stay_and_is_saved() {
+    let mut d = playing("hide");
+    // Up from the menu's top wraps to its foot: Hide controls is sixth.
+    step(&mut d, "8\nup\nup\nup\nup\nup\nup");
+    // From 3 s back to Never.
+    step(&mut d, "left\nesc");
+    assert_eq!(saved_hide(&d).as_deref(), Some("0"));
+    d.wait(20_000);
+    assert!(d.awake() && controls(&mut d), "Never: they stay");
+    // The menu opens on the same row: on to 3 s, then 5 s.
+    step(&mut d, "8\nright\nright");
+    assert_eq!(saved_hide(&d).as_deref(), Some("5"));
+    step(&mut d, "esc\nj");
+    d.wait(3500);
+    assert!(controls(&mut d), "not at 3 s");
+    d.wait(2000);
+    assert!(!controls(&mut d), "at 5 s");
+}

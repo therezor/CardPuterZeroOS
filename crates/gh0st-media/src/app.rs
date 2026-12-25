@@ -29,6 +29,7 @@ pub mod key {
     pub const SORT: &str = "gh0st.media.sort";
     pub const SHUFFLE: &str = "gh0st.media.shuffle";
     pub const REPEAT: &str = "gh0st.media.repeat";
+    pub const HIDE: &str = "gh0st.media.hide-controls";
 }
 
 /// The notice music playing behind other apps leaves.
@@ -62,11 +63,16 @@ const QUEUE: u32 = 25;
 const SLIDES: u32 = 26;
 const OPEN_FILE: u32 = 27;
 const CHOOSE_FOLDER: u32 = 28;
+const HIDE: u32 = 30;
 /// A pointer press on the seek bar, as `Target::Raw`.
 const SEEK: u32 = 29;
 
 /// How far the arrows and 5 and 7 move a video.
 const SEEK_MS: u64 = 10_000;
+/// How long the controls stay over a playing video after the last key, in
+/// seconds. 0: they never go.
+const HIDES: [u64; 4] = [0, 3, 5, 10];
+const HIDE_S: u64 = 3;
 /// A slideshow's picture stays this long.
 const SLIDE_MS: u64 = 4000;
 /// The grid: columns, and rows on screen.
@@ -176,6 +182,11 @@ pub struct Media {
     /// The screen's metrics, from the theme once the page starts.
     m: Metrics,
     show_info: bool,
+    /// Seconds the controls stay over a playing video, one of `HIDES`.
+    hide_s: u64,
+    /// The controls have had their time. `bare` says if they are gone.
+    controls_out: bool,
+    controls_at: Option<Timer>,
     slides: Option<Timer>,
     play: Option<Playback>,
     tags: Option<Tags>,
@@ -263,6 +274,9 @@ impl Media {
             full: Picture::default(),
             pv: PictureView::new(m.width, m.height),
             show_info: false,
+            hide_s: HIDE_S,
+            controls_out: false,
+            controls_at: None,
             slides: None,
             play: None,
             tags: None,
@@ -826,6 +840,33 @@ impl Media {
         self.view == View::Player && self.play.as_ref().is_some_and(|p| !self.is_anim(&p.path))
     }
 
+    fn playing(&self) -> bool {
+        self.play
+            .as_ref()
+            .is_some_and(|p| p.state == PlayState::Playing)
+    }
+
+    /// The video has the screen to itself. Paused, ended, dragged along
+    /// its bar or under its details, it keeps the controls.
+    fn bare(&self) -> bool {
+        self.controls_out
+            && self.seeking()
+            && self.playing()
+            && !self.show_info
+            && self.play.as_ref().is_some_and(|p| p.drag_ms.is_none())
+    }
+
+    /// Shows the controls, and starts their time again while a video plays.
+    fn show_controls(&mut self, cx: &mut Cx) {
+        self.controls_out = false;
+        if let Some(t) = self.controls_at.take() {
+            cx.cancel(t);
+        }
+        if self.hide_s > 0 && self.seeking() && self.playing() {
+            self.controls_at = Some(cx.after(self.hide_s * 1000));
+        }
+    }
+
     /// The next or previous picture or video in the folder, folders and
     /// songs passed over.
     fn step(&mut self, by: isize, cx: &mut Cx) {
@@ -1381,6 +1422,7 @@ impl Media {
         );
         s.set_bool(key::SHUFFLE, self.shuffle);
         s.set_bool(key::REPEAT, self.repeat_all);
+        s.set_int(key::HIDE, self.hide_s as i64);
     }
 
     fn load(&mut self, cx: &mut Cx) {
@@ -1392,6 +1434,11 @@ impl Media {
         };
         self.shuffle = s.get_bool(key::SHUFFLE).unwrap_or(false);
         self.repeat_all = s.get_bool(key::REPEAT).unwrap_or(false);
+        self.hide_s = s
+            .get_int(key::HIDE)
+            .and_then(|n| u64::try_from(n).ok())
+            .filter(|n| HIDES.contains(n))
+            .unwrap_or(HIDE_S);
     }
 
     /// Asks the file chooser for pictures, videos or songs to show.
@@ -1481,6 +1528,13 @@ fn track_word(n: u32, of: u32) -> String {
     format!("{} of {of}", n + 1)
 }
 
+fn hide_word(s: u64) -> String {
+    match s {
+        0 => "Never".into(),
+        s => format!("After {s} s"),
+    }
+}
+
 fn speed_word(p: u16) -> String {
     match p {
         100 => "Normal".into(),
@@ -1567,8 +1621,9 @@ impl Media {
                 }
             }
         }
+        let bare = self.bare();
         let mut v = Viewer::new(&self.full)
-            .place(&self.context)
+            .place(if bare { "" } else { &self.context })
             .details(&lines)
             .zoom(&self.pv)
             .halves(Target::Command(LEFT), Target::Command(RIGHT));
@@ -1585,7 +1640,7 @@ impl Media {
             if let Some(name) = mark.filter(|_| !self.show_info) {
                 v = v.mark(name, Target::Command(PLAY));
             }
-            if let Some(p) = &self.play {
+            if let Some(p) = self.play.as_ref().filter(|_| !bare) {
                 v = v.seek(Self::shown_bar(p), SEEK);
             }
         }
@@ -1775,9 +1830,13 @@ impl Page for Media {
                     _ => Chip::new("play", ""),
                 };
                 let idle = !self.seeking();
-                Bars::actions()
-                    .over()
-                    .chip(5, Chip::new("rewind", "").runs(BACK).disabled(idle))
+                // Out of sight, 5 to 7 still work.
+                let bars = if self.bare() {
+                    Bars::none()
+                } else {
+                    Bars::actions().over()
+                };
+                bars.chip(5, Chip::new("rewind", "").runs(BACK).disabled(idle))
                     .chip(6, main.main().runs(PLAY))
                     .chip(7, Chip::new("fast-forward", "").runs(AHEAD).disabled(idle))
             }
@@ -1943,6 +2002,7 @@ impl Page for Media {
         if let Some(t) = self.slides.take() {
             cx.cancel(t);
         }
+        self.show_controls(cx);
         cx.keep_awake(false);
     }
 
@@ -2008,6 +2068,11 @@ impl Page for Media {
     }
 
     fn timer(&mut self, t: Timer, cx: &mut Cx) {
+        if self.controls_at == Some(t) {
+            self.controls_at = None;
+            self.controls_out = true;
+            return;
+        }
         if self.relist_at == Some(t) {
             self.relist_at = None;
             if self.stale && self.view == View::Grid && cx.in_front() {
@@ -2084,6 +2149,10 @@ impl Page for Media {
     }
 
     fn key(&mut self, key: Key, cx: &mut Cx) {
+        if self.view == View::Player {
+            self.show_controls(cx);
+            return;
+        }
         if self.view == View::Start {
             if let Some(Action::Open(i)) = self.start.key(key) {
                 match self.places.get(i).cloned() {
@@ -2109,8 +2178,17 @@ impl Page for Media {
     }
 
     /// The seek bar follows a drag, and the helper seeks once, on the
-    /// release: one seek a drag, not one a mouse report.
-    fn pointer(&mut self, e: &Pointer, _: &mut Cx) -> bool {
+    /// release: one seek a drag, not one a mouse report. A press on a bare
+    /// video only brings the controls back: what it was aimed at could not
+    /// be seen.
+    fn pointer(&mut self, e: &Pointer, cx: &mut Cx) -> bool {
+        if self.view == View::Player {
+            let bare = self.bare();
+            self.show_controls(cx);
+            if bare && e.kind == PointerKind::Press {
+                return true;
+            }
+        }
         let on_bar = e.target == Some(Target::Raw(SEEK));
         let Some(p) = self.play.as_mut() else {
             return false;
@@ -2188,6 +2266,12 @@ impl Page for Media {
                 c.add(Command::action(BACK, "Back 10 s").keys_only());
                 c.add(Command::action(AHEAD, "Ahead 10 s").keys_only());
                 self.play_commands(c);
+                if self.entry().is_some_and(|e| e.look == Look::Video) {
+                    c.add(
+                        Command::choice(HIDE, "Hide controls", hide_word(self.hide_s))
+                            .options(HIDES.map(hide_word)),
+                    );
+                }
                 c.add(Command::action(INFO, "Details").keys("i"));
                 // A show that came to a moving picture or a video.
                 if self.slides.is_some() {
@@ -2361,7 +2445,20 @@ impl Page for Media {
                 self.send(&Cmd::Repeat(None));
             }
             (_, STEP) => self.send(&Cmd::Step),
+            (_, HIDE) => {
+                let at = HIDES.iter().position(|&s| s == self.hide_s).unwrap_or(0);
+                let n = HIDES.len();
+                self.hide_s = HIDES[match step {
+                    Step::Nth(k) => k.min(n - 1),
+                    Step::Prev => (at + n - 1) % n,
+                    _ => (at + 1) % n,
+                }];
+                self.save(cx);
+            }
             _ => {}
+        }
+        if self.view == View::Player {
+            self.show_controls(cx);
         }
     }
 
