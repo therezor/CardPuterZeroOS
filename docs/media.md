@@ -214,6 +214,11 @@ PipeWire, so the loop's thread only moves finished pictures to the ring.
   which ran the 64 MB CMA pool dry at 1080p (`hardware-facts.md`, Media). A software decoder gets 2 threads up to 640x480, 3 up to
   1280x720, 4 above: each thread holds pictures of its own. The sound is
   the clock.
+- The VPU gives no picture for a stream that names its colour matrix or a
+  full range, as many film files do. The player takes both out of what the
+  VPU gets, and puts the range back on the pictures.
+- A VPU that gives no picture is opened again, up to three times, before
+  the player turns to software.
 - On the board H.264, HEVC, VP9 and AV1 keep 30 fps up to 720p, measured
   on a test pattern. At 1080p H.264 on the VPU takes a third of one core;
   HEVC and AV1 take over two cores and drop 5 to 8% of pictures. The

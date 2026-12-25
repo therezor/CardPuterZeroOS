@@ -17,6 +17,7 @@
 
 extern "C" {
 #include <libavcodec/avcodec.h>
+#include <libavcodec/bsf.h>
 #include <libavformat/avformat.h>
 #include <libavutil/channel_layout.h>
 #include <libavutil/imgutils.h>
@@ -81,6 +82,12 @@ const int64_t JUMP_US = 1000000;
 const int64_t NO_TIME = INT64_MIN;
 // Packets sent with no picture out: the decoder has stopped.
 const int STALL_PACKETS = 60;
+// The VPU takes that many small ones in 30 ms, before its first picture is
+// out: it gets this long more.
+const int64_t STALL_US = 300000;
+// Now and then the VPU starts and gives no picture (hardware-facts.md,
+// Media). Opened again it does, so it gets this many more tries.
+const int HW_TRIES = 3;
 // Keeping up is judged over this long: past a quarter of the pictures
 // dropped, the decoder skips more work, a step at a time.
 const int64_t SLOW_WINDOW_US = 2000000;
@@ -160,6 +167,10 @@ struct Player::State {
     // The picture as shown, and as decoded before it is turned.
     int outW = 0, outH = 0, convW = 0, convH = 0;
     bool hw = false;
+    // Times the VPU was opened again since its last picture.
+    int hwTries = 0;
+    // Takes the colour tags out of what the VPU gets (openDecoder).
+    AVBSFContext *untag = nullptr;
 
     // Subtitles. libass is not thread-safe: the read thread adds events,
     // the picture thread draws them, both under assMu.
@@ -583,15 +594,17 @@ struct Player::State {
             giveUp(why);
     }
 
-    // No picture for a while: the VPU once more in software, then an error.
+    // No picture for a while: the VPU opened again, then software, then an
+    // error.
     void stalled()
     {
         std::string why = "can't decode this video";
         if (hw) {
-            fprintf(stderr, "%s: the hardware decoder gave nothing, trying software\n",
-                    program_invocation_short_name);
+            bool again = hwTries++ < HW_TRIES;
+            fprintf(stderr, "%s: the hardware decoder gave nothing, trying %s\n",
+                    program_invocation_short_name, again ? "it again" : "software");
             avcodec_free_context(&vdec);
-            if (openDecoder(vi, vdec, why, false, false)) {
+            if (openDecoder(vi, vdec, why, again, false)) {
                 std::lock_guard<std::mutex> l(mu);
                 seekTo = status.posMs;
                 cv.notify_all();
@@ -619,7 +632,10 @@ struct Player::State {
         int stall = 0;
         auto drain = [&] {
             while (vdec && avcodec_receive_frame(vdec, f) == 0) {
-                stall = 0;
+                stall = hwTries = 0;
+                // The VPU never saw the range (openDecoder).
+                if (hw && untag)
+                    f->color_range = fmt->streams[vi]->codecpar->color_range;
                 picture(f, mine);
                 av_frame_unref(f);
             }
@@ -663,12 +679,23 @@ struct Player::State {
             // Full: take pictures out, then send the same packet again. A
             // bad packet is skipped; the next keyframe heals the picture.
             int r;
-            for (int tries = 0; (r = avcodec_send_packet(vdec, k.p)) == AVERROR(EAGAIN) && tries < 50;
-                 tries++)
+            bool good = !hw || !untag || untagged(k.p);
+            for (int tries = 0;
+                 good && (r = avcodec_send_packet(vdec, k.p)) == AVERROR(EAGAIN) && tries < 50; tries++)
                 drain();
             av_packet_free(&k.p);
             stall++;
             drain();
+            if (stall > STALL_PACKETS && hw) {
+                auto same = [&] {
+                    std::lock_guard<std::mutex> l(mu);
+                    return !quit && serial == mine;
+                };
+                for (int64_t end = nowUs() + STALL_US; stall && nowUs() < end && same(); drain())
+                    std::this_thread::sleep_for(std::chrono::milliseconds(5));
+                if (!same())
+                    continue;
+            }
             if (stall > STALL_PACKETS) {
                 stall = 0;
                 stalled();
@@ -925,6 +952,37 @@ struct Player::State {
         tell();
     }
 
+    // The VPU stops, with no picture out, on an H.264 stream that names its
+    // colour matrix or a full range (hardware-facts.md, Media). Both are
+    // only notes for whoever shows the picture, so they are taken out.
+    // h264_mp4toannexb goes first: it puts the headers into the stream,
+    // which the decoder's own does not once the second filter has run.
+    // `par` becomes the parameters of what comes out.
+    bool openUntag(const AVStream *st, AVCodecParameters *par)
+    {
+        av_bsf_free(&untag);
+        if (av_bsf_list_parse_str("h264_mp4toannexb,"
+                                  "h264_metadata=matrix_coefficients=2:video_full_range_flag=0",
+                                  &untag) >= 0 &&
+            avcodec_parameters_copy(untag->par_in, st->codecpar) >= 0) {
+            untag->time_base_in = st->time_base;
+            if (av_bsf_init(untag) >= 0 && avcodec_parameters_copy(par, untag->par_out) >= 0)
+                return true;
+        }
+        av_bsf_free(&untag);
+        return false;
+    }
+
+    // One packet through `untag`. False: a damaged one, to be skipped.
+    bool untagged(AVPacket *p)
+    {
+        if (av_bsf_send_packet(untag, p) < 0) {
+            av_packet_unref(p);
+            return false;
+        }
+        return av_bsf_receive_packet(untag, p) == 0;
+    }
+
     bool openDecoder(int idx, AVCodecContext *&ctx, std::string &why, bool allowHw, bool lowres)
     {
         AVStream *st = fmt->streams[idx];
@@ -943,6 +1001,12 @@ struct Player::State {
                 break;
             ctx = avcodec_alloc_context3(codec);
             avcodec_parameters_to_context(ctx, st->codecpar);
+            if (codec->capabilities & AV_CODEC_CAP_HARDWARE) {
+                AVCodecParameters *par = avcodec_parameters_alloc();
+                if (par && openUntag(st, par))
+                    avcodec_parameters_to_context(ctx, par);
+                avcodec_parameters_free(&par);
+            }
             ctx->pkt_timebase = st->time_base;
             // A stream that grows past this later is refused by the
             // decoder.
@@ -1101,6 +1165,7 @@ struct Player::State {
         aq.clear();
         out.close();
         avcodec_free_context(&vdec);
+        av_bsf_free(&untag);
         avcodec_free_context(&adec);
         avcodec_free_context(&sdec);
         sws_freeContext(sws);
