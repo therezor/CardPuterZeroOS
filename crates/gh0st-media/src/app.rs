@@ -63,9 +63,9 @@ const QUEUE: u32 = 25;
 const SLIDES: u32 = 26;
 const OPEN_FILE: u32 = 27;
 const CHOOSE_FOLDER: u32 = 28;
-const HIDE: u32 = 30;
 /// A pointer press on the seek bar, as `Target::Raw`.
 const SEEK: u32 = 29;
+const HIDE: u32 = 30;
 
 /// How far the arrows and 5 and 7 move a video.
 const SEEK_MS: u64 = 10_000;
@@ -862,7 +862,14 @@ impl Media {
         if let Some(t) = self.controls_at.take() {
             cx.cancel(t);
         }
-        if self.hide_s > 0 && self.seeking() && self.playing() {
+        self.time_controls(cx);
+    }
+
+    /// Starts the controls' time if a video plays and it has not begun: a
+    /// video wound back from its end plays on with no key.
+    fn time_controls(&mut self, cx: &mut Cx) {
+        let begun = self.controls_out || self.controls_at.is_some();
+        if self.hide_s > 0 && !begun && self.seeking() && self.playing() {
             self.controls_at = Some(cx.after(self.hide_s * 1000));
         }
     }
@@ -1346,6 +1353,7 @@ impl Media {
         let path = p.path.clone();
         // It plays: a mark from a helper that died is past.
         self.fails.remove(&path);
+        self.time_controls(cx);
         if state == PlayState::Done {
             cx.keep_awake(false);
             // Seen to the end: next time it starts over.
@@ -2266,12 +2274,6 @@ impl Page for Media {
                 c.add(Command::action(BACK, "Back 10 s").keys_only());
                 c.add(Command::action(AHEAD, "Ahead 10 s").keys_only());
                 self.play_commands(c);
-                if self.entry().is_some_and(|e| e.look == Look::Video) {
-                    c.add(
-                        Command::choice(HIDE, "Hide controls", hide_word(self.hide_s))
-                            .options(HIDES.map(hide_word)),
-                    );
-                }
                 c.add(Command::action(INFO, "Details").keys("i"));
                 // A show that came to a moving picture or a video.
                 if self.slides.is_some() {
@@ -2493,6 +2495,12 @@ impl Media {
             Command::choice(SPEED, "Speed", speed_word(SPEEDS[p.speed]))
                 .options(SPEEDS.map(speed_word)),
         );
+        if self.view == View::Player && self.seeking() {
+            c.add(
+                Command::choice(HIDE, "Hide controls", hide_word(self.hide_s))
+                    .options(HIDES.map(hide_word)),
+            );
+        }
         if let Some(i) = info.filter(|i| i.audio > 1) {
             let a = track_word(p.audio.unwrap_or(0), i.audio);
             let all = (0..i.audio).map(|n| track_word(n, i.audio));

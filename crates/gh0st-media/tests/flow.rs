@@ -629,8 +629,8 @@ fn saved_hide(d: &Driver) -> Option<String> {
 #[test]
 fn hide_controls_in_the_menu_sets_how_long_they_stay_and_is_saved() {
     let mut d = playing("hide");
-    // Up from the menu's top wraps to its foot: Hide controls is sixth.
-    step(&mut d, "8\nup\nup\nup\nup\nup\nup");
+    // Under Play or pause and Speed, in sight with no scrolling.
+    step(&mut d, "8\ndown\ndown");
     // From 3 s back to Never.
     step(&mut d, "left\nesc");
     assert_eq!(saved_hide(&d).as_deref(), Some("0"));
@@ -644,4 +644,19 @@ fn hide_controls_in_the_menu_sets_how_long_they_stay_and_is_saved() {
     assert!(controls(&mut d), "not at 3 s");
     d.wait(2000);
     assert!(!controls(&mut d), "at 5 s");
+}
+
+#[test]
+fn a_video_wound_back_from_its_end_loses_the_controls_again() {
+    let mut d = playing("wound-back");
+    // To the end, ten seconds a key.
+    for _ in 0..60 {
+        step(&mut d, "7");
+    }
+    d.wait(15_000);
+    assert!(!d.awake(), "it ended");
+    assert!(controls(&mut d), "ended, they stay");
+    step(&mut d, "5");
+    d.wait(5000);
+    assert!(!controls(&mut d), "it plays on, and they go");
 }
