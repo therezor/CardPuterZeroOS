@@ -497,6 +497,21 @@ impl Sheet {
         }
     }
 
+    /// The rows under the chips' heading, as "6 Pause".
+    #[cfg(test)]
+    pub(crate) fn keys_under(&self) -> Vec<String> {
+        let mut out = Vec::new();
+        let mut on = false;
+        for l in &self.lines {
+            match l {
+                Entry::Head(h) => on = [chips_head(true), chips_head(false)].contains(h),
+                Entry::Key { keys, label, .. } if on => out.push(format!("{keys} {label}")),
+                _ => {}
+            }
+        }
+        out
+    }
+
     /// What Help says key `keys` does.
     #[cfg(test)]
     pub fn says(&self, keys: &str) -> Option<&str> {
