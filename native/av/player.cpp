@@ -88,6 +88,9 @@ const int64_t STALL_US = 300000;
 // Now and then the VPU starts and gives no picture (hardware-facts.md,
 // Media). Opened again it does, so it gets this many more tries.
 const int HW_TRIES = 3;
+// The tries start afresh once the pictures are this far past the stop. A
+// file that stops the VPU at one place would be tried there for ever.
+const int64_t HW_PAST_US = 1000000;
 // Keeping up is judged over this long: past a quarter of the pictures
 // dropped, the decoder skips more work, a step at a time.
 const int64_t SLOW_WINDOW_US = 2000000;
@@ -167,8 +170,10 @@ struct Player::State {
     // The picture as shown, and as decoded before it is turned.
     int outW = 0, outH = 0, convW = 0, convH = 0;
     bool hw = false;
-    // Times the VPU was opened again since its last picture.
+    // Times the VPU was opened again for the stop at stopUs, and the last
+    // picture's time since it was opened.
     int hwTries = 0;
+    int64_t stopUs = NO_TIME, gotUs = NO_TIME;
     // Takes the colour tags out of what the VPU gets (openDecoder).
     AVBSFContext *untag = nullptr;
 
@@ -546,12 +551,17 @@ struct Player::State {
         tell();
     }
 
+    int64_t timeUs(const AVFrame *f)
+    {
+        int64_t pts = f->best_effort_timestamp;
+        return pts == AV_NOPTS_VALUE ? 0 : av_rescale_q(pts, vtb, AVRational{1, 1000000});
+    }
+
     // One decoded picture: shown on time, dropped when late or before a
     // seek's mark.
     void picture(AVFrame *f, uint32_t mine)
     {
-        int64_t pts = f->best_effort_timestamp;
-        int64_t us = pts == AV_NOPTS_VALUE ? 0 : av_rescale_q(pts, vtb, AVRational{1, 1000000});
+        int64_t us = timeUs(f);
         {
             std::lock_guard<std::mutex> l(mu);
             if (us < skipUntil)
@@ -601,6 +611,10 @@ struct Player::State {
         std::string why = "can't decode this video";
         if (hw) {
             bool again = hwTries++ < HW_TRIES;
+            {
+                std::lock_guard<std::mutex> l(mu);
+                stopUs = gotUs != NO_TIME ? gotUs : status.posMs * 1000;
+            }
             fprintf(stderr, "%s: the hardware decoder gave nothing, trying %s\n",
                     program_invocation_short_name, again ? "it again" : "software");
             avcodec_free_context(&vdec);
@@ -632,7 +646,10 @@ struct Player::State {
         int stall = 0;
         auto drain = [&] {
             while (vdec && avcodec_receive_frame(vdec, f) == 0) {
-                stall = hwTries = 0;
+                stall = 0;
+                gotUs = timeUs(f);
+                if (gotUs > stopUs + HW_PAST_US)
+                    hwTries = 0;
                 // The VPU never saw the range (openDecoder).
                 if (hw && untag)
                     f->color_range = fmt->streams[vi]->codecpar->color_range;
@@ -660,6 +677,7 @@ struct Player::State {
                 resetVideo();
                 wantLowres = false;
                 stall = 0;
+                gotUs = NO_TIME;
             }
             if (!vdec) {
                 av_packet_free(&k.p);

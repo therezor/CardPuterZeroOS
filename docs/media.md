@@ -218,7 +218,9 @@ PipeWire, so the loop's thread only moves finished pictures to the ring.
   full range, as many film files do. The player takes both out of what the
   VPU gets, and puts the range back on the pictures.
 - A VPU that gives no picture is opened again, up to three times, before
-  the player turns to software.
+  the player turns to software. The count starts afresh once the pictures
+  are a second past the stop, so a file that always stops the VPU at one
+  place plays on in software.
 - On the board H.264, HEVC, VP9 and AV1 keep 30 fps up to 720p, measured
   on a test pattern. At 1080p H.264 on the VPU takes a third of one core;
   HEVC and AV1 take over two cores and drop 5 to 8% of pictures. The

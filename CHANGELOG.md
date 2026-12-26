@@ -5,6 +5,9 @@
 - 🔌 **Starts with a Grove module plugged in.** The Grove port stays off the
   keyboard's bus while the device starts. If the keyboard is still missing,
   the screen says so instead of the endless start animation.
+- 🎬 **Films play smoothly in Media.** Many 720p files said "Too heavy to play
+  smoothly here". The video chip now decodes them, on less battery. Thanks to
+  [@jose1711](https://github.com/jose1711).
 
 ## v0.7.2 beta
 
