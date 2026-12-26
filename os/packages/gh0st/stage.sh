@@ -15,6 +15,16 @@ install -m 755 "$out/gh0st-text" "$dest/usr/bin/gh0st-text"
 # Tools that call xdg-open get gh0st open (preinst diverts xdg-utils').
 ln -s gh0st "$dest/usr/bin/xdg-open"
 install -m 755 "$out/gh0st-keyboard" "$dest/usr/bin/gh0st-keyboard"
+install -D -m 644 "$SRC/assets/fonts/NotoEmoji.ttf" \
+    "$dest/usr/share/APPLaunch/share/font/NotoEmoji.ttf"
+install -D -m 644 "$SRC/assets/fonts/NotoEmoji-OFL.txt" \
+    "$dest/usr/share/doc/gh0st/NotoEmoji-OFL.txt"
+install -D -m 644 "$SRC/assets/emoji/twemoji.pack" \
+    "$dest/usr/share/APPLaunch/share/emoji/twemoji.pack"
+install -D -m 644 "$SRC/assets/emoji/Twemoji-LICENSE-GRAPHICS.txt" \
+    "$dest/usr/share/doc/gh0st/Twemoji-LICENSE-GRAPHICS.txt"
+install -D -m 644 "$SRC/assets/emoji/Twemoji-LICENSE.txt" \
+    "$dest/usr/share/doc/gh0st/Twemoji-LICENSE.txt"
 ln -s gh0st "$dest/usr/bin/gh0st-shell"
 # pkexec runs the helper by this path. A hard link: the same root-owned file,
 # not a symlink, which pkexec refuses.

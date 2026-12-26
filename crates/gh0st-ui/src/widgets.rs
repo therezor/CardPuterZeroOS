@@ -1996,10 +1996,8 @@ pub fn slider(
 /// pixels thick, so the picture inside stays whole.
 pub fn tile_focus(c: &mut Canvas, t: &Theme, r: Rect) {
     let o = Rect::new(r.x - 2, r.y - 2, r.w + 4, r.h + 4);
-    c.fill(Rect::new(o.x, o.y, o.w, 2), t.c.accent);
-    c.fill(Rect::new(o.x, o.bottom() - 2, o.w, 2), t.c.accent);
-    c.fill(Rect::new(o.x, o.y, 2, o.h), t.c.accent);
-    c.fill(Rect::new(o.right() - 2, o.y, 2, o.h), t.c.accent);
+    c.stroke_round_rect(o, t.m.radius_large + 2, t.c.accent);
+    c.stroke_round_rect(o.inset(1), t.m.radius_large + 1, t.c.accent);
 }
 
 /// Text input. `masked` shows dots. `cursor`, a byte offset into `text`,

@@ -148,9 +148,15 @@ fn main_loop(
     }
 
     rt_.start(rt::now_ms());
-    rt_.render();
-    display.flush_all(&rt_.canvas);
-    rt_.last_frame = rt::now_ms();
+    let start_paused = std::env::var_os("GH0ST_START_PAUSED").is_some();
+    if start_paused {
+        rt_.paused = true;
+        rt_.s.paused = true;
+    } else {
+        rt_.render();
+        display.flush_all(&rt_.canvas);
+        rt_.last_frame = rt::now_ms();
+    }
 
     // Links and addresses, on the device: the top bar and the pages follow
     // a cable pulled at once, not at the next minute.
