@@ -4364,7 +4364,7 @@ impl Shell {
                 }
             }
             None if k.ch == Some('4') => self.panel.hold_all(k.code, now),
-            None if matches!(k.ch, Some('5' | '6' | '7')) => {
+            None if matches!(k.ch, Some('5'..='7')) => {
                 let Some(n) = self.panel.selected().map(|r| r.notice.clone()) else {
                     return;
                 };
@@ -7725,6 +7725,133 @@ fn parse_volume(s: &str) -> Option<(u8, bool)> {
     ))
 }
 
+/// What a row of home's menu does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum MenuAct {
+    Pin,
+    Folder,
+    Layout,
+    Sort,
+    Find,
+    /// Switch apps left the menu for this: it has 4 and Fn+Tab.
+    Notices,
+    Lock,
+    Power,
+}
+
+impl MenuAct {
+    /// The rows, top to bottom.
+    const ALL: [MenuAct; 8] = [
+        MenuAct::Pin,
+        MenuAct::Folder,
+        MenuAct::Layout,
+        MenuAct::Sort,
+        MenuAct::Find,
+        MenuAct::Notices,
+        MenuAct::Lock,
+        MenuAct::Power,
+    ];
+
+    fn row(self) -> usize {
+        MenuAct::ALL.iter().position(|&a| a == self).unwrap_or(0)
+    }
+
+    /// The heading of its full list.
+    fn title(self) -> &'static str {
+        match self {
+            MenuAct::Layout => "Layout",
+            _ => "Sort",
+        }
+    }
+}
+
+/// Home's menu, open on 8.
+struct HomeMenu {
+    sel: usize,
+    /// The first row shown: on the panel the last row scrolls into view.
+    top: usize,
+    /// What Pin and Folder act on, fixed as the menu opens: a folder move
+    /// rescans, and the selection may land on the folder's tile.
+    target: Option<MenuTarget>,
+    /// Home's folders as the menu opened, so one emptied by a step is
+    /// still there to step back to.
+    folders: Vec<String>,
+    /// The folder's name, typed on a card over the menu.
+    card: Option<FolderCard>,
+    /// Layout's or Sort's full list, over the menu.
+    pick: Option<HomePick>,
+}
+
+/// A choice of home's menu with every value listed, open on Enter.
+struct HomePick {
+    act: MenuAct,
+    options: Vec<String>,
+    /// The value set.
+    current: usize,
+    sel: usize,
+    first: usize,
+    /// Where each shown row was drawn, for a pointer.
+    rows: Vec<(usize, Rect)>,
+}
+
+impl HomeMenu {
+    fn select(&mut self, sel: usize, t: &Theme, total: usize) {
+        self.sel = sel;
+        self.top = home::menu_top(home::menu_fit(t), total, sel, self.top);
+    }
+}
+
+#[derive(Clone)]
+struct MenuTarget {
+    pin: String,
+    name: String,
+    /// The app's desktop file. None: a folder.
+    app: Option<String>,
+}
+
+/// A row of home's menu, before `home` draws it.
+struct MenuLine {
+    act: MenuAct,
+    label: String,
+    value: String,
+    keys: &'static str,
+    dim: bool,
+}
+
+/// Home's menu rows as `home` draws them.
+fn menu_view(rows: &[MenuLine]) -> Vec<home::MenuRow<'_>> {
+    rows.iter()
+        .map(|r| home::MenuRow {
+            label: &r.label,
+            choice: matches!(r.act, MenuAct::Layout | MenuAct::Folder | MenuAct::Sort)
+                .then_some(r.value.as_str()),
+            count: (r.act == MenuAct::Notices && !r.value.is_empty()).then_some(r.value.as_str()),
+            keys: r.keys,
+            dim: r.dim,
+        })
+        .collect()
+}
+
+fn my_uid() -> u32 {
+    // SAFETY: getuid has no failure mode.
+    unsafe { libc::getuid() }
+}
+
+/// Drops drive notices left from before a restart whose drive isn't
+/// mounted now.
+fn sweep_drive_notices(dir: &Path, keep: &[String]) {
+    let app = format!("{}.", crate::drives::APP);
+    for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let name = e.file_name().to_string_lossy().into_owned();
+        if let Some(tag) = name.strip_prefix(&app)
+            && tag.starts_with("drive-")
+            && !keep.iter().any(|k| k == tag)
+        {
+            let _ = notify::remove(dir, crate::drives::APP, tag);
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -7865,132 +7992,5 @@ mod tests {
         let warned = "W 10:12:23.22 mod.rt: Permission denied\nVolume: 0.60\n";
         assert_eq!(parse_volume(warned), Some((60, false)));
         assert_eq!(parse_volume("nope"), None);
-    }
-}
-
-/// What a row of home's menu does.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum MenuAct {
-    Pin,
-    Folder,
-    Layout,
-    Sort,
-    Find,
-    /// Switch apps left the menu for this: it has 4 and Fn+Tab.
-    Notices,
-    Lock,
-    Power,
-}
-
-impl MenuAct {
-    /// The rows, top to bottom.
-    const ALL: [MenuAct; 8] = [
-        MenuAct::Pin,
-        MenuAct::Folder,
-        MenuAct::Layout,
-        MenuAct::Sort,
-        MenuAct::Find,
-        MenuAct::Notices,
-        MenuAct::Lock,
-        MenuAct::Power,
-    ];
-
-    fn row(self) -> usize {
-        MenuAct::ALL.iter().position(|&a| a == self).unwrap_or(0)
-    }
-
-    /// The heading of its full list.
-    fn title(self) -> &'static str {
-        match self {
-            MenuAct::Layout => "Layout",
-            _ => "Sort",
-        }
-    }
-}
-
-/// Home's menu, open on 8.
-struct HomeMenu {
-    sel: usize,
-    /// The first row shown: on the panel the last row scrolls into view.
-    top: usize,
-    /// What Pin and Folder act on, fixed as the menu opens: a folder move
-    /// rescans, and the selection may land on the folder's tile.
-    target: Option<MenuTarget>,
-    /// Home's folders as the menu opened, so one emptied by a step is
-    /// still there to step back to.
-    folders: Vec<String>,
-    /// The folder's name, typed on a card over the menu.
-    card: Option<FolderCard>,
-    /// Layout's or Sort's full list, over the menu.
-    pick: Option<HomePick>,
-}
-
-/// A choice of home's menu with every value listed, open on Enter.
-struct HomePick {
-    act: MenuAct,
-    options: Vec<String>,
-    /// The value set.
-    current: usize,
-    sel: usize,
-    first: usize,
-    /// Where each shown row was drawn, for a pointer.
-    rows: Vec<(usize, Rect)>,
-}
-
-impl HomeMenu {
-    fn select(&mut self, sel: usize, t: &Theme, total: usize) {
-        self.sel = sel;
-        self.top = home::menu_top(home::menu_fit(t), total, sel, self.top);
-    }
-}
-
-#[derive(Clone)]
-struct MenuTarget {
-    pin: String,
-    name: String,
-    /// The app's desktop file. None: a folder.
-    app: Option<String>,
-}
-
-/// A row of home's menu, before `home` draws it.
-struct MenuLine {
-    act: MenuAct,
-    label: String,
-    value: String,
-    keys: &'static str,
-    dim: bool,
-}
-
-/// Home's menu rows as `home` draws them.
-fn menu_view(rows: &[MenuLine]) -> Vec<home::MenuRow<'_>> {
-    rows.iter()
-        .map(|r| home::MenuRow {
-            label: &r.label,
-            choice: matches!(r.act, MenuAct::Layout | MenuAct::Folder | MenuAct::Sort)
-                .then_some(r.value.as_str()),
-            count: (r.act == MenuAct::Notices && !r.value.is_empty()).then_some(r.value.as_str()),
-            keys: r.keys,
-            dim: r.dim,
-        })
-        .collect()
-}
-
-fn my_uid() -> u32 {
-    // SAFETY: getuid has no failure mode.
-    unsafe { libc::getuid() }
-}
-
-/// Drops drive notices left from before a restart whose drive isn't
-/// mounted now.
-fn sweep_drive_notices(dir: &Path, keep: &[String]) {
-    let app = format!("{}.", crate::drives::APP);
-    for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
-        let name = e.file_name().to_string_lossy().into_owned();
-        if let Some(tag) = name.strip_prefix(&app)
-            && tag.starts_with("drive-")
-            && !keep.iter().any(|k| k == tag)
-        {
-            let _ = notify::remove(dir, crate::drives::APP, tag);
-        }
     }
 }
