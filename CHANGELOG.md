@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- 🔌 **Starts with a Grove module plugged in.** The Grove port stays off the
+  keyboard's bus while the device starts. If the keyboard is still missing,
+  the screen says so instead of the endless start animation.
+
 ## v0.7.2 beta
 
 - 🔑 **Apps can use root, with your password.** When an app runs `sudo`, you

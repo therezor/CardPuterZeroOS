@@ -146,6 +146,13 @@ From M5's documentation and device tree (Sources, below), not measured.
   to I2C1, the keyboard's and the battery gauge's own bus. A unit that gains
   or loses 5 V there can hold the bus, so the port goes back to the UART
   before its power switches (`gh0st_core::ports`).
+- `grove_fun` is GPIO4. At power on its own pull-up beats the board's
+  pull-down and it reads high, I2C, until the LED driver loads after the
+  expander. A restart keeps the driver's setting, so it reads low then.
+  `gpio=4=op,dl` in config.txt drives it low before the kernel.
+- If the bus is held as the keyboard's driver probes, M5's driver gives up
+  at its first read and the kernel never tries again: no keyboard for that
+  boot. Our build tries for 2 s (`os/kernel/m5-patches`).
 - `wpctl`, `pw-play`, `aplay`, `bluetoothctl`, `nmcli`, `timedatectl`,
   `gpioset` are installed. `fb_load.service` has exited by the time the
   launcher runs. LightDM and labwc run too (HDMI desktop).

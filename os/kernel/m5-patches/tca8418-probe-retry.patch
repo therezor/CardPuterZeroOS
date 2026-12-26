@@ -1,0 +1,31 @@
+--- a/tca8418-1.0/tca8418_keypad_m5stack.c
++++ b/tca8418-1.0/tca8418_keypad_m5stack.c
+@@ -719,6 +719,7 @@
+ 	u32 shift_button_code;
+ 	unsigned int keymap_size;
+ 	int error, row_shift;
++	unsigned long give_up;
+ 	u8 reg;
+ 
+ 	/* Check i2c driver capabilities */
+@@ -823,8 +824,18 @@
+ 		return dev_err_probe(dev, error,
+ 				     "failed to parse fn-led-mode\n");
+ 
+-	/* Read key lock register, if this fails assume device not present */
+-	error = tca8418_read_byte(keypad_data, REG_KEY_LCK_EC, &reg);
++	/*
++	 * Read key lock register, if this fails assume device not present. Not
++	 * at the first try: a Grove unit can hold the bus as its power changes,
++	 * and nothing probes the keyboard again.
++	 */
++	give_up = jiffies + msecs_to_jiffies(2000);
++	do {
++		error = tca8418_read_byte(keypad_data, REG_KEY_LCK_EC, &reg);
++		if (!error)
++			break;
++		msleep(100);
++	} while (time_before(jiffies, give_up));
+ 	if (error)
+ 		return -ENODEV;
+ 

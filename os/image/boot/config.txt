@@ -18,6 +18,9 @@ dtoverlay=vc4-kms-v3d,cma-64
 max_framebuffers=2
 disable_fw_kms_setup=1
 dtoverlay=imx219
+# The Grove port off the keyboard's I2C bus before the kernel: a unit there
+# can hold the bus, and the keyboard is then missing for the whole boot.
+gpio=4=op,dl
 # The mini UART stays on serial0 (GPIO14/15) for Cap apps and the console.
 # It also fixes the core clock at 400 MHz, which the panel's 50 MHz SPI
 # clock comes from.

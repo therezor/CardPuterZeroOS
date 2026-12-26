@@ -227,7 +227,9 @@ kernel pointers are root-only, and core dumps go nowhere. The hostname is
   checks it on a simulated panel. `gh0st boot` adds the moving bar.
 - `config.txt` is the stock one minus the Pi 4/5 sections and
   `auto_initramfs`. `gpu_mem=64` stays first, where Settings edits it. The
-  package adds `splash_screen=` to a device's config.txt if it has none.
+  package adds `splash_screen=` and `gpio=4=`, which keeps the Grove port
+  off the keyboard's bus (docs/hardware-facts.md), to a device's config.txt
+  if it has none.
 - Under KMS the GPU and the camera draw from the 64 MB CMA pool
   (`vc4-kms-v3d,cma-64`), not from `gpu_mem`. Page cache borrows idle CMA
   until the camera needs it.
@@ -287,6 +289,7 @@ forwarding. The device's password may be short, and it is sudo's too.
   Wi-Fi profiles.
 - Every overlay `config.txt` names is on the boot partition, and nothing for
   other boards.
+- `config.txt` starts the Grove port off the I2C bus.
 - The Wi-Fi node has a country map once M5's overlay is applied to the
   CM0's dtb.
 - Setup's marker, no UID 1000, root locked.

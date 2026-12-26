@@ -126,6 +126,12 @@ for o in $(sed -n 's/^dtoverlay=\([^,]*\).*/\1/p' "$build/bootfs/config.txt"); d
     grep -qx "::/overlays/$o.dtbo" "$build/overlays.list" || missing="$missing $o"
 done
 if [ -z "$missing" ]; then ok "all overlays in config.txt present"; else bad "missing overlays:$missing"; fi
+# A Grove unit must not reach the keyboard's bus during boot.
+if grep -qx 'gpio=4=op,dl' "$build/bootfs/config.txt"; then
+    ok "the Grove port starts off the I2C bus"
+else
+    bad "config.txt leaves the Grove port on the I2C bus"
+fi
 # Cap apps load this one at run time for the Cap CC1101's NFC chip.
 if grep -qx "::/overlays/spi0-spidev2-gpio22-overlay.dtbo" "$build/overlays.list"; then
     ok "the Cap NFC overlay is present"
