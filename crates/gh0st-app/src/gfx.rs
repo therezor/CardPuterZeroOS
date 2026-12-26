@@ -50,7 +50,7 @@ pub mod image {
 pub mod theme {
     pub use gh0st_ui::theme::{
         CARDPUTER, Fonts, Lesson, Metrics, PALETTES, Palette, Syntax, TERM_TERMINUS, TermFace,
-        Theme, Tone,
+        Theme, Tone, parse_palette,
     };
 }
 

@@ -290,6 +290,7 @@ A page needs `title` and `draw`. The other methods have defaults:
 |---|---|
 | `bars` | Before each frame. The default is the top bar and the action bar |
 | `icon`, `context`, `status`, `tabs` | Before each frame, for the top bar |
+| `palette` | Before each frame. The page's own palette instead of the OS one |
 | `key` | A key is pressed. Esc and 4 go to `back` instead |
 | `back` | Esc or 4 is pressed. Return false to stay, say after leaving a mode |
 | `typing` | Before each key. Return true while a text field has focus |
@@ -1142,7 +1143,8 @@ Text wraps with `gh0st_app::gfx::text::wrap`, the same wrap `ui.text` uses.
 
 For anything else, draw pixels yourself. `ui.area()` is the page's rect in
 screen coordinates, `ui.column()` where text starts and how wide it wraps, `ui.canvas()` is clipped to it, and `ui.theme()` has the
-palette and fonts. `gh0st_app::gfx` has what a page draws with:
+palette and fonts. `ui.covered()` is true while the menu, Help, a dialog or
+the busy card is over the page. `gh0st_app::gfx` has what a page draws with:
 
 | Module | Has |
 |---|---|
@@ -1153,7 +1155,7 @@ palette and fonts. `gh0st_app::gfx` has what a page draws with:
 | `font`, `text` | A face's `measure`, `draw` and `draw_elided`; `text::wrap` and `wrap_max` |
 | `icon` | `icon(name, size)` and `draw`, by Lucide name, in an `IconSize` |
 | `image` | `Image::from_png` and `load_png`, scaled once |
-| `theme` | `Theme`, `Palette`, `Metrics`, `Fonts`, `Tone`, `Syntax`, `PALETTES` and `CARDPUTER` |
+| `theme` | `Theme`, `Palette`, `Metrics`, `Fonts`, `Tone`, `Syntax`, `PALETTES`, `CARDPUTER` and `parse_palette` |
 | `cells` | `CellGrid`, below |
 | `widgets` | `AppItem` and `Visual` for `ui.apps`, `Look` for a chip, `caret` and `scrollbar` |
 
@@ -1185,7 +1187,10 @@ app follows the palette the user picks in Settings, custom schemes included:
 `.c.disabled()`, and a tone's colour with `.c.tone(Tone::Warning)`.
 `design.md` lists every role. `cx.toast_tone(Tone::Ok, "Saved")` gives a
 toast a tone. A toast wraps and stays longer for each line, but it is cut
-past six: put more in a dialog or a notice.
+past six: put more in a dialog or a notice. An app that keeps one look on
+every theme returns its own palette from `Page::palette`, built with
+`gfx::theme::parse_palette("base = Nord\naccent = #f97316", "Mine")`. The
+app then draws the top bar too, so the bar keeps that palette.
 
 `canvas.blit565(x, y, w, h, stride, &px)` copies RGB565 pixels as they are,
 clipped, a row at a time: a camera frame or a video. It is the fast path;

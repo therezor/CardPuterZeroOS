@@ -60,6 +60,11 @@ The first versioned SDK. What lands on `sdk-v1` only adds to it.
 - 2026-12-23: a toast too long for one line wraps, stays longer, and rolls
   past three lines. A notice's body holds 1000 characters, where it held
   120. For drawing of your own: `Metrics::tight_h`.
+- 2026-12-24: `Page::palette` gives a page its own palette instead of the
+  OS one, for an app that keeps its look on every theme; the app draws its
+  top bar in it too. `gfx::theme::parse_palette` builds one from a scheme
+  text. `Ui::covered()` is true while the menu, Help, a dialog or the
+  busy card is over the page.
 
 Other languages, through `libgh0st_app` (`crates/gh0st-app-c`):
 

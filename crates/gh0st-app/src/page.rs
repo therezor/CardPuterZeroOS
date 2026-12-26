@@ -9,7 +9,7 @@ use gh0st_core::config::{self, Config};
 use gh0st_core::keys::Key as RawKey;
 use gh0st_core::notify;
 use gh0st_ui::Theme;
-use gh0st_ui::theme::Tone;
+use gh0st_ui::theme::{Palette, Tone};
 use std::os::fd::RawFd;
 use std::path::{Path, PathBuf};
 
@@ -28,6 +28,12 @@ pub trait Page {
     /// page's, then the gh0st mark.
     fn icon(&self) -> &str {
         ""
+    }
+
+    /// The palette this page draws in instead of the OS one, for an app that
+    /// keeps its own look on every theme. None follows `gh0st.palette`.
+    fn palette(&self) -> Option<Palette> {
+        None
     }
 
     /// What follows the title, muted: a step, a file. `None` shows the

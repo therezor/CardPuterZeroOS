@@ -346,8 +346,15 @@ impl Runtime {
     /// follow it.
     pub fn new(page: Box<dyn Page>, config: Option<PathBuf>, size: (i32, i32)) -> Runtime {
         let mut s = Shared::new(Theme::default(), config);
-        let palette = s.settings.config().palette_name().unwrap_or("").to_string();
-        s.theme = Theme::sized(theme::named(Some(&palette)), size.0, size.1);
+        let own = page.palette();
+        let (palette, c) = match own {
+            Some(p) => (format!("app\0{}", p.name), p),
+            None => {
+                let name = s.settings.config().palette_name().unwrap_or("").to_string();
+                (format!("os\0{name}"), theme::named(Some(&name)))
+            }
+        };
+        s.theme = Theme::sized(c, size.0, size.1);
         let t = s.theme;
         Runtime {
             stack: vec![page],
@@ -810,13 +817,21 @@ impl Runtime {
         self.check_cover(now);
     }
 
-    /// Follows `gh0st.palette`, so a change to it shows at once.
+    /// Follows a page's own palette, else `gh0st.palette`, so a change shows
+    /// at once.
     pub(crate) fn retheme(&mut self) {
-        let name = self.s.settings.config().palette_name().unwrap_or("");
-        if name != self.palette {
-            self.palette = name.to_string();
+        let own = self.own_palette();
+        let (key, c) = match own {
+            Some(p) => (format!("app\0{}", p.name), p),
+            None => {
+                let name = self.s.settings.config().palette_name().unwrap_or("");
+                (format!("os\0{name}"), theme::named(Some(name)))
+            }
+        };
+        if key != self.palette {
+            self.palette = key;
             let m = self.s.theme.m;
-            self.s.theme = Theme::sized(theme::named(Some(name)), m.width, m.height);
+            self.s.theme = Theme::sized(c, m.width, m.height);
             self.dirty = true;
         }
     }
@@ -1415,9 +1430,15 @@ impl Runtime {
         self.raw_key(code, 0, now);
     }
 
-    /// The shell draws the top bar, as its `hello` offered.
+    /// The palette a page keeps instead of following `gh0st.palette`.
+    fn own_palette(&self) -> Option<gh0st_ui::theme::Palette> {
+        self.stack.iter().rev().find_map(|p| p.palette())
+    }
+
+    /// The shell draws the top bar, as its `hello` offered, unless the page
+    /// keeps its own palette: then the app draws the bar in it.
     fn shell_draws_bar(&self) -> bool {
-        self.shell_bar && self.link.is_some()
+        self.shell_bar && self.link.is_some() && self.own_palette().is_none()
     }
 
     /// The shell said hello: its version, and whether it draws the bar.
@@ -1431,7 +1452,7 @@ impl Runtime {
             self.shell_bar = offered;
             self.bar_sent = None;
             self.dirty = true;
-            if !offered {
+            if !self.shell_draws_bar() {
                 // The app keeps time again from here.
                 let h24 = self.h24();
                 self.bar.refresh(h24, rt::now_ms());
@@ -2528,7 +2549,14 @@ impl Runtime {
         self.marquee.begin(self.now);
         {
             self.hits.clear();
-            let mut ui = Ui::new(&mut self.canvas, &t, &mut self.hits, area, slide(open));
+            let mut ui = Ui::new(
+                &mut self.canvas,
+                &t,
+                &mut self.hits,
+                area,
+                slide(open),
+                !open || busy,
+            );
             gh0st_ui::lint::area(Some(area));
             page.draw(&mut ui);
             gh0st_ui::lint::area(None);
@@ -2561,7 +2589,7 @@ impl Runtime {
         self.canvas.set_clip(full);
         let top = self.stack.len() - 1;
         let root = &self.stack[0];
-        let shell_bar = self.shell_bar && self.link.is_some();
+        let shell_bar = self.shell_draws_bar();
         // Esc has a step to take: a page to leave, a step of the page's
         // own, or the menu, Help or a dialog to close. A pointer then
         // finds a way back on the screen.
@@ -2624,6 +2652,10 @@ impl Runtime {
                 }
             }
         } else if shell_bar {
+            send_bar(&self.link, &mut self.bar_sent, None);
+        }
+        // An app that took the bar back from the shell clears its overlay.
+        if !shell_bar && self.bar_sent.is_some() {
             send_bar(&self.link, &mut self.bar_sent, None);
         }
         let none = widgets::Chip::default();

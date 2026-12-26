@@ -23,6 +23,7 @@ pub struct Ui<'a> {
     /// Where the selected row's label slides when it is too long: the
     /// runtime's, while nothing covers the page.
     slide: Option<&'a Marquee>,
+    covered: bool,
 }
 
 impl<'a> Ui<'a> {
@@ -32,6 +33,7 @@ impl<'a> Ui<'a> {
         hits: &'a mut HitMap,
         area: Rect,
         slide: Option<&'a Marquee>,
+        covered: bool,
     ) -> Ui<'a> {
         c.set_clip(area);
         c.fill(area, t.c.bg);
@@ -42,7 +44,14 @@ impl<'a> Ui<'a> {
             area,
             y: area.y + t.m.margin_v,
             slide,
+            covered,
         }
+    }
+
+    /// True while the menu, Help, a dialog or the busy card is over the
+    /// page.
+    pub fn covered(&self) -> bool {
+        self.covered
     }
 
     /// Marks `r` (screen pixels, clipped to the page) as `target` for a
@@ -182,6 +191,7 @@ impl<'a> Ui<'a> {
                 area: r,
                 y: r.y + self.t.m.margin_v,
                 slide: self.slide,
+                covered: self.covered,
             };
             f(&mut sub)
         };
