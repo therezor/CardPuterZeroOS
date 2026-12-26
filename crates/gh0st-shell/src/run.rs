@@ -13,6 +13,7 @@ use crate::hold::{HeldKey, LOCK_HOLD_MS, TabHold};
 use crate::home::{self, Entry, Home, Icon, Layout, Mode, Picture, Size, Sort};
 use crate::lock::{self, Lock};
 use crate::mouse::{self, Cursor, Press};
+use crate::no_keyboard;
 use crate::notices::{self, Panel};
 use crate::overlay::{self, Overlay};
 use crate::power::{self, Power};
@@ -113,6 +114,17 @@ pub fn main(args: &[String]) -> i32 {
             }
         },
     };
+    if sim.is_none() && evdev::find().is_none() {
+        eprintln!("gh0st shell: no keyboard yet");
+        match no_keyboard::wait(show_no_keyboard) {
+            Ok(no_keyboard::End::Found) => {}
+            Ok(no_keyboard::End::Stopped) => return 0,
+            Err(e) => {
+                eprintln!("gh0st shell: no keyboard: {e}");
+                return 1;
+            }
+        }
+    }
     match Shell::start(t0, sim) {
         Ok(mut s) => s.run(),
         Err(e) => {
@@ -7421,6 +7433,20 @@ fn open_panel() -> Result<SizedDisplay, String> {
     fb.overlay_clear(gh0st_ui::fb::CURSOR_SLOT);
     let size = (fb.width, fb.height);
     Ok((Box::new(fb), size))
+}
+
+fn show_no_keyboard() {
+    let (mut panel, (w, h)) = match open_panel() {
+        Ok(p) => p,
+        Err(e) => return eprintln!("gh0st shell: {e}"),
+    };
+    let config = Config::load(&config::default_path());
+    let t = Theme::sized(theme::named(config.palette_name()), w, h);
+    let mut c = Canvas::new(w, h);
+    no_keyboard::draw(&mut c, &t);
+    panel.flush_all(&c);
+    // Up, as far as systemd goes: it would kill a start this long.
+    rt::notify("READY=1");
 }
 
 fn is_screenshot(k: &Key) -> bool {

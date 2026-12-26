@@ -11,6 +11,7 @@ pub mod home;
 pub mod lock;
 pub mod motion;
 pub mod mouse;
+pub mod no_keyboard;
 pub mod notices;
 pub mod overlay;
 pub mod power;
