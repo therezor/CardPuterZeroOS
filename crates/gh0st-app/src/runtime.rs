@@ -1918,7 +1918,10 @@ impl Runtime {
         let bars = self.stack.get(i).map(|p| p.bars()).unwrap_or_default();
         let cmds = self.commands_of(i);
         let mut under = Vec::new();
-        if bars.bottom {
+        // A chip put on a page with no bar isn't drawn, but its key works,
+        // and 8 opens the menu from here.
+        let unseen = bars.chips.iter().any(Option::is_some);
+        if bars.bottom || unseen {
             for (k, chip) in self.chips_of(i, &bars).iter().enumerate() {
                 let Some(chip) = chip else {
                     continue;
@@ -1936,10 +1939,8 @@ impl Runtime {
                 }
                 under.push((keys, word));
             }
-            if bars.menu {
-                under.push(("8".into(), "Menu".into()));
-            }
-        } else if bars.corner && bars.menu {
+        }
+        if bars.menu && (bars.bottom || bars.corner || unseen) {
             under.push(("8".into(), "Menu".into()));
         }
         // A page that opens the menu on an Esc tap says so, not "Back".
@@ -2938,6 +2939,33 @@ mod tests {
         fn bars(&self) -> Bars {
             if self.0 { Bars::top() } else { Bars::none() }
         }
+    }
+
+    /// A full-screen page, its chips drawn or not, or with none.
+    struct Film(Bars);
+
+    impl Page for Film {
+        fn title(&self) -> &str {
+            "Film"
+        }
+        fn draw(&self, _: &mut Ui) {}
+        fn bars(&self) -> Bars {
+            self.0.clone()
+        }
+    }
+
+    #[test]
+    fn help_lists_the_chips_whose_keys_work_though_no_bar_shows() {
+        let under = |bars: Bars| {
+            let rt = Runtime::new(Box::new(Film(bars)), None, (320, 170));
+            rt.help(0, None).keys_under()
+        };
+        let chips = |b: Bars| b.chip(6, Chip::new("pause", "Pause"));
+        let all = ["6 Pause", "8 Menu"];
+        assert_eq!(under(chips(Bars::actions())), all);
+        assert_eq!(under(chips(Bars::none())), all);
+        assert!(under(Bars::none()).is_empty(), "a page with no chips");
+        assert_eq!(under(Bars::full()), ["8 Menu"]);
     }
 
     /// A fake supply. `status` flips to Discharging halfway through 10 s of

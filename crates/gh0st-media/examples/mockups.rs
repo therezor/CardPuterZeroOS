@@ -122,6 +122,8 @@ fn each_scene(mut each: impl FnMut(&str, &mut Driver)) {
     d.keys("8").pump(100);
     d.keys("x\nx\nx\nx\nx\nx").pump(100);
     each("13-video-menu", &mut d);
+    d.keys("esc").wait(3500);
+    each("20-video-bare", &mut d);
 
     let mut d = media("music", Source::Fake);
     d.keys("x\nx\nx\nenter").pump(300);
