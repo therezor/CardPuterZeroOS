@@ -536,7 +536,10 @@ a folder leaves the folder where it is. A pin whose app or folder is gone
 is skipped.
 
 Three layouts, picked in the menu or Settings: a grid of tiles, a list of
-rows, or one row as stock's slider. The row puts the selected app's card in
+rows, or one row as stock's slider. In the grid, Left and Right step through
+the tiles in reading order, wrapping from a row's end to the next row and
+from a page's end to the next page; Up and Down move a row. A page turn
+slides vertically. The row puts the selected app's card in
 the middle, larger, with a neighbour either side and each name under its
 card. Left and Right slide it one card, Up and Down jump three, and 1, 2, 3
 open the left, middle and right card. It scrolls without end, as stock's
