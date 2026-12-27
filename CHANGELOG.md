@@ -8,6 +8,10 @@
 - ↕️ **Home's grid pages slide up and down**, as its scrollbar does. Left and
   Right go tile by tile, on to the next row and then the next page. Thanks to
   [@jmas](https://github.com/jmas).
+- 🎬 **A playing video has the screen to itself.** The buttons, the time and
+  the seek bar go 3 seconds after the last key, and any key brings them
+  back. Hide controls in the menu has 3, 5 or 10 seconds, or Never. Thanks to
+  [@jose1711](https://github.com/jose1711).
 
 ## v0.7.2 beta
 
