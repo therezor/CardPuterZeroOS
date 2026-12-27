@@ -5,6 +5,9 @@
 - 🔌 **Starts with a Grove module plugged in.** The Grove port stays off the
   keyboard's bus while the device starts. If the keyboard is still missing,
   the screen says so instead of the endless start animation.
+- ↕️ **Home's grid pages slide up and down**, as its scrollbar does. Left and
+  Right go tile by tile, on to the next row and then the next page. Thanks to
+  [@jmas](https://github.com/jmas).
 
 ## v0.7.2 beta
 

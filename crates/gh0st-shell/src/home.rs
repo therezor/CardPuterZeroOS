@@ -11,10 +11,10 @@
 //! in a folder, only its apps.
 //!
 //! Motion is short (`gh0st.animations` turns it off): the selection frame
-//! glides to the new item, a page change scrolls the grid up or down or the
-//! list, the row slides its cards one place, and a folder's apps slide in
-//! from the right as it opens, home's from the left as it closes. Each runs a fixed time with
-//! an ease-out, and the shell draws frames only while one runs.
+//! glides to the new item, a page change slides the grid up or down, the list
+//! scrolls, the row slides its cards one place, and a folder's apps slide in
+//! from the right as it opens, home's from the left as it closes. Each runs a
+//! fixed time with an ease-out, and the shell draws frames only while one runs.
 
 use crate::motion::{self, lerp, lerp_rect};
 use gh0st_core::keys::Key;
@@ -782,8 +782,7 @@ impl Home {
         out
     }
 
-    /// Search: `d` results on, in their order, in every layout. The grid keeps
-    /// moving one result at a time across row ends.
+    /// Search: `d` results on, in their order, in every layout.
     pub fn walk(&mut self, d: i32, now: u64) {
         match self.layout {
             Layout::Grid => self.move_by(d, 0, now),
