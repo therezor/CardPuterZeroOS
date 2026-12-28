@@ -18,6 +18,7 @@ pub mod desktop;
 pub mod drives;
 pub mod esc;
 pub mod evdev;
+pub mod extra_keys;
 pub mod fdpass;
 pub mod handlers;
 pub mod hid;

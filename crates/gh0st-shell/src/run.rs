@@ -34,6 +34,7 @@ use gh0st_core::keyring::{Answer, ToDaemon, ToShell};
 use gh0st_core::keys::{self, Key, Keyboard, State, code};
 use gh0st_core::line::Outcome;
 use gh0st_core::link::{self, Link};
+use gh0st_core::extra_keys::ExtraKeys;
 use gh0st_core::media_keys::{Event as MediaEvent, MediaKeys};
 use gh0st_core::nettools;
 use gh0st_core::notify::{self, Dismissed, Notice};
@@ -607,6 +608,8 @@ struct Shell {
     pointers: Option<Pointers>,
     /// A headset's volume and playback keys, while the shell reads them.
     media: MediaKeys,
+    /// Virtual uinput keyboards (e.g. gamepad-mapper-kbd), merged with the keyboard.
+    extra_keys: ExtraKeys,
     /// A headset's one central button, when it has no separate keys.
     media_gesture: MediaGesture,
     /// What plays, as `gh0st session` last said: for the lock screen.
@@ -700,8 +703,10 @@ impl Shell {
         let t = Theme::sized(theme::named(config.palette_name()), w, h);
         let on_device = sim.is_none();
         let mut media = MediaKeys::new(input.device_path());
+        let mut extra_keys = ExtraKeys::new(input.device_path());
         if on_device {
             media.open();
+            extra_keys.open();
         }
         // Without overlays (M5's driver) the shell has no mouse at all. A
         // driver from before slot 2 has no cursor: a touch works, a mouse
@@ -881,6 +886,7 @@ impl Shell {
             mouse_ok,
             pointers: None,
             media,
+            extra_keys,
             media_gesture: MediaGesture::default(),
             playing: None,
             cursor: Cursor::new(cursor_slot),
@@ -2349,6 +2355,8 @@ impl Shell {
         let mut pointer_fds = Vec::new();
         let mut media_fds = Vec::new();
         let mut media_keys: Vec<MediaEvent> = Vec::new();
+        let mut extra_fds = Vec::new();
+        let mut extra_ev: Vec<(u16, i32)> = Vec::new();
         loop {
             self.sync_app_bar();
             self.sync_pointers();
@@ -2462,6 +2470,10 @@ impl Shell {
             self.media.fds(&mut media_fds);
             let media_at = fds.len();
             fds.extend(media_fds.iter().map(|&fd| rt::pollfd(fd)));
+            extra_fds.clear();
+            self.extra_keys.fds(&mut extra_fds);
+            let extra_at = fds.len();
+            fds.extend(extra_fds.iter().map(|&fd| rt::pollfd(fd)));
             let root_fds = self.root_ask.as_ref().map(|r| r.fds()).unwrap_or_default();
             let root_at = fds.len();
             fds.extend(root_fds.iter().map(|&fd| rt::pollfd(fd)));
@@ -2587,6 +2599,16 @@ impl Shell {
             }
             steps.clear();
             self.input.steps(now, rt::readable(&fds[0]), &mut steps);
+            extra_ev.clear();
+            for (i, &fd) in extra_fds.iter().enumerate() {
+                let revents = fds[extra_at + i].revents;
+                if revents != 0 {
+                    self.extra_keys.ready(fd, revents, &mut extra_ev);
+                }
+            }
+            for &(c, v) in &extra_ev {
+                steps.push(Step::Key(c, v));
+            }
             for &step in &steps {
                 let (c, v) = match step {
                     Step::Key(c, v) => (c, v),
