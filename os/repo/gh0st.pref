@@ -3,3 +3,9 @@ Explanation: below 1000, so nothing ever downgrades.
 Package: *
 Pin: release o=Gh0st
 Pin-Priority: 990
+
+Explanation: Level with Debian, so the higher version wins: our rebuild now,
+Explanation: and Debian's next security fix the day it is out.
+Package: wpasupplicant
+Pin: release o=Gh0st
+Pin-Priority: 500

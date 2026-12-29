@@ -37,11 +37,13 @@ GH0ST_VERSION="$(sed -n 's/^version = "\(.*\)"/\1/p' "$SRC/Cargo.toml" | head -1
 BASE_VERSION="0.1+$(stamp_time "${GH0ST_BASE_STAMP:-$SOURCE_DATE_EPOCH}")"
 WIFI_VERSION="1+$(stamp_time "${GH0ST_WIFI_STAMP:-$SOURCE_DATE_EPOCH}")"
 KALI_VERSION="1+$(stamp_time "${GH0ST_KALI_STAMP:-$SOURCE_DATE_EPOCH}")"
+# Above the Debian version it is built from, below Debian's next one.
+WPA_VERSION="$(jq -r '.sources[] | select(.name == "wpa") | .version' "$LOCK")+gh0st$(stamp_time "${GH0ST_WPA_STAMP:-$SOURCE_DATE_EPOCH}")"
 # Our driver package moves with the kernel, the M5 commit it was built from,
 # and our own driver's last change. The stamp comes before the M5 hash: a
 # new M5 pin then sorts by when it was pinned, not by its hash.
 PANEL_VERSION="${KVERSION#*:}+gh0st$(stamp_time "${GH0ST_PANEL_STAMP:-$SOURCE_DATE_EPOCH}").m5.${M5COMMIT:0:7}"
-export KVER KVERSION M5COMMIT PANEL_VERSION GH0ST_VERSION BASE_VERSION WIFI_VERSION KALI_VERSION SOURCE_DATE_EPOCH SRC OS WORK CACHE LOCK
+export KVER KVERSION M5COMMIT PANEL_VERSION GH0ST_VERSION BASE_VERSION WIFI_VERSION KALI_VERSION WPA_VERSION SOURCE_DATE_EPOCH SRC OS WORK CACHE LOCK
 
 log() { printf '\033[1m== %s\033[0m\n' "$*"; }
 die() { printf 'error: %s\n' "$*" >&2; exit 1; }
@@ -67,6 +69,20 @@ step_fetch() {
         echo "  $name"
         curl -fsSL --retry 3 -o "$f.part" "$url"
         echo "$sha  $f.part" | sha256sum -c --quiet || die "$name: SHA-256 mismatch"
+        mv "$f.part" "$f"
+    done
+
+    log "fetch: Debian sources"
+    mkdir -p "$CACHE/sources"
+    jq -r '.sources[].files[] | [.url, .sha256] | @tsv' "$LOCK" |
+    while IFS=$'\t' read -r url sha; do
+        f=$CACHE/sources/$(basename "$url")
+        if [ -f "$f" ] && echo "$sha  $f" | sha256sum -c --quiet 2>/dev/null; then
+            continue
+        fi
+        echo "  $(basename "$url")"
+        curl -fsSL --retry 3 -o "$f.part" "$url"
+        echo "$sha  $f.part" | sha256sum -c --quiet || die "$url: SHA-256 mismatch"
         mv "$f.part" "$f"
     done
 
@@ -179,6 +195,7 @@ step_debs() {
         [ "$(basename "$p")" != gh0st-kali ] || [ -f "$OS/kali/rootfs" ] || continue
         "$OS/packages/build-deb.sh" "$p" "$WORK/repo-ours"
     done
+    "$OS/packages/wpasupplicant/build.sh" "$WORK/repo-ours"
     index_repo "$WORK/repo-ours" gh0st
 }
 
@@ -273,9 +290,11 @@ SFDISK
 }
 
 # name<TAB>version, with our own packages' versions masked: they move with
-# every commit, and the lock is for what comes from outside.
+# every commit, and the lock is for what comes from outside. A Debian
+# package we rebuild keeps Debian's part.
 lock_lines() {
-    awk -F'\t' -v OFS='\t' '$1 ~ /^gh0st/ {$2 = "(ours)"} {print $1, $2}' "$1"
+    awk -F'\t' -v OFS='\t' '$1 ~ /^gh0st/ {$2 = "(ours)"}
+        {sub(/\+gh0st[0-9]+$/, "+gh0st", $2); print $1, $2}' "$1"
 }
 export -f lock_lines
 

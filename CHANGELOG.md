@@ -16,6 +16,10 @@
   are now there for apps that need them. Thanks to
   [@markjhealey](https://github.com/markjhealey) and
   [@jmas](https://github.com/jmas).
+- 📡 **Phones and computers can join a WPA3 hotspot.** They said the password
+  was wrong. WPA2/WPA3 now offers both, not WPA2 alone, and the device uses
+  WPA3 on home networks that have both. Thanks to
+  [@jose1711](https://github.com/jose1711).
 
 ## v0.7.2 beta
 

@@ -76,12 +76,17 @@ wifi_fw=$(git -C "$root" log -1 --format=%ct \
 GH0ST_WIFI_STAMP=$(max "$wifi" "$wifi_fw")
 # gh0st-kali: its files and the rootfs manifest it carries.
 GH0ST_KALI_STAMP=$(changed '%ct' os/packages/gh0st-kali os/kali/rootfs)
+# Our wpasupplicant: the patches and Debian's source under them.
+wpa=$(changed '%ct' os/packages/wpasupplicant)
+wpa_src=$(git -C "$root" log -1 --format=%ct -G'/wpa_' -- os/lock.json)
+GH0ST_WPA_STAMP=$(max "$wpa" "$wpa_src")
+[ "$GH0ST_WPA_STAMP" -gt 0 ] || GH0ST_WPA_STAMP=$SOURCE_DATE_EPOCH
 export SOURCE_DATE_EPOCH GH0ST_GIT_REV GH0ST_STAMP GH0ST_BASE_STAMP GH0ST_PANEL_STAMP GH0ST_WIFI_STAMP \
-    GH0ST_KALI_STAMP
+    GH0ST_KALI_STAMP GH0ST_WPA_STAMP
 
 envs=
 for v in SOURCE_DATE_EPOCH GH0ST_GIT_REV GH0ST_STAMP GH0ST_BASE_STAMP GH0ST_PANEL_STAMP GH0ST_WIFI_STAMP \
-    GH0ST_KALI_STAMP \
+    GH0ST_KALI_STAMP GH0ST_WPA_STAMP \
     GH0ST_LOG TRACE REPO_PREV REPO_KEY REPO_KEEP REPO_DAYS REPO_MAX_MB \
     STORE_PREV STORE_KEYRING STORE_ONLY SMOKE_CARD SMOKE_SECS; do
     envs="$envs -e $v"
