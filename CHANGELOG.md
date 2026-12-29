@@ -12,6 +12,10 @@
   the seek bar go 3 seconds after the last key, and any key brings them
   back. Hide controls in the menu has 3, 5 or 10 seconds, or Never. Thanks to
   [@jose1711](https://github.com/jose1711).
+- 🕹️ **Fuse ZX Spectrum installs from the Store.** Debian's non-free packages
+  are now there for apps that need them. Thanks to
+  [@markjhealey](https://github.com/markjhealey) and
+  [@jmas](https://github.com/jmas).
 
 ## v0.7.2 beta
 

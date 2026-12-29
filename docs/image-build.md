@@ -112,8 +112,9 @@ Bluetooth firmware, libcamera and its IPA, libpisp, TensorFlow Lite (the
 IPA needs it), `vcgencmd`, `pinctrl` and `dtoverlay`. Cap apps run the last two
 to reach the Cap CC1101's NFC chip, and the image ships M5's
 `spi0-spidev2-gpio22-overlay` for them. The device itself has no Raspberry Pi apt
-source. What Store apps need from Raspberry Pi has `use: repo` in
-`lock.json`: our repo publishes it and the image leaves it out. That is the
+source. It has Debian's `non-free`, for Store apps; the image takes only
+`main` from Debian. What Store apps need from Raspberry Pi has `use: repo`
+in `lock.json`: our repo publishes it and the image leaves it out. That is the
 full `firmware-atheros`, `firmware-mediatek` and `firmware-realtek`, and
 the camera set for apps on `rpicam-apps` or `python3-picamera2`, built for
 the pinned libcamera. Old libcamera and kernel builds are fetched from the pool by URL:

@@ -56,7 +56,8 @@ Store app: reads those files and watches them with inotify
   leaves it (`until=poster`). The same news keeps its time, so a dismissed
   notice stays dismissed.
 - **apt installs.** `apt-get install ./app.deb` resolves dependencies from
-  our sources. A deb is deleted once installed.
+  our sources: our repo, and Debian's `main` and `non-free`, for an app
+  such as Fuse that needs `spectrum-roms`. A deb is deleted once installed.
 
 ### Every app M5 lists
 
