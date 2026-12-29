@@ -11,6 +11,7 @@ use gh0st_core::store::{self, App, Catalog, Icons, Job, Mirror, Outcome, Pinned,
 use gh0st_core::update::{Outcome as UpOutcome, Phase};
 use std::collections::HashSet;
 use std::io::Read;
+use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::Ordering;
@@ -619,7 +620,7 @@ fn install(st: &mut State, apps: &[App], mirror: Mirror) -> Result<(), Failure> 
     rep.keep_item = true;
     rep.p.m = apps.len() as u32;
     let zone = store::local_zone();
-    let mut lists_fresh = lists_age() < LISTS_FRESH_SECS;
+    let mut lists_fresh = lists_age() < LISTS_FRESH_SECS && !sources_changed();
     for (i, a) in apps.iter().enumerate() {
         rep.p.n = i as u32;
         let r = install_one(&mut rep, a, mirror.url(a, &zone), &mut lists_fresh);
@@ -849,6 +850,39 @@ fn lists_age() -> u64 {
         .map_or(u64::MAX, |d| d.as_secs())
 }
 
+/// Whether an apt source changed since apt last fetched its lists: an OS
+/// update can bring one the lists don't have yet.
+fn sources_changed() -> bool {
+    newer(
+        &["/etc/apt", "/etc/apt/sources.list.d"].map(Path::new),
+        Path::new("/var/lib/apt/lists"),
+    )
+}
+
+/// By ctime, when a file landed. dpkg sets a file's mtime to its build and
+/// apt a list's to its release.
+fn newer(sources: &[&Path], lists: &Path) -> bool {
+    let newest = |dir: &Path, ends: &[&str]| {
+        std::fs::read_dir(dir)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter(|e| {
+                let n = e.file_name();
+                let n = n.to_string_lossy();
+                ends.iter().any(|s| n.ends_with(s))
+            })
+            .filter_map(|e| e.metadata().ok())
+            .map(|m| (m.ctime(), m.ctime_nsec()))
+            .max()
+    };
+    let source = sources
+        .iter()
+        .filter_map(|d| newest(d, &[".list", ".sources"]))
+        .max();
+    source > newest(lists, &["InRelease"])
+}
+
 /// The packages a simulation would remove.
 fn removes(sim: &str) -> Vec<String> {
     sim.lines()
@@ -1036,6 +1070,36 @@ mod tests {
             "Inst libgh0stly [1] (2 Debian:13 [arm64])\n"
         ));
         assert!(!upgrades_ours("Inst lan-proxy (0.1.3 local-deb [arm64])\n"));
+    }
+
+    #[test]
+    fn a_source_that_landed_after_the_lists_makes_them_old() {
+        let d = std::env::temp_dir().join(format!("gh0st-lists-{}", std::process::id()));
+        let (src, lists) = (d.join("sources.list.d"), d.join("lists"));
+        std::fs::create_dir_all(&src).unwrap();
+        std::fs::create_dir_all(&lists).unwrap();
+        let old = std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1);
+        // Dated long ago, as dpkg and apt date theirs.
+        let land = |p: PathBuf| {
+            std::thread::sleep(std::time::Duration::from_millis(20));
+            let f = std::fs::File::create(p).unwrap();
+            f.set_modified(old).unwrap();
+        };
+        let changed = || newer(&[&d, &src], &lists);
+        assert!(!changed(), "nothing there");
+        land(src.join("debian.sources"));
+        assert!(changed(), "no lists yet");
+        land(lists.join("deb.debian.org_InRelease"));
+        assert!(!changed());
+        land(src.join("debian.sources.dpkg-dist"));
+        assert!(!changed(), "not a source");
+        land(src.join("debian.sources"));
+        assert!(changed());
+        land(lists.join("deb.debian.org_InRelease"));
+        assert!(!changed());
+        land(d.join("sources.list"));
+        assert!(changed());
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]
