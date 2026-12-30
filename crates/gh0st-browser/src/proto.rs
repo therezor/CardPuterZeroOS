@@ -435,6 +435,8 @@ pub struct Field {
     /// Another field follows, for Tab.
     pub more: bool,
     pub at: Place,
+    /// It is part of a sign-in form: the name typed in that so far.
+    pub login: Option<String>,
 }
 
 /// What a page wants answered.
@@ -447,7 +449,8 @@ pub enum AskKind {
     Prompt,
     /// It would lose what was typed.
     Leave,
-    /// A site's own name and password. The text is what it calls itself.
+    /// A site's own name and password. The text is what it calls itself,
+    /// the value `https` when no one in between hears the answer.
     Login,
     /// The same, after a wrong one.
     LoginAgain,
@@ -671,6 +674,8 @@ impl Event {
                 v.extend(place(&f.at));
                 v.push(esc(&f.label));
                 v.push(esc(&f.hint));
+                v.push(on(f.login.is_some()));
+                v.push(esc(f.login.as_deref().unwrap_or("")));
                 v
             }
             Event::Value {
@@ -786,6 +791,7 @@ impl Event {
                 at: place(5)?,
                 label: text(9).unwrap_or_default(),
                 hint: text(10).unwrap_or_default(),
+                login: text(12).filter(|_| yes(11)),
             }),
             "value" => Event::Value {
                 id: id(1)?,
@@ -889,6 +895,7 @@ mod tests {
                 max: 64,
                 more: true,
                 at,
+                login: Some("me@x.org".into()),
             }),
             Event::Value {
                 id: 3,

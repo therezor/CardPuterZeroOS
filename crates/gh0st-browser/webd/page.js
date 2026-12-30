@@ -217,6 +217,19 @@
         return i < 0 ? null : f[on ? i + 1 : i - 1];
     }
 
+    // For a field of a sign-in form, the name typed in the form so far. A
+    // new password has none to look up.
+    function signIn(e) {
+        const form = fields().filter(f => f.form === e.form), i = form.indexOf(e);
+        const secret = f => f && f.type === 'password' && f.autocomplete !== 'new-password';
+        if (!e.type || window !== window.top) return null;
+        if (secret(e)) {
+            const names = form.slice(0, i).filter(f => ['text', 'email', 'tel'].includes(fieldKind(f)));
+            return names.length ? names.pop().value : '';
+        }
+        return secret(form[i + 1]) || /\busername\b/.test(e.autocomplete) ? '' : null;
+    }
+
     let cur = null, rev = 0, known = '', touched = -1e9, mine = false;
 
     function putDate(e, s) {
@@ -286,11 +299,12 @@
                 scrollBy({ top: b.top - Math.max(4, (room - h) / 2), behavior: 'instant' });
         }
         known = text(e);
-        const r = e.getBoundingClientRect();
+        const r = e.getBoundingClientRect(), who = signIn(e);
         let m = {
             t: 'field', kind: fieldKind(e), label: name(e), hint: (e.placeholder || '').slice(0, 80),
             max: e.maxLength > 0 ? e.maxLength : 0, more: !!beside(e, true),
             x: r.left, y: r.top, w: r.width, h: r.height, text: known, framed: window !== window.top,
+            login: who !== null, who: who || '',
         };
         while (cur === e) {
             let c;

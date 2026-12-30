@@ -49,9 +49,13 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         pass
 
 
+class Server(http.server.ThreadingHTTPServer):
+    def handle_error(self, *_):
+        """A page that was left hangs up: no news."""
+
+
 def serve(port):
-    handler = functools.partial(Handler, directory=PAGES)
-    http.server.ThreadingHTTPServer(("127.0.0.1", port), handler).serve_forever()
+    Server(("127.0.0.1", port), functools.partial(Handler, directory=PAGES)).serve_forever()
 
 
 threading.Thread(target=serve, args=(8001,), daemon=True).start()

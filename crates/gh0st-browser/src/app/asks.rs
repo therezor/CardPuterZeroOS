@@ -1,6 +1,7 @@
 //! What a page asks for, in the system's own dialogs: its messages and
 //! questions, its lists, the files it wants and the ones it sends.
 
+use super::logins::Login;
 use super::{Browser, DOWNLOADS, PICKED};
 use crate::proto::{AskKind, Cmd, Got};
 use gh0st_app::prelude::*;
@@ -114,6 +115,24 @@ impl Browser {
         if cx.asking() {
             return;
         }
+        // A login the keyring has is answered unasked, once.
+        if let Some(a) = self.asks.all.front()
+            && a.kind == AskKind::Login
+            && a.value == "https"
+        {
+            let (id, host) = (a.id, a.host.clone());
+            if let Some((text, secret)) = self.known_login(&host) {
+                self.asks.user = text.clone();
+                self.asks.all.pop_front();
+                self.send(Cmd::Answer {
+                    id,
+                    yes: true,
+                    text,
+                    secret,
+                });
+                return self.show_ask(cx);
+            }
+        }
         let Some(a) = self.asks.all.front() else {
             return;
         };
@@ -173,6 +192,13 @@ impl Browser {
             return;
         }
         let ask = a.id;
+        if login && yes && a.value == "https" {
+            let used = Login::new(&a.host, &self.asks.user, &text);
+            self.login_used(used);
+        }
+        let Some(a) = self.asks.all.front() else {
+            return;
+        };
         let mut secret = String::new();
         if login {
             (text, secret) = (self.asks.user.clone(), text);

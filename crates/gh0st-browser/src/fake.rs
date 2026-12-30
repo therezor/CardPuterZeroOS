@@ -489,6 +489,17 @@ impl Fake {
         let Block::Field(kind, label, hint, value) = &self.page[i] else {
             return;
         };
+        // A name right before a password makes a sign-in form.
+        let password = |i: usize| {
+            matches!(
+                self.page.get(i),
+                Some(Block::Field(FieldKind::Password, ..))
+            )
+        };
+        let login = match i.checked_sub(1).map(|p| &self.page[p]) {
+            Some(Block::Field(_, _, _, name)) if password(i) => Some(name.clone()),
+            _ => (password(i) || password(i + 1)).then(String::new),
+        };
         self.ids += 1;
         let id = self.ids;
         self.say(Event::Field(Field {
@@ -499,6 +510,7 @@ impl Fake {
             max: 0,
             more,
             at: self.place(r),
+            login,
         }));
         for e in Event::values(id, 0, value) {
             self.say(e);

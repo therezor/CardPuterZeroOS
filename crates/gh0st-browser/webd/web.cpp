@@ -437,7 +437,8 @@ void Web::field(JSCValue *m, WebKitScriptMessageReply *r)
     auto n = [](double d) { return std::to_string(int(std::lround(d))); };
     say({"field", std::to_string(id), prop(m, "kind"), n(number(m, "max")),
          prop(m, "more") == "true" ? "1" : "0", n(x), n(y), n(x1 - x), n(y1 - y),
-         gh0st::pathField(prop(m, "label")), gh0st::pathField(prop(m, "hint"))});
+         gh0st::pathField(prop(m, "label")), gh0st::pathField(prop(m, "hint")),
+         prop(m, "login") == "true" ? "1" : "0", gh0st::pathField(cut(prop(m, "who").c_str(), 200))});
     value(prop(m, "text"), 0);
     poll = webkit_script_message_reply_ref(r);
     answer();

@@ -16,6 +16,11 @@ gh0st-core.workspace = true
 gh0st-ui.workspace = true
 libc.workspace = true
 
+[dev-dependencies]
+# The real Secret Service behind the keyring in tests, with no bus.
+gh0st-dbus.workspace = true
+gh0st-keyringd.workspace = true
+
 # The mockups double as fixtures: `cargo test` draws every scene under the
 # design lint.
 [[example]]

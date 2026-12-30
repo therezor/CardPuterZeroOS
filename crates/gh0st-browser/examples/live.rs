@@ -510,6 +510,7 @@ fn pages(l: &mut Live) {
         mail.label == "Mail" && mail.kind == FieldKind::Email,
         &mail,
     );
+    l.check("of no sign-in form", mail.login.is_none(), &mail);
     l.set(mail.id, 1, "me@x.org");
     l.title("an email field takes text", "mail=me@x.org");
     l.send(Cmd::Done(mail.id));
@@ -553,6 +554,27 @@ fn pages(l: &mut Live) {
     l.wait("the end of the page", |e| {
         matches!(e, Event::At { y, max } if *y >= max - 1 && *max > 0).then_some(())
     });
+    l.open(&format!("{base}/signin.html"));
+    let id = l.field("User");
+    l.set(id, 1, "me");
+    l.send(Cmd::Next(id));
+    let f = l.wait("a password's field", |e| match e {
+        Event::Field(f) => Some(f.clone()),
+        _ => None,
+    });
+    l.check(
+        "knows the name",
+        f.kind == FieldKind::Password && f.login.as_deref() == Some("me"),
+        &f,
+    );
+    l.text();
+    l.send(Cmd::Next(f.id));
+    let f = l.wait("a new password's", |e| match e {
+        Event::Field(f) => Some(f.clone()),
+        _ => None,
+    });
+    l.check("looks for none", f.login.is_none(), &f);
+    l.send(Cmd::Done(f.id));
     l.open(&format!("{base}/framed.html"));
     l.send(Cmd::Click(60, 60));
     let f = l.wait("a field in another site's frame opens", |e| match e {

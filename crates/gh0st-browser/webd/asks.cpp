@@ -73,10 +73,13 @@ bool Web::login(WebKitAuthenticationRequest *r)
     default:
         return false;
     }
+    WebKitSecurityOrigin *o = webkit_authentication_request_get_security_origin(r);
+    bool safe = !g_strcmp0(webkit_security_origin_get_protocol(o), "https");
+    webkit_security_origin_unref(o);
     g_object_ref(r);
     ask(webkit_authentication_request_is_retry(r) ? "again" : "login",
         cut(webkit_authentication_request_get_host(r), TEXT_MAX),
-        cut(webkit_authentication_request_get_realm(r), TEXT_MAX), "",
+        cut(webkit_authentication_request_get_realm(r), TEXT_MAX), safe ? "https" : "",
         [r](bool yes, const std::string &name, const std::string &secret) {
             if (yes) {
                 WebKitCredential *c = webkit_credential_new(name.c_str(), secret.c_str(),

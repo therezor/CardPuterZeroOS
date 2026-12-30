@@ -12,14 +12,17 @@ use gh0st_app::frames::SCREEN_PX;
 use gh0st_app::gfx::{Canvas, Rect, Theme};
 use gh0st_app::media::Picture;
 use gh0st_app::prelude::*;
+use gh0st_app::secret::Keyring;
 use gh0st_ui::widgets;
 use std::collections::VecDeque;
 use std::path::PathBuf;
 
 mod asks;
+mod logins;
 mod tab_list;
 
 use asks::{Ask, Asks};
+use logins::Logins;
 
 const GO: u32 = 1;
 const OUT: u32 = 2;
@@ -214,6 +217,7 @@ pub struct Browser {
     /// The tab the helper still has, when another is current.
     from: Option<u32>,
     asks: Asks,
+    logins: Logins,
     /// What Find looks for, while its matches are marked.
     finding: Option<String>,
     find_text: String,
@@ -245,6 +249,14 @@ impl Browser {
         Browser::with(Source::from_env(), None, None)
     }
 
+    /// With this keyring in place of the session bus's.
+    pub fn keyring(self, ring: Keyring) -> Browser {
+        Browser {
+            logins: Logins::over(ring),
+            ..self
+        }
+    }
+
     /// Over `source`, remembering in `dir`, or in the app's data folder
     /// with none, and opening `url` first.
     pub fn with(source: Source, dir: Option<PathBuf>, url: Option<&str>) -> Browser {
@@ -273,6 +285,7 @@ impl Browser {
             tabs: Tabs::default(),
             from: None,
             asks: Asks::default(),
+            logins: Logins::default(),
             finding: None,
             find_text: String::new(),
             copying: false,
@@ -512,6 +525,7 @@ impl Browser {
                 }
             }
             Key::Tab => {
+                self.typed_login();
                 self.send(Cmd::Next(id));
             }
             // A page's own list under its field: the keys go there.
@@ -527,6 +541,7 @@ impl Browser {
                     self.send(set);
                 }
                 Some(Edit::Submit) => {
+                    self.typed_login();
                     self.send(Cmd::Go(id));
                     self.typing = None;
                     cx.redraw();
@@ -537,6 +552,7 @@ impl Browser {
     }
 
     fn typing_done(&mut self, cx: &Cx) {
+        self.typed_login();
         if let Some(t) = self.typing.take() {
             self.send(Cmd::Done(t.field.id));
             self.point(t.field.at, cx);
@@ -759,6 +775,7 @@ impl Browser {
                 }
                 if done {
                     self.save_tabs(cx);
+                    self.offer_login(true, cx);
                 }
             }
             Event::Nav { back, forward } => {
@@ -801,6 +818,7 @@ impl Browser {
                 {
                     t.parts.push_str(&text);
                     if !more {
+                        let first = !t.ready;
                         let s = std::mem::take(&mut t.parts);
                         // An answer to an older text: a newer one is on
                         // its way there.
@@ -808,6 +826,9 @@ impl Browser {
                             t.set(&s);
                         }
                         t.ready = true;
+                        if first {
+                            self.fill(true, cx);
+                        }
                     }
                 }
             }
@@ -1476,8 +1497,13 @@ impl Page for Browser {
     }
 
     fn answer(&mut self, id: u32, answer: Answer, cx: &mut Cx) {
+        if id == logins::KEEP {
+            self.login_answered(matches!(answer, Answer::Yes(_)), cx);
+            return self.show_ask(cx);
+        }
         if id != FIND_TEXT {
-            return self.ask_answered(id, answer, cx);
+            self.ask_answered(id, answer, cx);
+            return self.offer_login(false, cx);
         }
         if let Answer::Yes(t) = answer
             && !t.is_empty()
@@ -1629,6 +1655,9 @@ impl Page for Browser {
     }
 
     fn ready(&mut self, watch: Watch, cx: &mut Cx) {
+        if self.ring_said(watch, cx) {
+            return cx.redraw();
+        }
         if self.watch != Some(watch) {
             return;
         }
