@@ -102,6 +102,46 @@ pub enum Cmd {
     Key(String),
     /// Behind another app (false) nothing runs.
     Front(bool),
+    /// The answer to an `Ask`: yes or no, a text, and a password.
+    Answer {
+        id: u32,
+        yes: bool,
+        text: String,
+        secret: String,
+    },
+    /// The option taken from a `Choice`, or none.
+    Pick {
+        id: u32,
+        item: Option<u32>,
+    },
+    /// The files for an `Upload`, or none.
+    Files {
+        id: u32,
+        paths: Vec<String>,
+    },
+    /// Marks a text on the page; an empty one ends it.
+    Find(String),
+    /// The next match, or the one before.
+    FindNext(bool),
+    /// Where the link at a place goes.
+    Link(i32, i32),
+    /// Ends a download that runs.
+    Cancel(u32),
+    /// Keeps the page as tab `from`, and shows tab `to`: as it was left, or
+    /// else at `url`; with no `url`, an empty one. A private tab shares
+    /// nothing with the others.
+    Tab {
+        from: u32,
+        to: u32,
+        private: bool,
+        url: String,
+    },
+    /// Keeps the page as a tab, and ends.
+    Sleep(u32),
+    /// A tab was closed.
+    Shut(u32),
+    /// The sites laid out as on a computer.
+    Sites(Vec<String>),
     Quit,
 }
 
@@ -175,6 +215,51 @@ impl Cmd {
             Cmd::Done(id) => one(vec![s("done"), id.to_string()]),
             Cmd::Key(k) => one(vec![s("key"), esc(k)]),
             Cmd::Front(f) => one(vec![s("front"), on(*f)]),
+            Cmd::Answer {
+                id,
+                yes,
+                text,
+                secret,
+            } => one(vec![
+                s("answer"),
+                id.to_string(),
+                on(*yes),
+                esc(text),
+                esc(secret),
+            ]),
+            Cmd::Pick { id, item } => one(vec![
+                s("pick"),
+                id.to_string(),
+                item.map_or(s("none"), |i| i.to_string()),
+            ]),
+            Cmd::Files { id, paths } => {
+                let mut v = vec![s("files"), id.to_string()];
+                v.extend(paths.iter().map(|p| esc(p)));
+                one(v)
+            }
+            Cmd::Find(t) => one(vec![s("find"), esc(t)]),
+            Cmd::FindNext(on_) => one(vec![s("findnext"), on(*on_)]),
+            Cmd::Link(x, y) => one(vec![s("link"), x.to_string(), y.to_string()]),
+            Cmd::Cancel(id) => one(vec![s("cancel"), id.to_string()]),
+            Cmd::Tab {
+                from,
+                to,
+                private,
+                url,
+            } => one(vec![
+                s("tab"),
+                from.to_string(),
+                to.to_string(),
+                on(*private),
+                esc(url),
+            ]),
+            Cmd::Sleep(id) => one(vec![s("sleep"), id.to_string()]),
+            Cmd::Shut(id) => one(vec![s("shut"), id.to_string()]),
+            Cmd::Sites(h) => {
+                let mut v = vec![s("sites")];
+                v.extend(h.iter().map(|h| esc(h)));
+                one(v)
+            }
             Cmd::Quit => one(vec![s("quit")]),
         }
     }
@@ -219,6 +304,33 @@ impl Cmd {
             "done" => Cmd::Done(id(1)?),
             "key" => Cmd::Key(unesc(f.get(1)?)),
             "front" => Cmd::Front(yes(1)),
+            "answer" => Cmd::Answer {
+                id: id(1)?,
+                yes: yes(2),
+                text: unesc(f.get(3)?),
+                secret: unesc(f.get(4)?),
+            },
+            "pick" => Cmd::Pick {
+                id: id(1)?,
+                item: id(2),
+            },
+            "files" => Cmd::Files {
+                id: id(1)?,
+                paths: f[2..].iter().map(|p| unesc(p)).collect(),
+            },
+            "find" => Cmd::Find(unesc(f.get(1)?)),
+            "findnext" => Cmd::FindNext(yes(1)),
+            "link" => Cmd::Link(int(1)?, int(2)?),
+            "cancel" => Cmd::Cancel(id(1)?),
+            "tab" => Cmd::Tab {
+                from: id(1)?,
+                to: id(2)?,
+                private: yes(3),
+                url: unesc(f.get(4)?),
+            },
+            "sleep" => Cmd::Sleep(id(1)?),
+            "shut" => Cmd::Shut(id(1)?),
+            "sites" => Cmd::Sites(f[1..].iter().map(|h| unesc(h)).collect()),
             "quit" => Cmd::Quit,
             _ => return None,
         };
@@ -257,6 +369,11 @@ pub enum FieldKind {
     Url,
     Phone,
     Search,
+    Date,
+    Time,
+    Month,
+    Week,
+    DateTime,
 }
 
 impl FieldKind {
@@ -270,7 +387,24 @@ impl FieldKind {
             FieldKind::Url => "url",
             FieldKind::Phone => "tel",
             FieldKind::Search => "search",
+            FieldKind::Date => "date",
+            FieldKind::Time => "time",
+            FieldKind::Month => "month",
+            FieldKind::Week => "week",
+            FieldKind::DateTime => "datetime",
         }
+    }
+
+    /// How a date or a time is written, as the page reads it.
+    pub fn pattern(self) -> Option<&'static str> {
+        Some(match self {
+            FieldKind::Date => "2027-12-31",
+            FieldKind::Time => "18:30",
+            FieldKind::Month => "2027-12",
+            FieldKind::Week => "2027-W52",
+            FieldKind::DateTime => "2027-12-31T18:30",
+            _ => return None,
+        })
     }
 
     pub fn from_word(s: &str) -> FieldKind {
@@ -282,6 +416,11 @@ impl FieldKind {
             "url" => FieldKind::Url,
             "tel" => FieldKind::Phone,
             "search" => FieldKind::Search,
+            "date" => FieldKind::Date,
+            "time" => FieldKind::Time,
+            "month" => FieldKind::Month,
+            "week" => FieldKind::Week,
+            "datetime" => FieldKind::DateTime,
             _ => FieldKind::Text,
         }
     }
@@ -300,6 +439,54 @@ pub struct Field {
     /// Another field follows, for Tab.
     pub more: bool,
     pub at: Place,
+}
+
+/// What a page wants answered.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AskKind {
+    /// A message: nothing to choose.
+    Alert,
+    Confirm,
+    /// A line of text.
+    Prompt,
+    /// It would lose what was typed.
+    Leave,
+    /// A site's own name and password. The text is what it calls itself.
+    Login,
+    /// The same, after a wrong one.
+    LoginAgain,
+    /// A file to save. The text is its name, the value its size.
+    Save,
+}
+
+impl AskKind {
+    const ALL: [(AskKind, &'static str); 7] = [
+        (AskKind::Alert, "alert"),
+        (AskKind::Confirm, "confirm"),
+        (AskKind::Prompt, "prompt"),
+        (AskKind::Leave, "leave"),
+        (AskKind::Login, "login"),
+        (AskKind::LoginAgain, "again"),
+        (AskKind::Save, "save"),
+    ];
+
+    pub fn word(self) -> &'static str {
+        let found = AskKind::ALL.iter().find(|(k, _)| *k == self);
+        found.map_or("alert", |(_, w)| w)
+    }
+
+    pub fn from_word(s: &str) -> Option<AskKind> {
+        AskKind::ALL.iter().find(|(_, w)| *w == s).map(|(k, _)| *k)
+    }
+}
+
+/// How a download goes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Got {
+    /// So many percent.
+    Part(u8),
+    Done,
+    Failed,
 }
 
 /// Why a page didn't load.
@@ -407,6 +594,46 @@ pub enum Event {
     Crashed {
         memory: bool,
     },
+    /// The page waits for a `Cmd::Answer`.
+    Ask {
+        id: u32,
+        kind: AskKind,
+        /// Who asks.
+        host: String,
+        text: String,
+        value: String,
+    },
+    /// A list to pick one from, for a `Cmd::Pick`. Its `n` options follow.
+    Choice {
+        id: u32,
+        n: u32,
+    },
+    Item {
+        id: u32,
+        n: u32,
+        /// It is the one set now.
+        now: bool,
+        text: String,
+    },
+    /// The page took its list away.
+    Unpick(u32),
+    /// The page wants files, for a `Cmd::Files`: MIME types and `.ext`s.
+    Upload {
+        id: u32,
+        many: bool,
+        types: Vec<String>,
+    },
+    Download {
+        id: u32,
+        got: Got,
+    },
+    /// How many places a text was found in.
+    Found(u32),
+    /// The answer to `Cmd::Link`: an address, or empty.
+    Link(String),
+    /// The page is laid out as on a computer, or for a phone: its site's
+    /// choice.
+    Desktop(bool),
 }
 
 impl Event {
@@ -463,6 +690,46 @@ impl Event {
             Event::Gone(id) => vec![s("gone"), id.to_string()],
             Event::Secure(b) => vec![s("secure"), on(*b)],
             Event::Crashed { memory } => vec![s("crashed"), on(*memory)],
+            Event::Ask {
+                id,
+                kind,
+                host,
+                text,
+                value,
+            } => vec![
+                s("ask"),
+                id.to_string(),
+                s(kind.word()),
+                esc(host),
+                esc(text),
+                esc(value),
+            ],
+            Event::Choice { id, n } => vec![s("choice"), id.to_string(), n.to_string()],
+            Event::Item { id, n, now, text } => vec![
+                s("item"),
+                id.to_string(),
+                n.to_string(),
+                on(*now),
+                esc(text),
+            ],
+            Event::Unpick(id) => vec![s("unpick"), id.to_string()],
+            Event::Upload { id, many, types } => {
+                let mut v = vec![s("upload"), id.to_string(), on(*many)];
+                v.extend(types.iter().map(|t| esc(t)));
+                v
+            }
+            Event::Download { id, got } => vec![
+                s("download"),
+                id.to_string(),
+                match got {
+                    Got::Part(p) => p.to_string(),
+                    Got::Done => s("done"),
+                    Got::Failed => s("failed"),
+                },
+            ],
+            Event::Found(n) => vec![s("found"), n.to_string()],
+            Event::Link(u) => vec![s("link"), esc(u)],
+            Event::Desktop(b) => vec![s("desktop"), on(*b)],
         }
     }
 
@@ -530,6 +797,40 @@ impl Event {
             "gone" => Event::Gone(id(1)?),
             "secure" => Event::Secure(yes(1)),
             "crashed" => Event::Crashed { memory: yes(1) },
+            "ask" => Event::Ask {
+                id: id(1)?,
+                kind: AskKind::from_word(f.get(2)?)?,
+                host: text(3)?,
+                text: text(4)?,
+                value: text(5).unwrap_or_default(),
+            },
+            "choice" => Event::Choice {
+                id: id(1)?,
+                n: id(2)?,
+            },
+            "item" => Event::Item {
+                id: id(1)?,
+                n: id(2)?,
+                now: yes(3),
+                text: text(4)?,
+            },
+            "unpick" => Event::Unpick(id(1)?),
+            "upload" => Event::Upload {
+                id: id(1)?,
+                many: yes(2),
+                types: f.iter().skip(3).map(|t| unesc(t)).collect(),
+            },
+            "download" => Event::Download {
+                id: id(1)?,
+                got: match f.get(2)?.as_str() {
+                    "done" => Got::Done,
+                    "failed" => Got::Failed,
+                    p => Got::Part(p.parse::<u8>().ok()?.min(100)),
+                },
+            },
+            "found" => Event::Found(id(1)?),
+            "link" => Event::Link(text(1)?),
+            "desktop" => Event::Desktop(yes(1)),
             _ => return None,
         })
     }
@@ -598,6 +899,37 @@ mod tests {
             Event::Gone(3),
             Event::Secure(true),
             Event::Crashed { memory: true },
+            Event::Ask {
+                id: 1,
+                kind: AskKind::LoginAgain,
+                host: "a.b".into(),
+                text: "Staff\tonly".into(),
+                value: String::new(),
+            },
+            Event::Choice { id: 2, n: 1 },
+            Event::Item {
+                id: 2,
+                n: 0,
+                now: true,
+                text: "One\n".into(),
+            },
+            Event::Unpick(2),
+            Event::Upload {
+                id: 3,
+                many: true,
+                types: vec!["image/*".into(), ".txt".into()],
+            },
+            Event::Download {
+                id: 4,
+                got: Got::Part(40),
+            },
+            Event::Download {
+                id: 4,
+                got: Got::Failed,
+            },
+            Event::Found(12),
+            Event::Link(String::new()),
+            Event::Desktop(true),
         ] {
             assert_eq!(Event::parse(&e.fields()), Some(e));
         }
@@ -636,6 +968,39 @@ mod tests {
             Cmd::Done(2),
             Cmd::Key("Up".into()),
             Cmd::Front(false),
+            Cmd::Answer {
+                id: 1,
+                yes: true,
+                text: "me\t".into(),
+                secret: "p%q".into(),
+            },
+            Cmd::Pick {
+                id: 2,
+                item: Some(4),
+            },
+            Cmd::Pick { id: 2, item: None },
+            Cmd::Files {
+                id: 3,
+                paths: vec!["/a b".into(), "/c\nd".into()],
+            },
+            Cmd::Files {
+                id: 3,
+                paths: vec![],
+            },
+            Cmd::Find("two words".into()),
+            Cmd::FindNext(true),
+            Cmd::Link(4, 5),
+            Cmd::Cancel(6),
+            Cmd::Tab {
+                from: 1,
+                to: 2,
+                private: true,
+                url: "https://a.org/".into(),
+            },
+            Cmd::Sleep(2),
+            Cmd::Shut(2),
+            Cmd::Sites(vec!["a.org".into()]),
+            Cmd::Sites(vec![]),
             Cmd::Quit,
         ] {
             let p = c.packets();

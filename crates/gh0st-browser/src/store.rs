@@ -4,6 +4,7 @@
 
 use crate::address::{host, is_web, short};
 use crate::proto::{esc, unesc};
+use crate::tabs::Tab;
 use std::io::Write;
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
@@ -12,6 +13,8 @@ const VISITS_MAX: usize = 500;
 const TITLE_MAX: usize = 200;
 /// Longer addresses are data, not places.
 const URL_MAX: usize = 2000;
+/// Sites kept as on a computer: the list goes to the helper in one packet.
+const SITES_MAX: usize = 60;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Visit {
@@ -40,6 +43,8 @@ pub struct Store {
     /// Newest first.
     visits: Vec<Visit>,
     marks: Vec<Mark>,
+    /// Sites laid out as on a computer.
+    wide: Vec<String>,
 }
 
 fn cut(s: &str, max: usize) -> String {
@@ -93,10 +98,64 @@ impl Store {
             })
             .filter(|m| is_web(&m.url))
             .collect();
+        let wide = read("sites").lines().map(unesc).take(SITES_MAX).collect();
         Store {
             dir: Some(dir),
             visits,
             marks,
+            wide,
+        }
+    }
+
+    /// The tabs of the last run. Private ones were never written.
+    pub fn tabs(&self) -> Vec<Tab> {
+        let text = self
+            .dir
+            .as_ref()
+            .and_then(|d| std::fs::read_to_string(d.join("tabs")).ok())
+            .unwrap_or_default();
+        text.lines()
+            .filter_map(|l| {
+                let mut f = l.split('\t');
+                Some(Tab {
+                    id: f.next()?.parse().ok()?,
+                    url: unesc(f.next()?),
+                    title: unesc(f.next()?),
+                    private: false,
+                })
+            })
+            .filter(|t| is_web(&t.url))
+            .collect()
+    }
+
+    pub fn save_tabs(&self, tabs: &[Tab]) {
+        if let Some(d) = &self.dir {
+            let text: String = tabs
+                .iter()
+                .filter(|t| !t.private && is_web(&t.url) && t.url.len() <= URL_MAX)
+                .map(|t| {
+                    let title = cut(&t.title, TITLE_MAX);
+                    format!("{}\t{}\t{}\n", t.id, esc(&t.url), esc(&title))
+                })
+                .collect();
+            write(&d.join("tabs"), &text);
+        }
+    }
+
+    pub fn wide(&self) -> &[String] {
+        &self.wide
+    }
+
+    /// A site's layout: as on a computer, or for a phone.
+    pub fn set_wide(&mut self, site: &str, on: bool) {
+        self.wide.retain(|s| s != site);
+        if on && !site.is_empty() {
+            self.wide.insert(0, site.to_string());
+            self.wide.truncate(SITES_MAX);
+        }
+        if let Some(d) = &self.dir {
+            let text: String = self.wide.iter().map(|s| esc(s) + "\n").collect();
+            write(&d.join("sites"), &text);
         }
     }
 
@@ -270,6 +329,31 @@ mod tests {
         assert_eq!(s.marks()[0].title, "b.org");
         let m = std::fs::metadata(d.join("history")).unwrap().permissions();
         assert_eq!(m.mode() & 0o777, 0o600);
+    }
+
+    #[test]
+    fn tabs_and_sites_come_back_but_private_ones() {
+        let d = dir("tabs");
+        let mut s = Store::load(d.clone());
+        let tab = |id, url: &str, private| Tab {
+            id,
+            url: url.into(),
+            title: "T\tt".into(),
+            private,
+        };
+        s.save_tabs(&[
+            tab(1, "https://a.org/", false),
+            tab(2, "https://secret.org/", true),
+            tab(3, "", false),
+        ]);
+        s.set_wide("b.org", true);
+        s.set_wide("a.org", true);
+        s.set_wide("b.org", false);
+        let s = Store::load(d.clone());
+        assert_eq!(s.tabs(), [tab(1, "https://a.org/", false)]);
+        assert_eq!(s.wide(), ["a.org"]);
+        let raw = std::fs::read_to_string(d.join("tabs")).unwrap();
+        assert!(!raw.contains("secret"));
     }
 
     #[test]

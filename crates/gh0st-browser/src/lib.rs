@@ -12,3 +12,4 @@ pub mod fake;
 pub mod helper;
 pub mod proto;
 pub mod store;
+pub mod tabs;

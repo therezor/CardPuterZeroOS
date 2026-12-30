@@ -98,6 +98,64 @@ fn each_scene(mut each: impl FnMut(&str, &mut Driver)) {
     ] {
         each(name, &mut at(name, Some(url)));
     }
+    for (n, name) in [
+        "30-alert",
+        "31-confirm",
+        "32-prompt",
+        "33-login",
+        "34-leave",
+        "35-list",
+        "",
+        "36-save",
+    ]
+    .iter()
+    .enumerate()
+    {
+        if name.is_empty() {
+            continue;
+        }
+        let mut d = at(name, Some("https://asks.test/"));
+        for _ in 0..n + 2 {
+            d.keys("x").pump(30);
+        }
+        d.keys("enter").pump(60);
+        each(name, &mut d);
+        if *name == "33-login" {
+            d.keys("type me\nenter");
+            each("33-login-password", &mut d);
+        }
+        if *name == "36-save" {
+            d.keys("enter").pump(60);
+            each("37-saving", &mut d);
+        }
+    }
+    let mut d = at("date", Some("https://asks.test/"));
+    d.keys("x").pump(60).keys("enter").pump(60);
+    each("38-date", &mut d);
+
+    let mut d = at("find", Some("https://news.test/"));
+    d.keys("ctrl+f");
+    each("40-find", &mut d);
+    d.keys("type part\nenter").pump(60);
+    each("41-found", &mut d);
+
+    let mut d = at("tabs", Some("https://news.test/"));
+    for u in ["form.test", "wiki.test/Cardputer"] {
+        d.keys("t\nn").pump(30);
+        d.keys(&format!("type {u}\nenter")).pump(120);
+    }
+    d.keys("t\np")
+        .pump(30)
+        .keys("type bank.test\nenter")
+        .pump(120);
+    d.keys("t");
+    each("42-tabs", &mut d);
+    d.keys("8");
+    each("43-tabs-menu", &mut d);
+    let mut d = at("menu", Some("https://news.test/"));
+    d.keys("8\ndown\ndown\ndown\ndown\ndown\ndown\ndown");
+    each("44-menu-more", &mut d);
+
     let mut d = Driver::new(Browser::with(
         Source::Missing,
         Some(data("missing")),

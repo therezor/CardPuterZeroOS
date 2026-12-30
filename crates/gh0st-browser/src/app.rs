@@ -6,6 +6,8 @@ use crate::cursor::{self, Cursor};
 use crate::helper::{Helper, Source};
 use crate::proto::{Cmd, Dir, Event, Fail, Field, FieldKind, Place, Spot, VERSION};
 use crate::store::{Hit, Store};
+use crate::tabs::Tabs;
+use gh0st_app::Pick;
 use gh0st_app::frames::SCREEN_PX;
 use gh0st_app::gfx::{Canvas, Rect, Theme};
 use gh0st_app::media::Picture;
@@ -13,6 +15,11 @@ use gh0st_app::prelude::*;
 use gh0st_ui::widgets;
 use std::collections::VecDeque;
 use std::path::PathBuf;
+
+mod asks;
+mod tab_list;
+
+use asks::{Ask, Asks};
 
 const GO: u32 = 1;
 const OUT: u32 = 2;
@@ -29,6 +36,25 @@ const DESKTOP: u32 = 12;
 const ENGINE: u32 = 13;
 const FORGET: u32 = 14;
 const LONG_DONE: u32 = 15;
+const TABS: u32 = 16;
+const NEW_TAB: u32 = 17;
+const PRIVATE_TAB: u32 = 18;
+const CLOSE_TAB: u32 = 19;
+const FIND: u32 = 20;
+const PREVIOUS: u32 = 21;
+const OPEN_NEW: u32 = 22;
+const COPY_LINK: u32 = 23;
+const COPY: u32 = 24;
+const KEYS: u32 = 25;
+const SAVED: u32 = 26;
+const STOP_SAVING: u32 = 27;
+/// An option from a page's own list.
+const PICKED: u32 = 28;
+
+/// The dialog that asks what to find.
+const FIND_TEXT: u32 = 1;
+/// The folder downloads go to, in the user's home.
+const DOWNLOADS: &str = "Downloads";
 
 const ENGINE_KEY: &str = "gh0st.browser.search";
 const SIZE_KEY: &str = "gh0st.browser.text";
@@ -54,6 +80,7 @@ enum View {
     Go,
     /// The web page.
     Web,
+    Tabs,
 }
 
 /// What is known of the page in front.
@@ -72,6 +99,8 @@ struct Doc {
     max: i32,
     /// A picture of it has come.
     drawn: bool,
+    /// The helper doesn't have it: it loads when it is looked at.
+    asleep: bool,
 }
 
 /// A field of the page, open for typing.
@@ -181,6 +210,17 @@ pub struct Browser {
     mark: Option<Timer>,
     typing: Option<Typing>,
     size: usize,
+    tabs: Tabs,
+    /// The tab the helper still has, when another is current.
+    from: Option<u32>,
+    asks: Asks,
+    /// What Find looks for, while its matches are marked.
+    finding: Option<String>,
+    find_text: String,
+    /// The next link the helper names is to be copied, not opened.
+    copying: bool,
+    /// Every key goes to the page.
+    keys: bool,
     desktop: bool,
     /// A desktop page fills the screen's width; Enter looks closer.
     overview: bool,
@@ -228,6 +268,13 @@ impl Browser {
             mark: None,
             typing: None,
             size: SIZE_100,
+            tabs: Tabs::default(),
+            from: None,
+            asks: Asks::default(),
+            finding: None,
+            find_text: String::new(),
+            copying: false,
+            keys: false,
             desktop: false,
             overview: false,
             engine: address::ENGINES[0],
@@ -256,6 +303,7 @@ impl Browser {
         if self.helper.is_some() {
             return;
         }
+        let _ = std::fs::remove_dir_all(self.uploads(cx));
         let px = (self.screen.0 * self.screen.1) as usize;
         match Helper::start(&self.source, px.max(SCREEN_PX)) {
             Ok(h) => {
@@ -273,9 +321,10 @@ impl Browser {
                 if self.size != SIZE_100 {
                     self.send(Cmd::TextSize(SIZES[self.size]));
                 }
-                if self.desktop {
-                    self.send(Cmd::Desktop(true));
-                }
+                self.send(Cmd::Sites(self.store.wide().to_vec()));
+                (self.desktop, self.overview) = (false, false);
+                // It starts with an empty page, and no tab.
+                self.from = Some(0);
             }
             Err(e) => {
                 eprintln!("gh0st-browser: the helper: {e}");
@@ -293,6 +342,9 @@ impl Browser {
             return;
         }
         self.typing = None;
+        self.asks = Asks::default();
+        self.finding = None;
+        self.doc.asleep = true;
         self.jumps.clear();
         self.stale = 0;
         self.spot = None;
@@ -313,7 +365,42 @@ impl Browser {
         self.doc.crashed = None;
         self.show_bars(true);
         self.typing = None;
+        self.finding = None;
+        self.doc.asleep = false;
+        let t = self.tabs.now_mut();
+        (t.url, t.title) = (url.to_string(), String::new());
+        let (to, private) = (t.id, t.private);
+        if let Some(from) = self.from.take() {
+            self.send(Cmd::Tab {
+                from,
+                to,
+                private,
+                url: String::new(),
+            });
+        }
         self.doc.load = self.send(Cmd::Open(url.to_string())).then_some(0);
+    }
+
+    /// Lets go of the page: the helper keeps its place and ends, and its
+    /// last picture stays. It loads again when it is looked at.
+    fn sleep(&mut self, cx: &mut Cx) {
+        if self.helper.is_none() || self.doc.asleep || self.asks.saving().is_some() {
+            return;
+        }
+        self.send(Cmd::Sleep(self.tabs.now().id));
+        if let Some(w) = self.watch.take() {
+            cx.unwatch(w);
+        }
+        self.helper = None;
+        self.typing = None;
+        self.asks = Asks::default();
+        self.finding = None;
+        self.jumps.clear();
+        self.stale = 0;
+        self.spot = None;
+        self.doc.load = None;
+        self.doc.asleep = true;
+        self.halt(cx);
     }
 
     /// Opens the address field, with the page's address in it to copy or
@@ -619,7 +706,13 @@ impl Browser {
                 if u != self.doc.url {
                     self.doc.title.clear();
                 }
+                let t = self.tabs.now_mut();
+                if t.url != u {
+                    t.title.clear();
+                    t.url.clone_from(&u);
+                }
                 self.doc.url = u;
+                self.finding = None;
                 self.doc.fail = None;
                 self.doc.crashed = None;
                 self.typing = None;
@@ -627,12 +720,19 @@ impl Browser {
                 self.forget_jumps();
                 self.show_bars(true);
             }
-            Event::Title(t) => self.doc.title = t,
+            Event::Title(t) => {
+                self.tabs.now_mut().title.clone_from(&t);
+                self.doc.title = t;
+            }
             Event::Load(p) => {
                 let done = p.is_none() && self.doc.load.is_some();
                 self.doc.load = p;
-                if done && self.doc.fail.is_none() && cx.remembers_recent() {
+                let keep = cx.remembers_recent() && !self.tabs.now().private;
+                if done && self.doc.fail.is_none() && keep {
                     self.store.visited(&self.doc.url, &self.doc.title);
+                }
+                if done {
+                    self.store.save_tabs(self.tabs.all());
                 }
             }
             Event::Nav { back, forward } => {
@@ -694,7 +794,46 @@ impl Browser {
                 self.doc.secure = s;
                 self.arrive(cx);
             }
+            Event::Ask {
+                id,
+                kind,
+                host,
+                text,
+                value,
+            } => {
+                self.halt(cx);
+                self.asked(
+                    Ask {
+                        id,
+                        kind,
+                        host,
+                        text,
+                        value,
+                    },
+                    cx,
+                );
+            }
+            Event::Choice { id, n } => {
+                self.halt(cx);
+                self.choice(id, n);
+            }
+            Event::Item { id, n, now, text } => self.item(id, n, now, text, cx),
+            Event::Unpick(id) => self.unpick(id),
+            Event::Upload { id, many, types } => {
+                self.halt(cx);
+                self.upload(id, many, types, cx);
+            }
+            Event::Download { id, got } => self.got(id, got, cx),
+            Event::Found(n) => self.found_in_page(n, cx),
+            Event::Link(u) => self.link(&u, cx),
+            Event::Desktop(on) => {
+                self.desktop = on;
+                self.overview = on;
+                self.spot = None;
+            }
             Event::Crashed { memory } => {
+                self.asks.forget();
+                self.finding = None;
                 self.doc.crashed = Some(memory);
                 self.doc.load = None;
                 self.typing = None;
@@ -711,12 +850,60 @@ impl Browser {
     fn reload(&mut self, cx: &mut Cx) {
         if self.doc.load.is_some() {
             self.send(Cmd::Stop);
+        } else if self.doc.asleep {
+            self.show_page(cx);
         } else if self.helper.is_none() || self.doc.crashed.is_some() || self.doc.fail.is_some() {
             let u = self.doc.url.clone();
             self.open(&u, cx);
         } else {
             self.send(Cmd::Reload);
         }
+    }
+
+    fn found_in_page(&mut self, n: u32, cx: &mut Cx) {
+        if self.finding.is_none() {
+            return;
+        }
+        if n == 0 {
+            self.end_find();
+            cx.toast("Not found");
+        } else {
+            cx.toast(&format!("{n} found"));
+        }
+    }
+
+    fn end_find(&mut self) {
+        if self.finding.take().is_some() {
+            self.send(Cmd::Find(String::new()));
+        }
+    }
+
+    /// Where the link under the pointer goes.
+    fn link(&mut self, url: &str, cx: &mut Cx) {
+        if !address::is_web(url) {
+            cx.toast("No link here");
+        } else if self.copying {
+            cx.copy(url.as_bytes());
+            cx.toast("Link copied");
+        } else {
+            self.new_tab(self.tabs.now().private, Some(url), cx);
+        }
+    }
+
+    fn page_key(&mut self, key: Key) {
+        let name = match key {
+            Key::Up => "Up".into(),
+            Key::Down => "Down".into(),
+            Key::Left => "Left".into(),
+            Key::Right => "Right".into(),
+            Key::Enter => "Return".into(),
+            Key::Backspace => "BackSpace".into(),
+            Key::Delete => "Delete".into(),
+            Key::Tab => "Tab".into(),
+            Key::Char(c) => c.to_string(),
+            _ => return,
+        };
+        self.send(Cmd::Key(name));
     }
 
     /// The page can be read: nothing went wrong, and there is a picture.
@@ -891,6 +1078,10 @@ impl Browser {
         widgets::text_in(c, t.f.small, label, f.name(), t.c.muted);
         let hint = if f.ready { &f.field.hint } else { "" };
         let field = Rect::new(label.x, label.bottom(), label.w, t.m.field_h);
+        let hint = match f.field.kind.pattern() {
+            Some(p) if hint.is_empty() => p,
+            _ => hint,
+        };
         let (text, masked) = (f.line.text(), f.line.is_masked());
         widgets::text_field(c, t, field, text, masked, Some(f.line.caret()), hint);
     }
@@ -913,6 +1104,7 @@ impl Page for Browser {
         }
         match self.view {
             View::Web if !self.doc.url.is_empty() => address::site(&self.doc.url),
+            View::Tabs => "Tabs",
             _ => "Browser",
         }
     }
@@ -936,12 +1128,15 @@ impl Page for Browser {
     }
 
     fn status(&self) -> Option<(&str, Tone)> {
+        if let Some(part) = self.asks.saving() {
+            return Some((part, Tone::Info));
+        }
         let plain = self.view == View::Web && self.shows() && !self.doc.secure;
         (plain && self.doc.load.is_none()).then_some(("Not secure", Tone::Warning))
     }
 
     fn typing(&self) -> bool {
-        self.view == View::Go || self.typing.is_some()
+        self.view == View::Go || self.typing.is_some() || self.keys
     }
 
     fn esc_menu(&self) -> bool {
@@ -951,7 +1146,7 @@ impl Page for Browser {
     fn can_back(&self) -> bool {
         match self.view {
             View::Go => !self.doc.url.is_empty() || self.typed(),
-            View::Web => true,
+            View::Web | View::Tabs => true,
         }
     }
 
@@ -962,6 +1157,23 @@ impl Page for Browser {
     fn bars(&self) -> Bars {
         if self.view == View::Go {
             return Bars::top().hints([("Enter", "go"), ("Tab", "edit"), ("Esc", "back")]);
+        }
+        if self.view == View::Tabs {
+            let full = self.tabs.full();
+            return Bars::top()
+                .chip(5, Chip::new("plus", "").runs(NEW_TAB).disabled(full))
+                .chip(6, Chip::new("eye-off", "").runs(PRIVATE_TAB).disabled(full))
+                .chip(7, Chip::new("x", "").runs(CLOSE_TAB));
+        }
+        if self.keys {
+            return Bars::top().float().hidden(true);
+        }
+        if self.finding.is_some() && self.typing.is_none() {
+            return Bars::top()
+                .float()
+                .chip(5, Chip::new("chevron-up", "").runs(PREVIOUS))
+                .chip(6, Chip::new("search", "").runs(FIND))
+                .chip(7, Chip::new("chevron-down", "").runs(CLICK));
         }
         if let Some(t) = &self.typing {
             if t.is_long() {
@@ -996,13 +1208,28 @@ impl Page for Browser {
     fn commands(&self, c: &mut Commands) {
         let engines = address::ENGINES.map(|e| e.name);
         let engine = Command::choice(ENGINE, "Search with", self.engine.name).options(engines);
+        if self.view == View::Tabs {
+            let some = !self.tabs.full();
+            c.add(Command::action(NEW_TAB, "New tab").keys("n").enabled(some));
+            c.add(
+                Command::action(PRIVATE_TAB, "New private tab")
+                    .keys("p")
+                    .enabled(some),
+            );
+            c.add(Command::action(CLOSE_TAB, "Close tab"));
+            return;
+        }
         if self.view == View::Go {
+            c.add(Command::action(TABS, "Tabs"));
             c.add(engine);
             c.add(
                 Command::action(FORGET, "Clear history")
                     .confirm()
                     .enabled(!self.store.visits().is_empty()),
             );
+            return;
+        }
+        if self.keys {
             return;
         }
         if self.typing.is_some() {
@@ -1013,12 +1240,14 @@ impl Page for Browser {
             );
             return;
         }
+        let click = if self.finding.is_some() {
+            "Next match"
+        } else {
+            "Open what is under the pointer"
+        };
         c.add(Command::action(GO, "Search or address").keys("/ 6"));
-        c.add(
-            Command::action(CLICK, "Open what is under the pointer")
-                .keys("Enter")
-                .keys_only(),
-        );
+        c.add(Command::action(CLICK, click).keys("Enter").keys_only());
+        c.add(Command::action(PREVIOUS, "Match before").keys_only());
         c.add(
             Command::action(PAGE_DOWN, "Page down")
                 .keys("Space PgDn")
@@ -1055,6 +1284,19 @@ impl Page for Browser {
                 .enabled(self.doc.forward),
         );
         c.add(Command::toggle(BOOKMARK, "Bookmark", self.store.is_marked(&self.doc.url)).keys("b"));
+        c.group("Tabs");
+        c.add(Command::action(TABS, "Tabs").keys("t"));
+        c.add(Command::action(OPEN_NEW, "Open link in a new tab").keys("o"));
+        c.group("Page");
+        c.add(Command::action(FIND, "Find in page").keys("Ctrl+f"));
+        c.add(Command::action(COPY, "Copy address"));
+        c.add(Command::action(COPY_LINK, "Copy link"));
+        c.add(Command::action(KEYS, "Send keys to the page"));
+        c.group("Downloads");
+        if self.asks.saving().is_some() {
+            c.add(Command::action(STOP_SAVING, "Stop download"));
+        }
+        c.add(Command::action(SAVED, "Open Downloads"));
         c.group("View");
         c.add(Command::toggle(DESKTOP, "Desktop site", self.desktop).keys("d"));
         c.group("Search");
@@ -1063,8 +1305,52 @@ impl Page for Browser {
 
     fn command(&mut self, id: u32, step: Step, cx: &mut Cx) {
         let h = self.screen.1;
+        if id == PICKED {
+            if let Step::Nth(i) = step {
+                self.chosen(Some(i));
+            }
+            return;
+        }
         match id {
-            GO => self.go(cx),
+            GO => {
+                self.end_find();
+                self.go(cx);
+            }
+            CLICK if self.finding.is_some() => {
+                self.send(Cmd::FindNext(true));
+            }
+            PREVIOUS => {
+                self.send(Cmd::FindNext(false));
+            }
+            TABS => self.show_tabs(cx),
+            NEW_TAB => self.new_tab(false, None, cx),
+            PRIVATE_TAB => self.new_tab(true, None, cx),
+            CLOSE_TAB => self.close_tab(self.list.selected(), cx),
+            FIND => {
+                self.halt(cx);
+                let d = Dialog::text("Find in page", "A word on it");
+                cx.ask(FIND_TEXT, d.value(&self.find_text).yes("find"));
+            }
+            OPEN_NEW | COPY_LINK => {
+                self.copying = id == COPY_LINK;
+                let (x, y) = self.on_page(cx);
+                self.send(Cmd::Link(x, y));
+            }
+            COPY => {
+                cx.copy(self.doc.url.as_bytes());
+                cx.toast("Address copied");
+            }
+            KEYS => {
+                self.keys = true;
+                self.spot = None;
+                cx.toast("Keys go to the page. Esc ends it.");
+            }
+            SAVED => {
+                let d = self.downloads();
+                let _ = std::fs::create_dir_all(&d);
+                cx.open_file(&d);
+            }
+            STOP_SAVING => self.stop_saving(),
             OUT => self.zoom(false, cx),
             IN => self.zoom(true, cx),
             CLICK => self.click(cx),
@@ -1087,6 +1373,9 @@ impl Page for Browser {
                 self.desktop = !self.desktop;
                 self.overview = self.desktop;
                 self.spot = None;
+                self.store
+                    .set_wide(address::host(&self.doc.url), self.desktop);
+                self.send(Cmd::Sites(self.store.wide().to_vec()));
                 self.send(Cmd::Desktop(self.desktop));
             }
             ENGINE => {
@@ -1126,6 +1415,11 @@ impl Page for Browser {
         }
         let dir = self.dir.clone().unwrap_or_else(|| cx.data_dir());
         self.store = Store::load(dir);
+        self.tabs = Tabs::from(self.store.tabs());
+        let t = self.tabs.now();
+        self.doc.asleep = !t.url.is_empty();
+        self.doc.url.clone_from(&t.url);
+        self.doc.title.clone_from(&t.title);
         self.look_up();
         // It warms up while the address is typed.
         self.start_helper(cx);
@@ -1139,13 +1433,61 @@ impl Page for Browser {
         let mut web = paths.iter().filter_map(|p| p.to_str());
         if let Some(u) = web.rfind(|u| address::is_web(u)) {
             let u = u.to_string();
-            self.open(&u, cx);
+            if self.doc.url.is_empty() || self.tabs.full() {
+                self.open(&u, cx);
+            } else {
+                self.new_tab(false, Some(&u), cx);
+            }
         }
     }
 
+    fn answer(&mut self, id: u32, answer: Answer, cx: &mut Cx) {
+        if id != FIND_TEXT {
+            return self.ask_answered(id, answer, cx);
+        }
+        if let Answer::Yes(t) = answer
+            && !t.is_empty()
+        {
+            self.find_text.clone_from(&t);
+            self.show_bars(true);
+            self.spot = None;
+            self.send(Cmd::Find(t.clone()));
+            self.finding = Some(t);
+        }
+        self.show_ask(cx);
+    }
+
+    fn picked(&mut self, pick: Pick, paths: Option<Vec<PathBuf>>, cx: &mut Cx) {
+        self.files_picked(pick, paths, cx);
+    }
+
+    fn job(&mut self, job: Job, event: JobEvent, cx: &mut Cx) {
+        self.copied(job, event, cx);
+    }
+
+    fn low_memory(&mut self, level: u8, cx: &mut Cx) {
+        // In front the page is what the user came for: it goes last.
+        if level == u8::MAX || (level >= 100 && !cx.in_front()) {
+            self.sleep(cx);
+        }
+    }
+
+    fn stop(&mut self, cx: &mut Cx) {
+        self.sleep(cx);
+    }
+
     fn key(&mut self, key: Key, cx: &mut Cx) {
-        if self.view == View::Go {
-            return self.go_key(key, cx);
+        if self.asks.listing() {
+            // Its list was left without a pick.
+            self.chosen(None);
+        }
+        match self.view {
+            View::Go => return self.go_key(key, cx),
+            View::Tabs => return self.tabs_key(key, cx),
+            View::Web => {}
+        }
+        if self.keys {
+            return self.page_key(key);
         }
         if self.typing.is_some() {
             return self.typing_key(key, cx);
@@ -1167,7 +1509,7 @@ impl Page for Browser {
         {
             cx.cancel(t);
         }
-        if !tap || self.typing() || !self.shows() {
+        if !tap || self.typing() || self.view != View::Web || !self.shows() {
             return;
         }
         if self.jumps.len() < JUMPS {
@@ -1207,10 +1549,23 @@ impl Page for Browser {
                 self.entry.set("");
                 self.look_up();
             } else if !self.doc.url.is_empty() {
-                self.view = View::Web;
+                self.show_page(cx);
             } else {
                 return true;
             }
+            return false;
+        }
+        if self.view == View::Tabs {
+            self.show_page(cx);
+            return false;
+        }
+        if self.keys {
+            self.keys = false;
+            cx.toast("Keys are yours again");
+            return false;
+        }
+        if self.finding.is_some() {
+            self.end_find();
             return false;
         }
         if self.typing.is_some() {
@@ -1233,6 +1588,9 @@ impl Page for Browser {
     fn front(&mut self, front: bool, cx: &mut Cx) {
         self.halt(cx);
         self.send(Cmd::Front(front));
+        if front && self.view == View::Web && self.doc.asleep {
+            self.show_page(cx);
+        }
     }
 
     fn ready(&mut self, watch: Watch, cx: &mut Cx) {
@@ -1286,8 +1644,10 @@ impl Page for Browser {
     }
 
     fn draw(&self, ui: &mut Ui) {
-        if self.view == View::Go {
-            return self.draw_go(ui);
+        match self.view {
+            View::Go => return self.draw_go(ui),
+            View::Tabs => return self.draw_tabs(ui),
+            View::Web => {}
         }
         if let Some(t) = self.typing.as_ref().filter(|t| t.is_long()) {
             return ui.text_area(&t.long, &t.field.hint);

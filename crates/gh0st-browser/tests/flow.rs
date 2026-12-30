@@ -160,3 +160,195 @@ fn a_menu_over_a_held_arrow_stops_the_glide() {
     d.wait(1000).pump(50);
     assert!(a == picture(&mut d));
 }
+
+/// The `asks` page with its button `n` pressed, counted from 0, and what
+/// the page heard last.
+struct Asked(Driver, PathBuf);
+
+impl Asked {
+    fn new(name: &str, n: usize) -> Asked {
+        let dir = data(name);
+        let url = Some("https://asks.test/");
+        let mut d = Driver::new(Browser::with(Source::Fake, Some(dir.clone()), url));
+        d.pump(120);
+        // A field comes before the buttons.
+        for _ in 0..n + 2 {
+            d.keys("x").pump(30);
+        }
+        d.keys("enter").pump(60);
+        Asked(d, dir)
+    }
+
+    fn keys(&mut self, k: &str) -> &mut Asked {
+        self.0.keys(k).pump(60);
+        self
+    }
+
+    fn heard(&self) -> String {
+        Store::load(self.1.clone()).tabs()[0].title.clone()
+    }
+}
+
+#[test]
+fn a_page_asks_in_our_own_dialogs() {
+    let mut a = Asked::new("alert", 0);
+    let title = a.0.dialog().map(|(t, _)| t.to_string());
+    assert_eq!(title.as_deref(), Some("asks.test"));
+    assert_eq!(a.keys("enter").heard(), "true  ");
+    assert_eq!(Asked::new("confirm", 1).keys("esc").heard(), "false  ");
+    let mut a = Asked::new("prompt", 2);
+    assert_eq!(a.keys("type ly\nenter").heard(), "true Ghostly ");
+}
+
+#[test]
+fn a_login_asks_a_name_then_a_password_and_again_after_a_wrong_one() {
+    let mut a = Asked::new("login", 3);
+    a.keys("type wrong\nenter").keys("type pw 1\nenter");
+    assert_eq!(a.heard(), "true wrong pw 1");
+    // It asks again, with the name still there.
+    for _ in 0..5 {
+        a.keys("backspace");
+    }
+    a.keys("type me\nenter").keys("type pw 2\nenter");
+    assert_eq!(a.heard(), "true me pw 2");
+    // Esc at the password gives up.
+    let mut a = Asked::new("login-esc", 3);
+    a.keys("type me\nenter").keys("esc");
+    assert_eq!(a.heard(), "false me ");
+}
+
+#[test]
+fn a_list_opens_whole_and_says_what_was_picked() {
+    let mut a = Asked::new("list", 5);
+    assert_eq!(a.keys("down\nenter").heard(), "picked Some(3)");
+    // Left with Esc, the page hears so at the next key.
+    let mut a = Asked::new("list-esc", 5);
+    assert_eq!(a.keys("esc").keys("x").heard(), "picked None");
+}
+
+#[test]
+fn files_reach_the_page_as_copies() {
+    let mut a = Asked::new("files", 6);
+    assert_eq!(a.0.picks().len(), 1);
+    let mine = a.1.join("me at sea.png");
+    std::fs::write(&mine, "x").unwrap();
+    a.0.answer_pick(Some(vec![mine])).jobs(2000).pump(60);
+    assert_eq!(a.heard(), "1 files");
+    let mut a = Asked::new("files-none", 6);
+    a.0.answer_pick(None).pump(60);
+    assert_eq!(a.heard(), "0 files");
+}
+
+#[test]
+fn a_download_asks_first_and_lands_in_downloads() {
+    let mut a = Asked::new("save", 7);
+    let title = a.0.dialog().map(|(t, _)| t.to_string());
+    assert_eq!(title.as_deref(), Some("Save Yearly report.pdf?"));
+    a.keys("enter");
+    assert_eq!(a.0.status().as_deref(), Some("40%"));
+    assert!(a.1.join("Downloads/Yearly report.pdf").exists());
+}
+
+#[test]
+fn tabs_open_switch_and_close() {
+    let dir = data("tabs");
+    let url = Some("https://news.test/");
+    let mut d = Driver::new(Browser::with(Source::Fake, Some(dir.clone()), url));
+    d.pump(120);
+    // The page between the bars.
+    let middle = |d: &mut Driver| picture(d)[320 * 45..320 * 130].to_vec();
+    let top = middle(&mut d);
+    d.keys("space").pump(60);
+    // A link into a second tab, and an address into a third.
+    d.keys("x").pump(60).keys("o").pump(120);
+    assert_eq!(d.title(), "news.test");
+    d.keys("t");
+    assert_eq!(d.title(), "Tabs");
+    d.keys("n").pump(30);
+    assert_eq!(d.title(), "Browser");
+    d.keys("type form.test\nenter").pump(120);
+    assert_eq!(d.title(), "form.test");
+    let open = |dir: &PathBuf| Store::load(dir.clone()).tabs().len();
+    let had = open(&dir);
+    assert_eq!(had, 3);
+    // Back to the first, where it was.
+    d.keys("t\nup\nup").keys("enter").pump(120).wait(1500);
+    assert!(top != middle(&mut d), "its place was kept");
+    d.keys("home").pump(60).wait(1500);
+    assert!(top == middle(&mut d), "and it is the same page");
+    d.keys("t\nbackspace").pump(60).keys("esc").pump(120);
+    assert_eq!(open(&dir), had - 1);
+    assert_ne!(d.title(), "Tabs");
+}
+
+#[test]
+fn a_private_tab_leaves_nothing_behind() {
+    let dir = data("private");
+    let mut d = Driver::new(Browser::with(Source::Fake, Some(dir.clone()), None));
+    d.pump(60).keys("type news.test\nenter").pump(120);
+    d.keys("t\np")
+        .pump(30)
+        .keys("type secret.test\nenter")
+        .pump(120);
+    assert_eq!(d.title(), "secret.test");
+    for f in ["history", "tabs"] {
+        let text = std::fs::read_to_string(dir.join(f)).unwrap();
+        assert!(
+            text.contains("news.test") && !text.contains("secret"),
+            "{f}"
+        );
+    }
+}
+
+#[test]
+fn the_tabs_of_the_last_run_load_when_looked_at() {
+    let dir = data("again");
+    let run = |url| Driver::new(Browser::with(Source::Fake, Some(dir.clone()), url));
+    run(Some("https://form.test/")).pump(120);
+    let mut d = run(None);
+    d.pump(60);
+    assert_eq!(d.title(), "Browser");
+    d.keys("esc").pump(120);
+    assert_eq!(d.title(), "form.test");
+}
+
+#[test]
+fn find_marks_steps_and_ends() {
+    let mut d = on("find", "https://news.test/");
+    d.keys("ctrl+f").keys("type part\nenter").pump(60);
+    assert!(d.toast().is_some_and(|t| t.ends_with("found")));
+    let first = picture(&mut d);
+    d.keys("enter").pump(60).wait(1500);
+    assert!(first != picture(&mut d), "it went to the next");
+    d.keys("esc").pump(30);
+    assert_eq!(d.title(), "news.test", "Esc only ends it");
+    d.keys("ctrl+f").keys("type zebra\nenter").pump(60);
+    assert_eq!(d.toast(), Some("Not found"));
+}
+
+#[test]
+fn a_site_stays_as_on_a_computer() {
+    let dir = data("wide");
+    let run = || Browser::with(Source::Fake, Some(dir.clone()), Some("https://news.test/"));
+    let mut d = Driver::new(run());
+    d.pump(120).keys("d").pump(60).wait(2500);
+    let wide = picture(&mut d);
+    drop(d);
+    assert_eq!(Store::load(dir.clone()).wide(), ["news.test"]);
+    let mut d = Driver::new(run());
+    d.pump(120).wait(2500);
+    assert!(wide == picture(&mut d));
+}
+
+#[test]
+fn short_of_memory_behind_the_page_goes_and_comes_back() {
+    let mut d = on("memory", "https://news.test/");
+    d.keys("space").pump(60).wait(2000);
+    let was = picture(&mut d);
+    d.pause().low_memory(100).pump(60);
+    assert!(was == picture(&mut d), "its last picture stays");
+    d.resume().pump(200).wait(2500);
+    assert_eq!(d.title(), "news.test");
+    d.keys("x").pump(60).keys("6").pump(30);
+    assert_eq!(d.title(), "Browser");
+}

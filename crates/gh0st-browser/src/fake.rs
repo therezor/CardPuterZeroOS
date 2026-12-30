@@ -2,11 +2,12 @@
 //! makes up. Tests, mockups and `--sim` runs use it, so a host needs no
 //! WebKit. What an address shows comes from its host: `form` has fields,
 //! `offline`, `nowhere` and `unsafe` fail, `heavy` runs out of memory,
-//! `slow` never finishes, and `crash` ends the helper.
+//! `slow` never finishes, `crash` ends the helper, and `asks` has a button
+//! for everything a page can ask.
 
 use crate::address::host;
 use crate::helper::SLOTS;
-use crate::proto::{Cmd, Dir, Event, Fail, Field, FieldKind, Place, Spot, VERSION};
+use crate::proto::{AskKind, Cmd, Dir, Event, Fail, Field, FieldKind, Got, Place, Spot, VERSION};
 use gh0st_app::frames::Ring;
 use gh0st_app::sidecar::Link;
 use gh0st_core::rt;
@@ -14,6 +15,7 @@ use gh0st_ui::color::hex;
 use gh0st_ui::font::Font;
 use gh0st_ui::text::wrap;
 use gh0st_ui::{Canvas, Rect, Theme};
+use std::collections::HashMap;
 
 /// How far past the screen a jump looks, and scrolls to.
 const REACH: i32 = 80;
@@ -51,11 +53,35 @@ struct Fake {
     field: Option<(u32, usize)>,
     ids: u32,
     parts: String,
+    /// Tabs not in front: where each was.
+    kept: HashMap<u32, (Vec<String>, usize, i32)>,
+    sites: Vec<String>,
+    found: usize,
     theme: Theme,
 }
 
+/// What the `asks` page's buttons do, by the word in their address.
+const ASKS: [(&str, &str); 8] = [
+    ("Say hello", "alert"),
+    ("Delete it", "confirm"),
+    ("Your name", "prompt"),
+    ("Members", "login"),
+    ("Leave", "leave"),
+    ("Country", "choice"),
+    ("Send a photo", "upload"),
+    ("Get the file", "save"),
+];
+const COUNTRIES: [&str; 9] = [
+    "Austria", "Belgium", "Croatia", "Denmark", "Estonia", "Finland", "Greece", "Hungary",
+    "Iceland",
+];
+
 fn s(t: &str) -> String {
     t.to_string()
+}
+
+fn field_of(k: FieldKind, label: &str, hint: &str) -> Block {
+    Block::Field(k, s(label), s(hint), String::new())
 }
 
 fn page_of(url: &str) -> (String, Vec<Block>) {
@@ -81,6 +107,14 @@ fn page_of(url: &str) -> (String, Vec<Block>) {
                 Block::Button(s("Send"), s("https://news.test/thanks")),
             ],
         );
+    }
+    if h.starts_with("asks") {
+        let mut v = vec![
+            Block::Head(s("Ask me")),
+            field_of(FieldKind::Date, "Born", ""),
+        ];
+        v.extend(ASKS.map(|(t, w)| Block::Button(s(t), format!("do:{w}"))));
+        return (s("Ask me"), v);
     }
     if let Some(q) = url.split_once("?q=").map(|(_, q)| q.replace('+', " ")) {
         let mut v = vec![Block::Field(
@@ -147,6 +181,9 @@ pub fn serve(link: Link, ring: Ring) {
         field: None,
         ids: 0,
         parts: String::new(),
+        kept: HashMap::new(),
+        sites: Vec::new(),
+        found: 0,
         theme: Theme::default(),
     };
     loop {
@@ -231,6 +268,12 @@ impl Fake {
         self.field = None;
         if h.starts_with("crash") {
             return false;
+        }
+        let wide = self.sites.contains(&h);
+        if wide != self.desktop {
+            self.desktop = wide;
+            self.look = None;
+            self.say(Event::Desktop(wide));
         }
         self.say(Event::Url(url.clone()));
         self.say(Event::Secure(url.starts_with("https:")));
@@ -467,6 +510,10 @@ impl Fake {
         let (px, py) = self.spot(x, y);
         let hit = self.lay().0.iter().position(|r| r.contains(px, py));
         match hit.map(|i| (i, self.page[i].clone())) {
+            Some((_, Block::Button(_, u))) if u.starts_with("do:") => {
+                self.ask(&u[3..]);
+                true
+            }
             Some((_, Block::Link(_, u) | Block::Button(_, u))) => self.visit(u),
             Some((i, Block::Field(..))) => {
                 self.open_field(i);
@@ -474,6 +521,53 @@ impl Fake {
             }
             _ => true,
         }
+    }
+
+    fn ask(&mut self, what: &str) {
+        self.ids += 1;
+        let id = self.ids;
+        let (kind, text, value) = match what {
+            "alert" => (AskKind::Alert, "Hello from the page.", ""),
+            "confirm" => (AskKind::Confirm, "Delete this for good?", ""),
+            "prompt" => (AskKind::Prompt, "What is your name?", "Ghost"),
+            "login" => (AskKind::Login, "Members only", ""),
+            "leave" => (AskKind::Leave, "", ""),
+            "save" => (AskKind::Save, "../Yearly report.pdf", "2411724"),
+            "choice" => {
+                let n = COUNTRIES.len() as u32;
+                self.say(Event::Choice { id, n });
+                for (n, t) in COUNTRIES.iter().enumerate() {
+                    self.say(Event::Item {
+                        id,
+                        n: n as u32,
+                        now: n == 2,
+                        text: s(t),
+                    });
+                }
+                return;
+            }
+            _ => {
+                return self.say(Event::Upload {
+                    id,
+                    many: false,
+                    types: vec![s("image/*")],
+                });
+            }
+        };
+        self.say(Event::Ask {
+            id,
+            kind,
+            host: host(self.url()).to_string(),
+            text: s(text),
+            value: s(value),
+        });
+    }
+
+    /// The page says what it heard: its title is the last answer.
+    fn heard(&self, what: String) {
+        self.say(Event::Title(what));
+        self.say(Event::Load(Some(99)));
+        self.say(Event::Load(None));
     }
 
     fn step_field(&mut self, id: u32, on: bool) {
@@ -568,6 +662,85 @@ impl Fake {
             Cmd::Next(id) => self.step_field(id, true),
             Cmd::Prev(id) => self.step_field(id, false),
             Cmd::Done(_) => self.field = None,
+            Cmd::Answer {
+                id,
+                yes,
+                text,
+                secret,
+            } => {
+                if text.ends_with(".pdf") {
+                    let _ = std::fs::write(&text, "a report");
+                    let got = Got::Part(40);
+                    self.say(Event::Download { id, got });
+                } else if text == "wrong" {
+                    self.say(Event::Ask {
+                        id,
+                        kind: AskKind::LoginAgain,
+                        host: host(self.url()).to_string(),
+                        text: String::new(),
+                        value: String::new(),
+                    });
+                }
+                self.heard(format!("{yes} {text} {secret}"));
+            }
+            Cmd::Pick { item, .. } => self.heard(format!("picked {item:?}")),
+            Cmd::Files { paths, .. } => {
+                let there = paths.iter().filter(|p| std::fs::read(p).is_ok()).count();
+                self.heard(format!("{there} files"));
+            }
+            Cmd::Cancel(id) => self.say(Event::Download {
+                id,
+                got: Got::Failed,
+            }),
+            Cmd::Key(k) => self.heard(format!("key {k}")),
+            Cmd::Find(t) => {
+                let has = |b: &Block| match b {
+                    Block::Head(w) | Block::Text(w) | Block::Link(w, _) => {
+                        w.to_lowercase().contains(&t.to_lowercase())
+                    }
+                    _ => false,
+                };
+                self.found = 0;
+                if !t.is_empty() {
+                    let n = self.page.iter().filter(|b| has(b)).count();
+                    self.say(Event::Found(n as u32));
+                }
+            }
+            Cmd::FindNext(on) => {
+                self.found = if on {
+                    self.found + 1
+                } else {
+                    self.found.saturating_sub(1)
+                };
+                self.scroll_to(self.found as i32 * 60);
+            }
+            Cmd::Link(x, y) => {
+                let (px, py) = self.spot(x, y);
+                let hit = self.lay().0.iter().position(|r| r.contains(px, py));
+                self.say(Event::Link(match hit.map(|i| &self.page[i]) {
+                    Some(Block::Link(_, u)) => u.clone(),
+                    _ => String::new(),
+                }));
+            }
+            Cmd::Tab { from, to, url, .. } => {
+                let was = (std::mem::take(&mut self.trail), self.at, self.y);
+                self.kept.insert(from, was);
+                self.at = 0;
+                if let Some((trail, at, y)) = self.kept.remove(&to).filter(|_| !url.is_empty()) {
+                    (self.trail, self.at) = (trail, at);
+                    let on = self.open();
+                    self.scroll_to(y);
+                    return on;
+                }
+                if !url.is_empty() {
+                    return self.visit(url);
+                }
+            }
+            Cmd::Shut(id) => {
+                self.kept.remove(&id);
+            }
+            Cmd::Sites(h) => self.sites = h,
+            Cmd::Sleep(_) => return false,
             Cmd::Quit => return false,
             _ => {}
         }
