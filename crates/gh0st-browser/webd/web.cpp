@@ -628,9 +628,11 @@ void Web::fail(GError *e)
 // use for stays off, and nothing of a video loads before it is played.
 static void features(WebKitSettings *s)
 {
+    // A service worker is a process of its own, 30 MB, for push and offline.
     static const char *OFF[] = {"HardwareAcceleration", "AcceleratedCompositing",
                                 "CanvasUsesAcceleratedDrawing", "AcceleratedDrawing",
-                                "MediaDataLoadsAutomatically", "MediaPreloading"};
+                                "MediaDataLoadsAutomatically", "MediaPreloading",
+                                "ServiceWorkers"};
     static const char *ON[] = {"RequiresUserGestureForMediaPlayback", "RequiresUserGestureForVideoPlayback",
                                "RequiresUserGestureToLoadVideo"};
     WebKitFeatureList *all = webkit_settings_get_all_features();

@@ -34,10 +34,22 @@ int main(int argc, char **argv)
     fcntl(lfd, F_SETFD, FD_CLOEXEC);
     g_unsetenv("GH0ST_WEBD_FD");
     g_unsetenv("GH0ST_WEBD_RING");
-    // JavaScript runs in its interpreter: the compilers' memory costs more
-    // here than their speed gives.
-    if (!getenv("JSC_useJIT"))
-        g_setenv("JSC_useJIT", "0", TRUE);
+    // Only code that runs a lot is compiled, and the heap is kept small: a
+    // big site takes about what it does in the interpreter. As it comes, the
+    // JIT costs 100 to 200 MB more.
+    static const char *JS[][2] = {{"JSC_forceMiniVMMode", "1"},
+                                  {"JSC_largeHeapSize", "8388608"},
+                                  {"JSC_numberOfGCMarkers", "2"},
+                                  {"JSC_numberOfBaselineCompilerThreads", "1"},
+                                  {"JSC_numberOfDFGCompilerThreads", "1"},
+                                  {"JSC_thresholdForJITAfterWarmUp", "4000"},
+                                  {"JSC_thresholdForJITSoon", "1000"},
+                                  {"JSC_thresholdForOptimizeAfterWarmUp", "20000"},
+                                  {"JSC_thresholdForOptimizeAfterLongWarmUp", "20000"},
+                                  {"JSC_thresholdForOptimizeSoon", "20000"},
+                                  {"JSC_useFTLJIT", "0"}};
+    for (auto &o : JS)
+        g_setenv(o[0], o[1], FALSE);
     // Sites that offer sizes give one the CPU keeps up with, tall or wide.
     g_setenv("WEBKIT_GST_MAX_AVC1_RESOLUTION", "480P", FALSE);
     g_setenv("WEBKIT_GST_VIDEO_DECODING_LIMIT", "854x854@30", FALSE);
