@@ -4,6 +4,8 @@ use gh0st_app::secret::{Keyring, Wire};
 use gh0st_app::testing::Driver;
 use gh0st_browser::app::Browser;
 use gh0st_browser::helper::Source;
+use gh0st_browser::proto::Sites;
+use gh0st_browser::store::Store;
 use gh0st_dbus::Message;
 use gh0st_keyringd::secret::{Answer, Ask, Caller, Out, Service};
 use gh0st_keyringd::vault::Cost;
@@ -100,8 +102,12 @@ impl World {
             was: None,
         };
         let kr = Keyring::over(Some(Box::new(Local(self.ring.clone(), me))));
-        let _ = std::fs::remove_dir_all(self.dir.join("app"));
-        let app = Browser::with(Source::Fake, Some(self.dir.join("app")), Some(url));
+        let home = self.dir.join("app");
+        let _ = std::fs::remove_dir_all(&home);
+        std::fs::create_dir_all(&home).unwrap();
+        // On a phone's page a tap down from the top finds the first field.
+        Store::load(home.clone()).set_site(Sites::Phone, "form.test", true);
+        let app = Browser::with(Source::Fake, Some(home), Some(url));
         let mut d = Driver::new(app.keyring(kr));
         d.pump(120);
         d

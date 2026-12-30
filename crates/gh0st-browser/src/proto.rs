@@ -7,7 +7,7 @@ use gh0st_app::sidecar::{path_field, path_of};
 use std::path::Path;
 
 /// The protocol version both sides send in `hello`.
-pub const VERSION: &str = "1";
+pub const VERSION: &str = "2";
 
 /// Bytes of text in one packet, before escaping triples some of them. A
 /// host's packets are smaller than the device's.
@@ -60,8 +60,8 @@ impl Dir {
 /// What a site is given that others aren't: the app keeps a list of each.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Sites {
-    /// Laid out as on a computer.
-    Desktop,
+    /// Laid out as on a phone.
+    Phone,
     /// No pictures, web fonts or scripts.
     Lite,
     /// Its ads and trackers load.
@@ -69,11 +69,11 @@ pub enum Sites {
 }
 
 impl Sites {
-    pub const ALL: [Sites; 3] = [Sites::Desktop, Sites::Lite, Sites::Ads];
+    pub const ALL: [Sites; 3] = [Sites::Phone, Sites::Lite, Sites::Ads];
 
     pub fn word(self) -> &'static str {
         match self {
-            Sites::Desktop => "wide",
+            Sites::Phone => "phone",
             Sites::Lite => "lite",
             Sites::Ads => "open",
         }
@@ -126,8 +126,15 @@ pub enum Cmd {
     Jump(Dir, i32, i32),
     /// The text's size in percent. The page lays out again.
     TextSize(u16),
-    /// The whole width of a desktop page, or one to one around a place.
-    Look(Option<(i32, i32)>),
+    /// Close to a place, one to one, or the page's whole width, with the
+    /// pointer now at that place. `Point` answers.
+    Look {
+        close: bool,
+        x: i32,
+        y: i32,
+    },
+    /// Text is no wider than the screen.
+    Wrap(bool),
     /// An open field's whole text, and how many times it has been sent.
     Set {
         id: u32,
@@ -238,8 +245,13 @@ impl Cmd {
             Cmd::End(end) => one(vec![s("end"), on(*end)]),
             Cmd::Jump(d, x, y) => one(vec![s("jump"), s(d.word()), x.to_string(), y.to_string()]),
             Cmd::TextSize(p) => one(vec![s("textsize"), p.to_string()]),
-            Cmd::Look(None) => one(vec![s("look"), s("all")]),
-            Cmd::Look(Some((x, y))) => one(vec![s("look"), s("in"), x.to_string(), y.to_string()]),
+            Cmd::Look { close, x, y } => one(vec![
+                s("look"),
+                s(if *close { "in" } else { "all" }),
+                x.to_string(),
+                y.to_string(),
+            ]),
+            Cmd::Wrap(w) => one(vec![s("wrap"), on(*w)]),
             Cmd::Set { id, rev, text } => {
                 let p = parts(text);
                 let last = p.len() - 1;
@@ -348,10 +360,12 @@ impl Cmd {
             "end" => Cmd::End(yes(1)),
             "jump" => Cmd::Jump(Dir::from_word(f.get(1)?)?, int(2)?, int(3)?),
             "textsize" => Cmd::TextSize(num(1)?),
-            "look" => Cmd::Look(match f.get(1)?.as_str() {
-                "all" => None,
-                _ => Some((int(2)?, int(3)?)),
-            }),
+            "look" => Cmd::Look {
+                close: f.get(1)? == "in",
+                x: int(2)?,
+                y: int(3)?,
+            },
+            "wrap" => Cmd::Wrap(yes(1)),
             "set" => Cmd::Set {
                 id: id(1)?,
                 rev: id(2)?,
@@ -651,11 +665,18 @@ pub enum Event {
         forward: bool,
     },
     Fail(Fail, String),
-    /// The page's place: rows above the screen, and the most there can be.
+    /// The page's place: rows above the screen and columns left of it, the
+    /// most there can be of each, in screen pixels at this zoom, and
+    /// whether that is close up.
     At {
         y: i32,
         max: i32,
+        x: i32,
+        max_x: i32,
+        close: bool,
     },
+    /// After `Look`: the pointer is here now, on what it was on.
+    Point(i32, i32),
     /// The answer to `Jump`: what is there, or nothing that way.
     Spot(Option<(Spot, Place)>),
     Field(Field),
@@ -746,7 +767,19 @@ impl Event {
             Event::Load(None) => vec![s("load"), s("done")],
             Event::Nav { back, forward } => vec![s("nav"), on(*back), on(*forward)],
             Event::Fail(f, m) => vec![s("fail"), s(f.word()), esc(m)],
-            Event::At { y, max } => vec![s("at"), y.to_string(), max.to_string()],
+            Event::At {
+                y,
+                max,
+                x,
+                max_x,
+                close,
+            } => {
+                let mut v = vec![s("at")];
+                v.extend([y, max, x, max_x].map(|n| n.to_string()));
+                v.push(on(*close));
+                v
+            }
+            Event::Point(x, y) => vec![s("point"), x.to_string(), y.to_string()],
             Event::Spot(None) => vec![s("spot"), s("none")],
             Event::Spot(Some((k, p))) => {
                 let k = match k {
@@ -875,7 +908,11 @@ impl Event {
             "at" => Event::At {
                 y: int(1)?.max(0),
                 max: int(2)?.max(0),
+                x: int(3)?.max(0),
+                max_x: int(4)?.max(0),
+                close: yes(5),
             },
+            "point" => Event::Point(int(1)?, int(2)?),
             "spot" => Event::Spot(match f.get(1)?.as_str() {
                 "link" => Some((Spot::Link, place(2)?)),
                 "button" => Some((Spot::Button, place(2)?)),
@@ -990,7 +1027,14 @@ mod tests {
                 forward: false,
             },
             Event::Fail(Fail::Unsafe, "expired".into()),
-            Event::At { y: 10, max: 900 },
+            Event::At {
+                y: 10,
+                max: 900,
+                x: 4,
+                max_x: 640,
+                close: true,
+            },
+            Event::Point(-3, 80),
             Event::Spot(None),
             Event::Spot(Some((Spot::Field, at))),
             Event::Field(Field {
@@ -1077,8 +1121,17 @@ mod tests {
             Cmd::End(true),
             Cmd::Jump(Dir::Left, 10, 20),
             Cmd::TextSize(115),
-            Cmd::Look(None),
-            Cmd::Look(Some((9, 8))),
+            Cmd::Look {
+                close: true,
+                x: 9,
+                y: 8,
+            },
+            Cmd::Look {
+                close: false,
+                x: 0,
+                y: -1,
+            },
+            Cmd::Wrap(false),
             Cmd::Set {
                 id: 2,
                 rev: 5,
@@ -1121,7 +1174,7 @@ mod tests {
             },
             Cmd::Sleep(2),
             Cmd::Shut(2),
-            Cmd::Sites(Sites::Desktop, vec!["a.org".into()]),
+            Cmd::Sites(Sites::Phone, vec!["a.org".into()]),
             Cmd::Media(Media::Play),
             Cmd::Media(Media::Seek(-10)),
             Cmd::Media(Media::Full),

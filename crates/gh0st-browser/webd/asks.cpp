@@ -239,14 +239,18 @@ void Web::found(guint n)
             say({"found", std::to_string(std::min(n, MATCHES_MAX))});
         searches.pop_front();
     }
-    // WebKit scrolls to a match. Close up on a desktop page the screen has
-    // to follow it.
-    if (!n || !desktop || !close)
+    // WebKit scrolls the page to a match, and the screen goes close to it.
+    if (!n || wide() == 1)
         return;
     eval("gh0st.marked()", [this](const char *s) {
         double x, y, w, h, z = zoom();
-        if (s && sscanf(s, "%lf %lf %lf %lf", &x, &y, &w, &h) == 4)
-            look(x * z, y * z, (x + w) * z, (y + h) * z);
+        if (!s || sscanf(s, "%lf %lf %lf %lf", &x, &y, &w, &h) != 4)
+            return;
+        if (close)
+            return look(x * z, y * z, (x + w) * z, (y + h) * z);
+        double cx = (x + w / 2) * z, cy = (y + h / 2) * z;
+        toScreen(cx, cy);
+        zoomTo(true, int(cx), int(cy));
     });
 }
 

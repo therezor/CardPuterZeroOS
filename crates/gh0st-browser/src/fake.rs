@@ -21,7 +21,7 @@ use std::collections::HashMap;
 
 /// How far past the screen a jump looks, and scrolls to.
 const REACH: i32 = 80;
-/// A desktop page is this many screens wide and tall.
+/// A page is this many screens wide and tall, but for a phone site's.
 const WIDE: i32 = 3;
 
 #[derive(Clone, Debug)]
@@ -49,8 +49,9 @@ struct Fake {
     y: i32,
     size: u16,
     desktop: bool,
-    /// Where a desktop page is looked at one to one.
+    /// Where a page is looked at one to one.
     look: Option<(i32, i32)>,
+    wrap: bool,
     /// The open field's id, its block, and a text still coming.
     field: Option<(u32, usize)>,
     ids: u32,
@@ -183,8 +184,9 @@ pub fn serve(link: Link, ring: Ring) {
         page: Vec::new(),
         y: 0,
         size: 100,
-        desktop: false,
+        desktop: true,
         look: None,
+        wrap: true,
         field: None,
         ids: 0,
         parts: String::new(),
@@ -245,7 +247,7 @@ impl Fake {
     /// Each block's place on the page, and the page's height.
     fn lay(&self) -> (Vec<Rect>, i32) {
         let (f, line) = self.font();
-        let w = self.view().0 - 16;
+        let w = if self.wrap { self.w } else { self.view().0 } - 16;
         let mut y = 8;
         let mut out = Vec::new();
         for b in &self.page {
@@ -280,13 +282,11 @@ impl Fake {
             return false;
         }
         let listed = |l: Sites| self.sites[l as usize].contains(&h);
-        let wide = listed(Sites::Desktop) && self.reader.is_none();
+        let wide = !listed(Sites::Phone) && self.reader.is_none();
         let lite = listed(Sites::Lite);
-        if wide != self.desktop {
-            self.desktop = wide;
-            self.look = None;
-            self.say(Event::Desktop(wide));
-        }
+        self.desktop = wide;
+        self.look = None;
+        self.say(Event::Desktop(wide));
         self.say(Event::Url(url.clone()));
         self.say(Event::Secure(url.starts_with("https:")));
         self.say(Event::Nav {
@@ -317,10 +317,7 @@ impl Fake {
         self.say(Event::Reader(Some(self.reader.is_some())));
         self.y = 0;
         self.say(Event::Title(title));
-        self.say(Event::At {
-            y: 0,
-            max: self.max(),
-        });
+        self.say_at();
         self.frame();
         (self.plays, self.full) = (false, false);
         if h.starts_with("clip") {
@@ -459,12 +456,45 @@ impl Fake {
         let to = y.clamp(0, self.max());
         if to != self.y {
             self.y = to;
-            self.say(Event::At {
-                y: to,
-                max: self.max(),
-            });
+            self.say_at();
             self.frame();
         }
+    }
+
+    fn say_at(&self) {
+        let (vw, vh) = self.view();
+        let k = if self.desktop { WIDE } else { 1 };
+        self.say(match self.look {
+            Some((x, y)) => Event::At {
+                y: self.y + y,
+                max: self.max() + vh - self.h,
+                x,
+                max_x: vw - self.w,
+                close: true,
+            },
+            None => Event::At {
+                y: self.y / k,
+                max: self.max() / k,
+                x: 0,
+                max_x: 0,
+                close: false,
+            },
+        });
+    }
+
+    /// Around the part of the page one to one first, then down the page.
+    fn scroll(&mut self, dx: i32, dy: i32) {
+        let (vw, vh) = self.view();
+        let Some((x, y)) = self.look else {
+            let k = if self.desktop { WIDE } else { 1 };
+            return self.scroll_to(self.y + dy * k);
+        };
+        let nx = (x + dx).clamp(0, vw - self.w);
+        let ny = (y + dy).clamp(0, vh - self.h);
+        self.look = Some((nx, ny));
+        self.y = (self.y + dy - (ny - y)).clamp(0, self.max());
+        self.say_at();
+        self.frame();
     }
 
     fn jump(&mut self, d: Dir, x: i32, y: i32) {
@@ -505,6 +535,16 @@ impl Fake {
         } else if r.bottom() > end - 24 {
             self.scroll_to(r.bottom() + 40 - self.view().1);
         }
+        if let Some((x, y)) = self.look {
+            // Close up, the screen goes to it.
+            let at = r.y - self.y;
+            if at < y || at + r.h > y + self.h {
+                let to = (at + r.h / 2 - self.h / 2).clamp(0, self.view().1 - self.h);
+                self.look = Some((x, to));
+                self.say_at();
+                self.frame();
+            }
+        }
         let kind = match self.page[i] {
             Block::Field(..) => Spot::Field,
             Block::Button(..) => Spot::Button,
@@ -516,7 +556,14 @@ impl Fake {
     fn open_field(&mut self, i: usize) {
         let r = self.lay().0[i];
         // Above the field the app draws.
-        self.scroll_to(r.bottom() + 8 - self.room);
+        if self.desktop {
+            let (vw, vh) = self.view();
+            let y = r.y + r.h / 2 - self.y - self.room / 2;
+            self.look = Some(((r.x - 8).clamp(0, vw - self.w), y.clamp(0, vh - self.h)));
+            self.say_at();
+        } else {
+            self.scroll_to(r.bottom() + 8 - self.room);
+        }
         let more = self.page[i + 1..]
             .iter()
             .any(|b| matches!(b, Block::Field(..)));
@@ -670,7 +717,7 @@ impl Fake {
             }
             Cmd::Stop => self.say(Event::Load(None)),
             Cmd::Click(x, y) => return self.click(x, y),
-            Cmd::Scroll(_, dy) => self.scroll_to(self.y + dy),
+            Cmd::Scroll(dx, dy) => self.scroll(dx, dy),
             Cmd::End(end) => self.scroll_to(if end { i32::MAX / 2 } else { 0 }),
             Cmd::Jump(d, x, y) => self.jump(d, x, y),
             Cmd::TextSize(p) => {
@@ -678,14 +725,30 @@ impl Fake {
                 self.y = self.y.min(self.max());
                 self.frame();
             }
-            Cmd::Look(at) => {
-                self.look = at.map(|(x, y)| {
-                    let (vw, vh) = self.view();
+            Cmd::Look { close, x, y } if self.desktop => {
+                let (vw, vh) = self.view();
+                let at = self
+                    .look
+                    .map_or((x * WIDE, y * WIDE), |l| (x + l.0, y + l.1));
+                self.look = close.then(|| {
                     (
-                        (x * WIDE - self.w / 2).clamp(0, vw - self.w),
-                        (y * WIDE - self.h / 2).clamp(0, vh - self.h),
+                        // Lined up with its text, which is all at the left.
+                        match at.0 - self.w / 2 {
+                            x if x < self.w / 2 => 0,
+                            x => x.min(vw - self.w),
+                        },
+                        (at.1 - self.h / 2).clamp(0, vh - self.h),
                     )
                 });
+                self.say_at();
+                self.say(match self.look {
+                    Some(l) => Event::Point(at.0 - l.0, at.1 - l.1),
+                    None => Event::Point(at.0 / WIDE, at.1 / WIDE),
+                });
+                self.frame();
+            }
+            Cmd::Wrap(on) => {
+                self.wrap = on;
                 self.frame();
             }
             Cmd::Set { id, text, .. } => {

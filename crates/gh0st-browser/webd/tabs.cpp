@@ -25,11 +25,11 @@ void Web::show(bool isPrivate)
                                        "network-session", isPrivate ? secret : net, "settings", settings,
                                        "user-content-manager", content, "website-policies", p, nullptr));
     g_object_unref(p);
-    desktop = close = false;
+    desktop = true;
+    close = full = false;
     panX = panY = 0;
     fresh = true;
-    pageY = backTo = 0;
-    webkit_web_view_set_zoom_level(web, textSize);
+    pageY = pageMax = backTo = 0;
     size();
     wpe_view_set_visible(view(), front);
     watch();

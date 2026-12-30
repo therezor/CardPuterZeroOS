@@ -34,7 +34,7 @@ std::string cut(const char *s, size_t max);
 std::string hostOf(const char *url);
 bool isWeb(const char *url);
 
-// A desktop page is laid out this many screens wide and tall.
+// A page is laid out this many screens wide and tall, as on a computer.
 const int WIDE = 3;
 
 class Web {
@@ -67,6 +67,11 @@ private:
     // Runs in page.js's world. `then` gets its text, or null.
     void eval(const std::string &js, std::function<void(const char *)> then = {});
     void look(double x, double y, double x1, double y1);
+    void zoomTo(bool in, int x, int y);
+    void align(double x, double y);
+    void where();
+    void fill(bool on);
+    void styles();
     void nav();
     void heard(JSCValue *m, WebKitScriptMessageReply *r);
     void field(JSCValue *m, WebKitScriptMessageReply *r);
@@ -116,7 +121,8 @@ private:
     // The view's pixels for a place on the screen, and the other way.
     void toView(double &x, double &y) const;
     void toScreen(double &x, double &y) const;
-    int scale() const { return desktop && !close ? WIDE : 1; }
+    int wide() const { return desktop && !full ? WIDE : 1; }
+    int scale() const { return close ? 1 : wide(); }
     double zoom() const { return webkit_web_view_get_zoom_level(web); }
     WPEView *view() const { return webkit_web_view_get_wpe_view(web); }
 
@@ -132,14 +138,22 @@ private:
     double textSize = 1;
     bool front = true;
     int w = 320, h = 170, room = 100;
-    bool desktop = false, close = false, quit = false;
-    // Where a desktop page is looked at one to one.
+    // A page shows its whole width, or a part of it `close`, one to one, from
+    // panX and panY. A phone page is as wide as the screen.
+    bool desktop = true, close = false, quit = false;
     int panX = 0, panY = 0;
+    // Counts zooms: a late answer is for one that is over.
+    unsigned zooms = 0;
+    // A video fills the screen, and whether the page was close before.
+    bool full = false, wasClose = false;
+    // Text is no wider than the screen.
+    bool wrap = true;
     double owedX = 0, owedY = 0;
     guint scrolling = 0;
     int at[2] = {0, 0};
-    // How far down the page is, and where a kept one has to go back to.
-    int pageY = 0, backTo = 0;
+    // How far down the page is, how far it goes, and where a kept one has to
+    // go back to.
+    int pageY = 0, pageMax = 0, backTo = 0;
     // A jump's answer is still to come from the page.
     guint spotDue = 0;
     // A new page has painted nothing yet: the one before stays.
@@ -150,9 +164,9 @@ private:
     WebKitScriptMessageReply *poll = nullptr;
     std::string typed;
 
-    // Sites laid out as on a computer, ones without pictures and scripts,
-    // and ones whose ads aren't blocked.
-    enum { WIDE_SITES, LITE, OPEN, LIST_COUNT };
+    // Sites laid out as on a phone, ones without pictures and scripts, and
+    // ones whose ads aren't blocked.
+    enum { PHONES, LITE, OPEN, LIST_COUNT };
     static const char *const LISTS[];
     std::set<std::string> sites[LIST_COUNT];
     std::string lib;

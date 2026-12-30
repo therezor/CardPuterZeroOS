@@ -50,7 +50,7 @@ pub struct Store {
 /// The file a list of sites is in.
 fn sites_file(l: Sites) -> &'static str {
     match l {
-        Sites::Desktop => "sites",
+        Sites::Phone => "sites-phone",
         Sites::Lite => "sites-lite",
         Sites::Ads => "sites-ads",
     }
@@ -363,13 +363,13 @@ mod tests {
             tab(2, "https://secret.org/", true),
             tab(3, "", false),
         ]);
-        s.set_site(Sites::Desktop, "b.org", true);
-        s.set_site(Sites::Desktop, "a.org", true);
-        s.set_site(Sites::Desktop, "b.org", false);
+        s.set_site(Sites::Phone, "b.org", true);
+        s.set_site(Sites::Phone, "a.org", true);
+        s.set_site(Sites::Phone, "b.org", false);
         s.set_site(Sites::Lite, "b.org", true);
         let s = Store::load(d.clone());
         assert_eq!(s.tabs(), [tab(1, "https://a.org/", false)]);
-        assert_eq!(s.sites(Sites::Desktop), ["a.org"]);
+        assert_eq!(s.sites(Sites::Phone), ["a.org"]);
         assert_eq!(s.sites(Sites::Lite), ["b.org"]);
         assert!(s.sites(Sites::Ads).is_empty());
         let raw = std::fs::read_to_string(d.join("tabs")).unwrap();

@@ -23,7 +23,7 @@ std::string file(const std::string &path)
 
 } // namespace
 
-const char *const Web::LISTS[] = {"wide", "lite", "open"};
+const char *const Web::LISTS[] = {"phone", "lite", "open"};
 
 // The blocker goes into each web process as it starts.
 void Web::blocker()

@@ -22,6 +22,21 @@ fn on(name: &str, url: &str) -> Driver {
     d
 }
 
+/// As `on`, and close up at the top of the page.
+fn near(name: &str, url: &str) -> Driver {
+    let mut d = on(name, url);
+    d.keys("7").pump(60);
+    d.frame();
+    d
+}
+
+/// A data folder where `site` is laid out as on a phone.
+fn phone(name: &str, site: &str) -> PathBuf {
+    let dir = data(name);
+    Store::load(dir.clone()).set_site(Sites::Phone, site, true);
+    dir
+}
+
 fn picture(d: &mut Driver) -> Vec<u16> {
     d.frame().pixels().to_vec()
 }
@@ -57,7 +72,7 @@ fn digits_type_in_the_address_field_and_are_keys_on_a_page() {
 
 #[test]
 fn a_tap_jumps_to_the_link_and_enter_opens_it() {
-    let mut d = on("tap", "https://news.test/");
+    let mut d = near("tap", "https://news.test/");
     d.keys("x").pump(60).keys("enter").pump(120);
     assert_eq!(d.title(), "news.test");
     // The first link leads to a page with this one behind it.
@@ -94,8 +109,8 @@ fn held_at_the_foot_the_page_scrolls_and_the_bars_leave() {
 
 #[test]
 fn a_field_opens_only_on_enter_and_types_every_key() {
-    let mut d = on("field", "https://form.test/");
-    d.keys("x").pump(60).keys("enter").pump(60);
+    let mut d = near("field", "https://form.test/");
+    d.keys("f").pump(60).keys("enter").pump(60);
     d.keys("type 4x8@a.b").pump(60);
     assert!(!d.menu_open(), "8 types");
     d.keys("esc").pump(60);
@@ -152,6 +167,81 @@ fn nothing_wakes_while_a_page_rests() {
 }
 
 #[test]
+fn a_page_shows_whole_and_five_and_seven_zoom() {
+    let mut d = on("zoom", "https://news.test/");
+    let whole = picture(&mut d);
+    d.keys("5").pump(60);
+    assert!(whole == picture(&mut d), "nothing is further out");
+    d.keys("7").pump(60);
+    let close = picture(&mut d);
+    assert!(whole != close);
+    d.keys("7").pump(60);
+    assert!(close == picture(&mut d), "nor closer: text keeps its size");
+    d.keys("5").pump(60).wait(2500);
+    let again = picture(&mut d);
+    d.keys("enter").pump(60).keys("esc").pump(60).wait(2500);
+    assert_eq!(d.title(), "news.test", "Esc zooms out before it goes back");
+    assert!(again == picture(&mut d), "the cursor is on the same place");
+}
+
+#[test]
+fn a_tap_moves_the_frame_and_past_the_foot_the_page() {
+    let mut d = on("frame", "https://news.test/");
+    let top = picture(&mut d);
+    d.keys("x").pump(60);
+    let moved = picture(&mut d);
+    assert!(top != moved, "the frame moved");
+    assert!(top[..320 * 16] == moved[..320 * 16], "and not the page");
+    for _ in 0..8 {
+        d.keys("x").pump(60);
+    }
+    d.wait(1500);
+    assert!(
+        top[..320 * 16] != picture(&mut d)[..320 * 16],
+        "it scrolled"
+    );
+}
+
+#[test]
+fn a_mouse_aims_drags_and_clicks() {
+    let mut d = on("mouse", "https://news.test/");
+    d.wait(2500);
+    let still = picture(&mut d);
+    d.shell_pointer(&["move", "250", "60"]).pump(30);
+    let aimed = picture(&mut d);
+    assert!(still != aimed, "the frame follows it");
+    // A drag pulls the page and clicks nothing.
+    d.shell_pointer(&["press", "250", "120", "mouse"]);
+    for y in [110, 90, 60] {
+        d.shell_pointer(&["move", "250", &y.to_string()]).pump(30);
+    }
+    d.shell_pointer(&["release", "250", "60"]).pump(60);
+    assert!(aimed != picture(&mut d));
+    assert_eq!(d.title(), "news.test");
+    let whole = picture(&mut d);
+    d.shell_pointer(&["press", "60", "60", "mouse"]);
+    d.shell_pointer(&["release", "60", "60"]).pump(60);
+    assert!(whole != picture(&mut d), "a click zooms in");
+    d.keys("esc").pump(60);
+    assert_eq!(d.title(), "news.test");
+}
+
+#[test]
+fn a_mouse_at_the_side_goes_across_a_close_page_and_rests_at_its_end() {
+    let mut d = near("side", "https://news.test/");
+    d.shell_pointer(&["move", "200", "60"]).pump(30).wait(2500);
+    let left = picture(&mut d);
+    d.shell_pointer(&["move", "319", "60"]);
+    for _ in 0..40 {
+        d.wait(100).pump(20);
+    }
+    let right = picture(&mut d);
+    assert!(left != right);
+    d.wait(3000);
+    assert_eq!(d.idle_wakes(60_000), 0, "it is there: nothing runs");
+}
+
+#[test]
 fn a_menu_over_a_held_arrow_stops_the_glide() {
     let mut d = on("menu", "https://news.test/");
     d.keys("down x").wait(400).keys("8");
@@ -168,7 +258,7 @@ struct Asked(Driver, PathBuf);
 
 impl Asked {
     fn new(name: &str, n: usize) -> Asked {
-        let dir = data(name);
+        let dir = phone(name, "asks.test");
         let url = Some("https://asks.test/");
         let mut d = Driver::new(Browser::with(Source::Fake, Some(dir.clone()), url));
         d.pump(120);
@@ -235,11 +325,12 @@ fn files_reach_the_page_as_copies() {
     std::fs::write(&mine, "x").unwrap();
     a.0.answer_pick(Some(vec![mine])).jobs(2000);
     // `cp` runs on its own time, and so does the helper.
-    for _ in 0..50 {
+    for _ in 0..250 {
         a.0.pump(60);
         if a.heard() != "Ask me" {
             break;
         }
+        std::thread::sleep(std::time::Duration::from_millis(20));
     }
     assert_eq!(a.heard(), "1 files");
     let mut a = Asked::new("files-none", 6);
@@ -268,7 +359,12 @@ fn tabs_open_switch_and_close() {
     let top = middle(&mut d);
     d.keys("space").pump(60);
     // A link into a second tab, and an address into a third.
-    d.keys("x").pump(60).keys("o").pump(120);
+    d.keys("enter")
+        .pump(60)
+        .keys("x")
+        .pump(60)
+        .keys("o")
+        .pump(120);
     assert_eq!(d.title(), "news.test");
     d.keys("t");
     assert_eq!(d.title(), "Tabs");
@@ -335,20 +431,17 @@ fn find_marks_steps_and_ends() {
 }
 
 #[test]
-fn a_site_stays_as_on_a_computer() {
-    let dir = data("wide");
+fn a_site_stays_as_on_a_phone() {
+    let dir = data("phone");
     let run = || Browser::with(Source::Fake, Some(dir.clone()), Some("https://news.test/"));
     let mut d = Driver::new(run());
-    d.pump(120).keys("d").pump(60).wait(2500);
-    let wide = picture(&mut d);
+    d.pump(120).keys("p").pump(60).wait(2500);
+    let phone = picture(&mut d);
     drop(d);
-    assert_eq!(
-        Store::load(dir.clone()).sites(Sites::Desktop),
-        ["news.test"]
-    );
+    assert_eq!(Store::load(dir.clone()).sites(Sites::Phone), ["news.test"]);
     let mut d = Driver::new(run());
     d.pump(120).wait(2500);
-    assert!(wide == picture(&mut d));
+    assert!(phone == picture(&mut d));
 }
 
 #[test]

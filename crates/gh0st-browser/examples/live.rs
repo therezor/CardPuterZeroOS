@@ -1,6 +1,6 @@
 //! Checks the real `gh0st-webd` against the pages in `tests/pages`:
 //!   python3 tests/serve.py &
-//!   GH0ST_WEBD=<helper> live [pages|asks|tabs]
+//!   GH0ST_WEBD=<helper> live [pages|desk|asks|tabs|save|media]
 //! Prints each step, and exits 1 at the first that fails.
 
 use gh0st_browser::helper::{Helper, Profile, Source};
@@ -42,7 +42,33 @@ impl Live {
             _ => None,
         });
         println!("     {engine}");
+        // A page as wide as the screen has the simplest places to aim at.
+        l.phones(&["127.0.0.1"]);
         l
+    }
+
+    fn phones(&self, sites: &[&str]) {
+        let all = sites.iter().map(|s| s.to_string()).collect();
+        self.send(Cmd::Sites(Sites::Phone, all));
+    }
+
+    /// Zooms with the pointer at `at`. Where the screen is then, and where
+    /// the pointer is.
+    fn look(&mut self, close: bool, at: (i32, i32)) -> ((i32, i32), (i32, i32)) {
+        self.send(Cmd::Look {
+            close,
+            x: at.0,
+            y: at.1,
+        });
+        let place = self.wait("zooms", |e| match e {
+            Event::At { x, y, close: c, .. } if *c == close => Some((*x, *y)),
+            _ => None,
+        });
+        let point = self.wait("the pointer stays on its place", |e| match e {
+            Event::Point(x, y) => Some((*x, *y)),
+            _ => None,
+        });
+        (place, point)
     }
 
     /// Clicks thing `n` of asks.html.
@@ -603,6 +629,8 @@ fn media(l: &mut Live) {
     l.wait("fills the screen", |e| {
         (*e == Event::Full(true)).then_some(())
     });
+    let n = l.frames(1000);
+    l.check("and moves there", n > 3, n);
     l.send(Cmd::Media(Media::Full));
     l.wait("and no longer", |e| {
         (*e == Event::Full(false)).then_some(())
@@ -637,10 +665,115 @@ fn main() {
         Some("tabs") => tabs(l, &dir),
         Some("save") => save(&mut l),
         Some("media") => media(&mut l),
+        Some("desk") => desk(&mut l),
         _ => pages(&mut l),
     }
     let _ = std::fs::remove_dir_all(&dir);
     println!("all good");
+}
+
+/// A page laid out as on a computer: whole, close up and across.
+fn desk(l: &mut Live) {
+    l.phones(&[]);
+    let page = format!("{BASE}/index.html");
+    l.send(Cmd::Open(page.clone()));
+    l.wait("a page is wide by itself", |e| {
+        matches!(e, Event::Desktop(true)).then_some(())
+    });
+    l.wait("and loads", |e| {
+        matches!(e, Event::Load(None)).then_some(())
+    });
+    l.quiet(500);
+    let (_, small) = l.jump(Dir::Down, (0, 0)).expect("a link");
+    l.check(
+        "a link is a third as tall",
+        (3..12).contains(&small.h),
+        small,
+    );
+    let on = middle(small);
+    let ((x, y), at) = l.look(true, on);
+    l.check(
+        "on the page it is the same place",
+        (at.0 + x - on.0 * 3).abs() <= 3 && (at.1 + y - on.1 * 3).abs() <= 3,
+        (at, (x, y)),
+    );
+    l.look(false, at);
+    // Around the end of its line, the close-up moves to the line's start.
+    let (_, first) = l.jump(Dir::Down, on).expect("the line's first link");
+    let (_, end) = l.jump(Dir::Right, middle(first)).expect("its second");
+    let ((x, _), at) = l.look(true, middle(end));
+    let lined = |e: &Event| {
+        matches!(
+            e,
+            Event::At {
+                x: 0,
+                close: true,
+                ..
+            }
+        )
+    };
+    let after = l.quiet(600);
+    let ok = x > 0 && after.iter().any(lined);
+    l.check("lined up with its text", ok, (x, &after));
+    let at = (at.0 + x, at.1);
+    let (_, big) = l.jump(Dir::Down, (at.0, at.1 - 20)).expect("a link");
+    l.check("a link has its own size", big.h > small.h * 2, big);
+    l.send(Cmd::Scroll(100, 0));
+    l.wait("it goes across", |e| {
+        matches!(e, Event::At { x, max_x, .. } if *x == 100 && *max_x == 2 * W).then_some(())
+    });
+    l.send(Cmd::End(true));
+    l.wait("and to the foot", |e| {
+        matches!(e, Event::At { y, max, .. } if *y >= max - 1 && *max >= 2 * H).then_some(())
+    });
+    let ((x, _), _) = l.look(false, (10, 10));
+    l.check("whole again", x == 0, x);
+    l.send(Cmd::End(false));
+    l.quiet(300);
+    l.send(Cmd::Find("in shadow".into()));
+    l.wait("Find goes close to what it found", |e| {
+        matches!(e, Event::At { close: true, .. }).then_some(())
+    });
+    l.wait("with the pointer on it", |e| {
+        matches!(e, Event::Point(x, y) if (0..W).contains(x) && (0..H).contains(y)).then_some(())
+    });
+    l.send(Cmd::Find(String::new()));
+    l.look(false, (10, 10));
+    l.send(Cmd::End(false));
+    l.quiet(300);
+    // A field clicked in the whole page comes close, above the app's own.
+    let mut at = (0, 0);
+    let field = loop {
+        let Some((spot, p)) = l.jump(Dir::Down, at) else {
+            break None;
+        };
+        at = middle(p);
+        if spot == Spot::Field {
+            break Some(at);
+        }
+    };
+    let at = field.expect("a field on the page");
+    l.send(Cmd::Click(at.0, at.1));
+    let f = l.wait("a field opens", |e| match e {
+        Event::Field(f) => Some(f.clone()),
+        _ => None,
+    });
+    l.check(
+        "where it can be seen",
+        f.at.x >= 0 && f.at.y >= 0 && f.at.y + f.at.h <= 104,
+        f.at,
+    );
+    l.send(Cmd::Done(f.id));
+    l.open(&page);
+    l.send(Cmd::Wrap(false));
+    l.wait("text can be as wide as the page", |e| {
+        matches!(e, Event::Frame { .. }).then_some(())
+    });
+    l.phones(&["127.0.0.1"]);
+    l.send(Cmd::Reload);
+    l.wait("a site can be as on a phone", |e| {
+        matches!(e, Event::Desktop(false)).then_some(())
+    });
 }
 
 fn pages(l: &mut Live) {
@@ -737,10 +870,10 @@ fn pages(l: &mut Live) {
         l.send(Cmd::Scroll(0, by));
         l.at("scrolls as far as told", y);
     }
-    // The end, a frame there, desktop pages, back.
+    // The end, a frame there, back.
     l.send(Cmd::End(true));
     l.wait("the end of the page", |e| {
-        matches!(e, Event::At { y, max } if *y >= max - 1 && *max > 0).then_some(())
+        matches!(e, Event::At { y, max, .. } if *y >= max - 1 && *max > 0).then_some(())
     });
     l.open(&format!("{base}/signin.html"));
     let id = l.field("User");
@@ -776,32 +909,6 @@ fn pages(l: &mut Live) {
     // It writes to the page around it.
     l.title("and takes text", "frame=4 2");
     l.open(&page);
-    l.send(Cmd::Sites(Sites::Desktop, vec!["127.0.0.1".into()]));
-    l.send(Cmd::Reload);
-    l.wait("a site's layout is known", |e| {
-        matches!(e, Event::Desktop(true)).then_some(())
-    });
-    l.wait("a desktop page loads", |e| {
-        matches!(e, Event::Load(None)).then_some(())
-    });
-    l.quiet(500);
-    l.send(Cmd::End(false));
-    l.quiet(200);
-    let (_, small) = l.jump(Dir::Down, (0, 10)).expect("a link");
-    l.check(
-        "a link is a third as tall",
-        small.h > 2 && small.h < first.h * 2 / 3,
-        small,
-    );
-    l.send(Cmd::Look(Some(middle(small))));
-    l.wait("close up", |e| {
-        matches!(e, Event::Frame { .. }).then_some(())
-    });
-    l.send(Cmd::Sites(Sites::Desktop, vec![]));
-    l.send(Cmd::Reload);
-    l.wait("a phone page again", |e| {
-        matches!(e, Event::Load(None)).then_some(())
-    });
     l.open(&format!("{base}/two.html"));
     l.send(Cmd::Back);
     l.title("back", "Check page");

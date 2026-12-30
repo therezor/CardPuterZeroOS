@@ -1,8 +1,9 @@
-//! The pointer the arrows move. A tap jumps to the next link that way,
-//! which the page answers; a held arrow glides, faster over time, and past
-//! an edge the page scrolls instead.
+//! The pointer the arrows and a mouse move. A held arrow glides, faster over
+//! time, and past the edge it may reach the page scrolls instead. A tap is
+//! the page's: a jump to the next link, or a step.
 
 use crate::proto::Dir;
+use gh0st_app::gfx::Rect;
 
 /// An arrow down this long glides. A tap is let go sooner.
 pub const HOLD_MS: u64 = 170;
@@ -22,8 +23,8 @@ const EDGE: f32 = 3.0;
 pub struct Cursor {
     x: f32,
     y: f32,
-    w: f32,
-    h: f32,
+    /// As far as the arrows take it: past this the page scrolls.
+    within: Rect,
     held: [bool; 4],
     /// How long the glide has run, in ms.
     since: Option<u64>,
@@ -34,12 +35,10 @@ pub struct Cursor {
 impl Cursor {
     /// In the middle of a screen of `w` by `h`.
     pub fn new(w: i32, h: i32) -> Cursor {
-        let (w, h) = (w as f32, h as f32);
         Cursor {
-            x: w / 2.0,
-            y: h / 2.0,
-            w,
-            h,
+            x: w as f32 / 2.0,
+            y: h as f32 / 2.0,
+            within: Rect::new(0, 0, w, h),
             held: [false; 4],
             since: None,
             owed: (0.0, 0.0),
@@ -51,8 +50,33 @@ impl Cursor {
     }
 
     pub fn put(&mut self, x: i32, y: i32) {
-        self.x = (x as f32).clamp(EDGE, self.w - 1.0 - EDGE);
-        self.y = (y as f32).clamp(EDGE, self.h - 1.0 - EDGE);
+        (self.x, self.y) = (x as f32, y as f32);
+    }
+
+    /// The arrows keep it inside `r`, and bring it back if it is out.
+    pub fn within(&mut self, r: Rect) {
+        self.within = r;
+    }
+
+    /// The least and the most it goes to, across or down.
+    fn range(&self, down: bool) -> (f32, f32) {
+        let r = self.within;
+        let (a, n) = if down { (r.y, r.h) } else { (r.x, r.w) };
+        let a = a as f32 + EDGE;
+        (a, (a + n as f32 - 1.0 - 2.0 * EDGE).max(a))
+    }
+
+    /// One step of `dx` and `dy`. Returns what is left of it past the edge.
+    pub fn step_by(&mut self, dx: i32, dy: i32) -> (i32, i32) {
+        let to = |at: f32, d: i32, (min, max): (f32, f32)| {
+            let want = at.clamp(min, max) + d as f32;
+            let kept = want.clamp(min, max);
+            (kept, (want - kept).round() as i32)
+        };
+        let (x, left) = to(self.x, dx, self.range(false));
+        let (y, down) = to(self.y, dy, self.range(true));
+        (self.x, self.y) = (x, y);
+        (left, down)
     }
 
     /// An arrow went down. False for a repeat of one already held.
@@ -114,16 +138,20 @@ impl Cursor {
         if dx != 0 && dy != 0 {
             v *= std::f32::consts::FRAC_1_SQRT_2;
         }
-        let step = |at: f32, d: i32, size: f32, owed: &mut f32| {
-            let to = at + d as f32 * v * dt;
-            let kept = to.clamp(EDGE, size - 1.0 - EDGE);
+        let step = |at: f32, d: i32, (min, max): (f32, f32), owed: &mut f32| {
+            if d == 0 {
+                return at;
+            }
+            let to = at.clamp(min, max) + d as f32 * v * dt;
+            let kept = to.clamp(min, max);
             if to != kept {
                 *owed += d as f32 * v * dt * SCROLL;
             }
             kept
         };
-        self.x = step(self.x, dx, self.w, &mut self.owed.0);
-        self.y = step(self.y, dy, self.h, &mut self.owed.1);
+        let (across, down) = (self.range(false), self.range(true));
+        self.x = step(self.x, dx, across, &mut self.owed.0);
+        self.y = step(self.y, dy, down, &mut self.owed.1);
         let whole = (self.owed.0.trunc(), self.owed.1.trunc());
         self.owed.0 -= whole.0;
         self.owed.1 -= whole.1;
@@ -182,6 +210,21 @@ mod tests {
         }
         assert_eq!(c.at(), (160, 166));
         assert!(sum > 400, "{sum}");
+    }
+
+    #[test]
+    fn a_step_stops_at_the_edge_and_says_what_is_left() {
+        let mut c = Cursor::new(320, 170);
+        c.within(Rect::new(53, 46, 214, 96));
+        c.put(160, 46);
+        assert_eq!(c.step_by(0, 28), (0, 0));
+        assert_eq!(c.at(), (160, 77), "from inside its edge");
+        assert_eq!(c.step_by(0, 200), (0, 139));
+        assert_eq!(c.at(), (160, 138));
+        // A mouse left it outside: an arrow brings it in first.
+        c.put(2, 100);
+        assert_eq!(c.step_by(53, 0), (0, 0));
+        assert_eq!(c.at(), (109, 100));
     }
 
     #[test]

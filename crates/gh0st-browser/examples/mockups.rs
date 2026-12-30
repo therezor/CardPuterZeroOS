@@ -8,6 +8,7 @@
 use gh0st_app::testing::Driver;
 use gh0st_browser::app::Browser;
 use gh0st_browser::helper::Source;
+use gh0st_browser::proto::Sites;
 use gh0st_browser::store::Store;
 use std::path::PathBuf;
 
@@ -34,7 +35,10 @@ fn data(name: &str) -> PathBuf {
 }
 
 fn at(name: &str, url: Option<&str>) -> Driver {
-    let mut d = Driver::new(Browser::with(Source::Fake, Some(data(name)), url));
+    let dir = data(name);
+    // Its things are found from the top, a tap each.
+    Store::load(dir.clone()).set_site(Sites::Phone, "asks.test", true);
+    let mut d = Driver::new(Browser::with(Source::Fake, Some(dir), url));
     d.pump(120);
     d.frame();
     d
@@ -53,29 +57,30 @@ fn each_scene(mut each: impl FnMut(&str, &mut Driver)) {
 
     let mut d = at("page", Some("https://news.test/"));
     each("05-page", &mut d);
-    d.keys("x").pump(60);
-    each("06-jump", &mut d);
-    d.keys("x").pump(60).keys("x").pump(60);
-    each("07-jump-scrolled", &mut d);
-    d.keys("space").pump(60);
-    each("08-bars-away", &mut d);
-    d.keys("w").pump(60).keys("7").pump(60).wait(2500);
-    each("09-text-larger", &mut d);
+    d.keys("x").pump(60).keys("c").pump(60);
+    each("06-frame-moved", &mut d);
     d.keys("8");
     each("10-menu", &mut d);
     d.keys("esc\nhelp");
     each("11-help", &mut d);
-
-    let mut d = at("glide", Some("https://news.test/"));
-    d.keys("down c").wait(700).keys("up c").pump(30);
-    each("12-pointer", &mut d);
-    d.keys("d").pump(60);
-    each("13-desktop", &mut d);
-    d.keys("enter").pump(60);
-    each("14-desktop-close", &mut d);
+    d.keys("esc\nz").pump(60).keys("enter").pump(60);
+    each("07-close", &mut d);
+    d.keys("x").pump(60);
+    each("08-jump", &mut d);
+    d.keys("help");
+    each("12-help-close", &mut d);
+    d.keys("esc\ndown c").wait(700).keys("up c").pump(30);
+    each("13-pointer", &mut d);
+    d.keys("esc").pump(60);
+    for _ in 0..5 {
+        d.keys("x").pump(60);
+    }
+    each("09-bars-away", &mut d);
+    d.keys("p").pump(120).keys("7").pump(60).wait(2500);
+    each("14-phone-larger", &mut d);
 
     let mut d = at("form", Some("https://form.test/"));
-    d.keys("f").pump(60);
+    d.keys("enter").pump(60).keys("f").pump(60);
     each("15-field-found", &mut d);
     d.keys("enter").pump(60);
     each("16-typing-empty", &mut d);

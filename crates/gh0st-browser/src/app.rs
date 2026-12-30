@@ -15,6 +15,7 @@ use gh0st_app::gfx::{Canvas, Rect, Theme};
 use gh0st_app::media::Picture;
 use gh0st_app::prelude::*;
 use gh0st_app::secret::Keyring;
+use gh0st_ui::theme::DRAG_SLOP;
 use gh0st_ui::widgets;
 use std::collections::VecDeque;
 use std::path::PathBuf;
@@ -37,7 +38,7 @@ const END: u32 = 8;
 const RELOAD: u32 = 9;
 const FORWARD: u32 = 10;
 const BOOKMARK: u32 = 11;
-const DESKTOP: u32 = 12;
+const PHONE: u32 = 12;
 const ENGINE: u32 = 13;
 const FORGET: u32 = 14;
 const LONG_DONE: u32 = 15;
@@ -61,6 +62,7 @@ const BLOCK: u32 = 31;
 const PLAY: u32 = 32;
 const FULL: u32 = 33;
 const IN_MEDIA: u32 = 34;
+const WRAP: u32 = 35;
 
 /// The dialog that asks what to find.
 const FIND_TEXT: u32 = 1;
@@ -71,8 +73,13 @@ const DOWNLOADS: &str = "Downloads";
 
 const ENGINE_KEY: &str = "gh0st.browser.search";
 const SIZE_KEY: &str = "gh0st.browser.text";
+const WRAP_KEY: &str = "gh0st.browser.wrap";
 
-/// Text sizes in percent, for 5 and 7.
+/// The whole width of a page is this many screens: what the frame over it
+/// shows is one.
+const WIDE: i32 = 3;
+/// Text sizes in percent, for 5 and 7 where a page is as wide as the
+/// screen: a phone site and Reader.
 const SIZES: [u16; 8] = [70, 85, 100, 115, 130, 150, 175, 200];
 const SIZE_100: usize = 2;
 
@@ -110,6 +117,11 @@ struct Doc {
     crashed: Option<bool>,
     y: i32,
     max: i32,
+    /// How far right the screen is on it, close up.
+    x: i32,
+    max_x: i32,
+    /// These places are close up.
+    close: bool,
     /// A picture of it has come.
     drawn: bool,
     /// The helper doesn't have it: it loads when it is looked at.
@@ -211,8 +223,15 @@ pub struct Browser {
     doc: Doc,
     px: Picture,
     cursor: Cursor,
-    /// A mouse points, and the system draws its pointer.
+    /// A mouse aims the cursor: a new page leaves it where it is.
     mouse: bool,
+    /// A finger touched last, and needs no cursor.
+    finger: bool,
+    /// A button or a finger is down: where the page was last pulled from,
+    /// and whether it was pulled at all.
+    pull: Option<((i32, i32), bool)>,
+    /// The side the mouse pushes against, which the page moves to.
+    push: Option<Dir>,
     /// The link or field a jump landed on, drawn with a ring.
     spot: Option<(Spot, Place)>,
     /// Jumps the page hasn't answered.
@@ -243,9 +262,12 @@ pub struct Browser {
     keys: bool,
     /// The lists of sites private tabs add to. Never written down.
     private_sites: [Vec<String>; 3],
+    /// The page is laid out as on a computer, wider than the screen.
     desktop: bool,
-    /// A desktop page fills the screen's width; Enter looks closer.
+    /// Its whole width shows, with a frame around what Enter brings close.
     overview: bool,
+    /// Text is no wider than the screen.
+    wrap: bool,
     engine: Engine,
     store: Store,
     entry: TextField,
@@ -288,6 +310,9 @@ impl Browser {
             px: Picture::default(),
             cursor: Cursor::new(320, 170),
             mouse: false,
+            finger: false,
+            pull: None,
+            push: None,
             spot: None,
             jumps: VecDeque::new(),
             stale: 0,
@@ -307,8 +332,9 @@ impl Browser {
             copying: false,
             keys: false,
             private_sites: Default::default(),
-            desktop: false,
-            overview: false,
+            desktop: true,
+            overview: true,
+            wrap: true,
             engine: address::ENGINES[0],
             store: Store::none(),
             entry: TextField::new(),
@@ -357,10 +383,13 @@ impl Browser {
                 if self.size != SIZE_100 {
                     self.send(Cmd::TextSize(SIZES[self.size]));
                 }
+                if !self.wrap {
+                    self.send(Cmd::Wrap(false));
+                }
                 for l in Sites::ALL {
                     self.send_sites(l);
                 }
-                (self.desktop, self.overview) = (false, false);
+                (self.desktop, self.overview) = (true, true);
                 // It starts with an empty page, and no tab.
                 self.from = Some(0);
             }
@@ -665,13 +694,42 @@ impl Browser {
         (x, (y - self.drop(cx.theme())).max(0))
     }
 
-    /// A new page: the cursor waits at its top, so the first tap down
-    /// finds the first link.
+    /// What the frame over a whole page covers: the part one screen shows.
+    fn frame(&self) -> (i32, i32) {
+        (self.screen.0 / WIDE, self.screen.1 / WIDE)
+    }
+
+    /// Where the arrows take the cursor: over the page and clear of the
+    /// bars, or as far as the frame around it stays on the screen.
+    fn reach(&self, t: &Theme) -> Rect {
+        let (w, h) = self.screen;
+        if self.overview {
+            let (fw, fh) = self.frame();
+            let top = self.drop(t) + fh / 2;
+            let foot = if self.bars { t.m.hint_h } else { 0 } + fh / 2;
+            return Rect::new(fw / 2, top, w - fw, h - foot - top);
+        }
+        let (top, foot) = if self.bars {
+            (t.m.bar_h, t.m.hint_h)
+        } else {
+            (0, 0)
+        };
+        Rect::new(0, top, w, h - top - foot)
+    }
+
+    /// A new page: the cursor waits at its top, with the frame at the left,
+    /// where pages begin, or where a tap down finds the first link.
     fn arrive(&mut self, cx: &Cx) {
         self.spot = None;
         if !self.mouse && !self.cursor.any() {
-            let y = cx.theme().m.bar_h + cx.theme().m.margin_v;
-            self.cursor.put(self.screen.0 / 2, y);
+            let m = &cx.theme().m;
+            let (x, y) = if self.overview {
+                let (w, h) = self.frame();
+                (w / 2, h / 2)
+            } else {
+                (self.screen.0 / 2, m.margin_v)
+            };
+            self.cursor.put(x, m.bar_h + y);
         }
     }
 
@@ -740,13 +798,17 @@ impl Browser {
     /// Ends a glide: a dialog came, or the app went behind.
     fn halt(&mut self, cx: &mut Cx) {
         self.cursor.stop();
+        (self.pull, self.push) = (None, None);
         if let Some(t) = self.glide.take() {
             cx.cancel(t);
         }
     }
 
     fn arrow(&mut self, d: Dir, cx: &mut Cx) {
-        self.mouse = false;
+        if self.push.is_some() {
+            self.halt(cx);
+        }
+        (self.mouse, self.finger) = (false, false);
         if !self.cursor.press(d) || self.cursor.gliding() {
             return;
         }
@@ -758,24 +820,32 @@ impl Browser {
     fn click(&mut self, cx: &mut Cx) {
         let (x, y) = self.on_page(cx);
         if self.overview {
-            self.look(Some((x, y)));
+            self.look(true, cx);
         } else {
             self.send(Cmd::Click(x, y));
         }
         cx.redraw();
     }
 
-    /// Closer to a desktop page around a place, or back to all of it.
-    fn look(&mut self, at: Option<(i32, i32)>) {
-        self.overview = at.is_none();
+    /// Close to what the frame is around, which then has all of the
+    /// screen, or back to the page's whole width.
+    fn look(&mut self, close: bool, cx: &mut Cx) {
+        let (x, y) = self.on_page(cx);
+        self.overview = !close;
         self.spot = None;
-        self.send(Cmd::Look(at));
-        self.cursor.put(self.screen.0 / 2, self.screen.1 / 2);
+        self.forget_jumps();
+        self.send(Cmd::Look { close, x, y });
+        self.show_bars(!close);
     }
 
     fn zoom(&mut self, up: bool, cx: &mut Cx) {
-        if self.desktop && self.overview == up {
-            self.look(up.then(|| self.on_page(cx)));
+        if !self.shows() {
+            return;
+        }
+        if self.desktop {
+            if self.overview == up {
+                self.look(up, cx);
+            }
             return;
         }
         let to = if up {
@@ -857,11 +927,21 @@ impl Browser {
                 self.doc.load = None;
                 self.show_bars(true);
             }
-            Event::At { y, max } => {
-                let dy = y - self.doc.y;
-                self.doc.y = y;
-                self.doc.max = max;
-                if dy != 0 {
+            Event::At {
+                y,
+                max,
+                x,
+                max_x,
+                close,
+            } => {
+                let (dx, dy) = (x - self.doc.x, y - self.doc.y);
+                (self.doc.x, self.doc.max_x) = (x, max_x);
+                (self.doc.y, self.doc.max) = (y, max);
+                // At another zoom the numbers are others, and nothing moved.
+                if close != self.doc.close {
+                    self.doc.close = close;
+                    self.overview = self.desktop && !close;
+                } else if (dx, dy) != (0, 0) {
                     self.spot = None;
                     self.scrolled(dy);
                     if let Some(t) = self.mark.take() {
@@ -869,6 +949,10 @@ impl Browser {
                     }
                     self.mark = Some(cx.after(MARK_MS));
                 }
+            }
+            Event::Point(x, y) => {
+                let y = y + self.drop(cx.theme());
+                self.cursor.put(x, y);
             }
             Event::Spot(s) => self.landed(s, cx),
             Event::Field(f) => {
@@ -985,6 +1069,41 @@ impl Browser {
         }
         if self.view == View::Web {
             cx.redraw();
+        }
+    }
+
+    fn typing_long(&self) -> bool {
+        self.typing.as_ref().is_some_and(Typing::is_long)
+    }
+
+    /// The page goes on that way, off the screen's side.
+    fn goes_on(&self, d: Dir) -> bool {
+        match d {
+            Dir::Left => self.doc.x > 0,
+            Dir::Right => self.doc.x < self.doc.max_x,
+            _ => false,
+        }
+    }
+
+    /// A mouse against the screen's side moves the page that way, as a
+    /// held arrow does. A wheel only goes up and down.
+    fn lean(&mut self, cx: &mut Cx) {
+        let d = match self.cursor.at().0 {
+            0 => Some(Dir::Left),
+            x if x >= self.screen.0 - 1 => Some(Dir::Right),
+            _ => None,
+        };
+        let d = d.filter(|d| self.goes_on(*d));
+        if d == self.push {
+            return;
+        }
+        self.halt(cx);
+        if let Some(way) = d {
+            self.push = d;
+            self.cursor.press(way);
+            self.cursor.glide();
+            self.ticked = gh0st_app::rt::now_ms();
+            self.glide = Some(cx.every(cursor::FRAME_MS));
         }
     }
 
@@ -1147,7 +1266,6 @@ impl Browser {
     }
 
     fn draw_cursor(&self, c: &mut Canvas, t: &Theme) {
-        let screen = c.bounds();
         if let Some((_, p)) = self.spot {
             let r = Rect::new(p.x - 3, p.y - 2 + self.drop(t), p.w + 6, p.h + 4);
             // Two lines, so one of them shows on any page.
@@ -1156,31 +1274,20 @@ impl Browser {
             c.stroke_round_rect(r, t.m.radius_small + 1, t.c.accent);
             let r = Rect::new(r.x - 1, r.y - 1, r.w + 2, r.h + 2);
             c.stroke_round_rect(r, t.m.radius_small + 2, t.c.bg);
-            return;
         }
-        // On its way to the next link, or a mouse has a pointer of its own.
-        if !self.overview && (self.mouse || !self.jumps.is_empty()) {
-            return;
-        }
-        let (x, y) = self.cursor.at();
         if self.overview {
-            // What Enter brings closer.
-            let (w, h) = (screen.w / 3, screen.h / 3);
+            // What Enter gives all of the screen to.
+            let (w, h) = self.frame();
+            let ((x, y), top) = (self.cursor.at(), self.drop(t));
             let r = Rect::new(
-                (x - w / 2).clamp(0, screen.w - w),
-                (y - h / 2).clamp(0, screen.h - h),
+                (x - w / 2).clamp(0, self.screen.0 - w),
+                (y - h / 2).clamp(top, (self.screen.1 - h).max(top)),
                 w,
                 h,
             );
-            c.stroke_round_rect(r, t.m.radius_small, t.c.accent);
-            let r = Rect::new(r.x + 1, r.y + 1, r.w - 2, r.h - 2);
-            c.stroke_round_rect(r, t.m.radius_small, t.c.bg);
-        }
-        if let Some((r, px, mask)) = widgets::cursor_image(x, y, screen) {
-            for (i, (&p, &m)) in px.iter().zip(&mask).enumerate() {
-                if m != 0 {
-                    c.set(r.x + i as i32 % r.w, r.y + i as i32 / r.w, p);
-                }
+            for (by, ink) in [(0, t.c.bg), (1, t.c.accent), (2, t.c.accent), (3, t.c.bg)] {
+                let r = Rect::new(r.x + by, r.y + by, r.w - 2 * by, r.h - 2 * by);
+                c.stroke_round_rect(r, t.m.radius_small, ink);
             }
         }
     }
@@ -1188,13 +1295,22 @@ impl Browser {
     fn draw_marks(&self, c: &mut Canvas, t: &Theme) {
         self.draw_load(c, t);
         let s = c.bounds();
+        // Where a mark starts on a side `n` long, and how long it is.
+        let mark = |n: i32, at: i32, max: i32| {
+            let n = n as i64;
+            let len = (n * n / (max as i64 + n)).max(14);
+            let from = (n - len) * at.min(max) as i64 / max as i64;
+            (from as i32, len as i32)
+        };
         if self.mark.is_some() && self.doc.max > 0 {
-            let all = (self.doc.max + s.h) as i64;
-            let h = ((s.h as i64 * s.h as i64 / all) as i32).max(14);
-            let y = ((s.h - h) as i64 * self.doc.y.min(self.doc.max) as i64 / self.doc.max as i64)
-                as i32;
+            let (y, h) = mark(s.h, self.doc.y, self.doc.max);
             c.fill(Rect::new(s.w - 4, y, 4, h), t.c.bg);
             c.fill(Rect::new(s.w - 3, y + 1, 2, h - 2), t.c.muted);
+        }
+        if self.mark.is_some() && self.doc.max_x > 0 {
+            let (x, w) = mark(s.w, self.doc.x, self.doc.max_x);
+            c.fill(Rect::new(x, s.h - 4, w, 4), t.c.bg);
+            c.fill(Rect::new(x + 1, s.h - 3, w - 2, 2), t.c.muted);
         }
     }
 
@@ -1258,7 +1374,7 @@ impl Page for Browser {
     }
 
     fn context(&self) -> Option<&str> {
-        let long = self.typing.as_ref().is_some_and(Typing::is_long);
+        let long = self.typing_long();
         (self.view == View::Web && !long && !self.doc.title.is_empty()).then_some(&self.doc.title)
     }
 
@@ -1273,6 +1389,18 @@ impl Page for Browser {
     fn about(&self) -> &str {
         if self.doc.full {
             return "Left and Right go ten seconds back and on. Esc leaves full screen.";
+        }
+        if self.desktop && self.view == View::Web && self.shows() {
+            return if self.overview {
+                "The frame is what the screen will show. Move it with the \
+                 arrows or a mouse, and past an edge the page scrolls. Enter \
+                 or 7 zooms in to it."
+            } else {
+                "Tap an arrow to jump to the next link that way. Hold it to \
+                 move the pointer, and past an edge the page moves. Enter \
+                 opens what is under it, or lets you type into a field. Esc \
+                 or 5 shows the whole page."
+            };
         }
         "Tap an arrow to jump to the next link that way. Hold it to move the \
          pointer, and past an edge the page scrolls. Enter opens what is \
@@ -1343,18 +1471,19 @@ impl Page for Browser {
             }
             return Bars::actions().over().hints(h);
         }
-        let least = self.size == 0 && (!self.desktop || self.overview);
+        let (least, most) = if !self.shows() {
+            (true, true)
+        } else if self.desktop {
+            (self.overview, !self.overview)
+        } else {
+            (self.size == 0, self.size == SIZES.len() - 1)
+        };
         Bars::top()
             .float()
             .hidden(!self.bars && self.shows())
             .chip(5, Chip::new("zoom-out", "").runs(OUT).disabled(least))
             .chip(6, Chip::new("search", "").runs(GO))
-            .chip(
-                7,
-                Chip::new("zoom-in", "")
-                    .runs(IN)
-                    .disabled(self.size == SIZES.len() - 1),
-            )
+            .chip(7, Chip::new("zoom-in", "").runs(IN).disabled(most))
     }
 
     fn commands(&self, c: &mut Commands) {
@@ -1463,7 +1592,8 @@ impl Page for Browser {
         c.group("View");
         c.add(Command::toggle(READER, "Reader", self.doc.reader).keys("v"));
         c.add(Command::toggle(LITE, "Lite", self.listed(Sites::Lite)).keys("l"));
-        c.add(Command::toggle(DESKTOP, "Desktop site", self.desktop).keys("d"));
+        c.add(Command::toggle(PHONE, "Phone site", self.listed(Sites::Phone)).keys("p"));
+        c.add(Command::toggle(WRAP, "Fit text to the screen", self.wrap));
         c.add(Command::toggle(
             BLOCK,
             "Block ads",
@@ -1544,10 +1674,14 @@ impl Page for Browser {
                 let on = self.store.mark(&self.doc.url, &self.doc.title);
                 cx.toast(if on { "Bookmarked" } else { "Bookmark removed" });
             }
-            DESKTOP => {
-                self.desktop = !self.desktop;
-                self.overview = self.desktop;
-                self.list(Sites::Desktop, self.desktop, cx);
+            PHONE => {
+                let on = !self.listed(Sites::Phone);
+                self.list(Sites::Phone, on, cx);
+            }
+            WRAP => {
+                self.wrap = !self.wrap;
+                cx.settings().set_bool(WRAP_KEY, self.wrap);
+                self.send(Cmd::Wrap(self.wrap));
             }
             LITE => {
                 let on = !self.listed(Sites::Lite);
@@ -1618,6 +1752,7 @@ impl Page for Browser {
                 .position(|&s| s as i64 == pc)
                 .unwrap_or(SIZE_100);
         }
+        self.wrap = cx.settings().get_bool(WRAP_KEY).unwrap_or(true);
         let dir = self.dir.clone().unwrap_or_else(|| cx.data_dir());
         self.store = Store::load(dir);
         self.tabs = Tabs::from(self.store.tabs());
@@ -1732,6 +1867,14 @@ impl Page for Browser {
         if !tap || self.doc.full || self.typing() || self.view != View::Web || !self.shows() {
             return;
         }
+        if self.overview {
+            // Half a frame, so two show the next part.
+            let ((dx, dy), (w, h)) = (d.unit(), self.frame());
+            self.cursor.within(self.reach(cx.theme()));
+            let (_, rest) = self.cursor.step_by(dx * w / 2, dy * h / 2);
+            self.scroll(0, rest);
+            return cx.redraw();
+        }
         if self.jumps.len() < JUMPS {
             self.jumps.push_back(d);
             if self.jumps.len() == 1 {
@@ -1758,8 +1901,17 @@ impl Page for Browser {
         let now = gh0st_app::rt::now_ms();
         let dt = now.saturating_sub(self.ticked).max(cursor::FRAME_MS);
         self.ticked = now;
+        self.cursor.within(self.reach(cx.theme()));
+        let at = self.cursor.at();
         let (dx, dy) = self.cursor.step(dt);
         self.scroll(dx, dy);
+        if let Some(way) = self.push {
+            // The mouse stays where it is, and rests at the page's side.
+            self.cursor.put(at.0, at.1);
+            if !self.goes_on(way) {
+                self.halt(cx);
+            }
+        }
     }
 
     fn back(&mut self, cx: &mut Cx) -> bool {
@@ -1795,7 +1947,7 @@ impl Page for Browser {
         if self.typing.is_some() {
             self.typing_done(cx);
         } else if self.desktop && !self.overview {
-            self.look(None);
+            self.look(false, cx);
         } else if self.doc.back && self.helper.is_some() {
             self.spot = None;
             self.send(Cmd::Back);
@@ -1844,27 +1996,66 @@ impl Page for Browser {
         }
     }
 
+    /// The cursor stays under a finger's or a mouse's hand: only the page
+    /// moves on its own.
+    fn cursor(&self) -> Option<(i32, i32)> {
+        let on = self.view == View::Web && self.shows() && !self.doc.full;
+        let mine = self.typing.is_none() && !self.keys && !self.finger;
+        (on && mine).then(|| self.cursor.at())
+    }
+
     fn pointer(&mut self, e: &Pointer, cx: &mut Cx) -> bool {
-        if self.view != View::Web || self.typing.is_some() || !self.shows() || e.target.is_some() {
+        if e.kind == PointerKind::Cancel {
+            self.pull = None;
             return false;
         }
-        self.mouse = true;
+        if self.view != View::Web || !self.shows() || self.keys || self.doc.full {
+            return false;
+        }
+        if self.typing.is_some() {
+            // A press on the page over an open field is done with it.
+            let page = e.target.is_none() && e.y < Browser::room(cx.theme());
+            if page && e.kind == PointerKind::Press && !self.typing_long() {
+                self.typing_done(cx);
+                return true;
+            }
+            return false;
+        }
+        let was = self.spot.is_some();
+        if e.kind == PointerKind::Move && self.pull.is_none() {
+            // Nothing is down: the cursor goes along, over the chips too.
+            (self.mouse, self.finger) = (true, false);
+            self.spot = None;
+            self.cursor.put(e.x, e.y);
+            self.lean(cx);
+            return self.overview || was;
+        }
+        if e.target.is_some() && self.pull.is_none() {
+            return false;
+        }
+        if let PointerKind::Wheel(n) = e.kind {
+            self.scroll(0, n * NUDGE);
+            return true;
+        }
+        self.cursor.put(e.x, e.y);
         match e.kind {
+            PointerKind::Press => {
+                self.halt(cx);
+                (self.mouse, self.finger) = (true, e.touch);
+                self.spot = None;
+                self.pull = Some(((e.x, e.y), false));
+            }
             PointerKind::Move => {
-                self.cursor.put(e.x, e.y);
-                if self.overview {
-                    cx.redraw();
+                let Some(((x, y), pulled)) = self.pull else {
+                    return false;
+                };
+                let (dx, dy) = (x - e.x, y - e.y);
+                if pulled || dx.abs().max(dy.abs()) > DRAG_SLOP {
+                    self.pull = Some(((e.x, e.y), true));
+                    self.scroll(dx, dy);
                 }
             }
-            PointerKind::Press => {
-                self.spot = None;
-                self.cursor.put(e.x, e.y);
-            }
-            PointerKind::Release => {
-                self.cursor.put(e.x, e.y);
-                self.click(cx);
-            }
-            PointerKind::Wheel(n) => self.scroll(0, n * NUDGE),
+            PointerKind::Release if self.pull.take().is_some_and(|p| !p.1) => self.click(cx),
             _ => {}
         }
         true

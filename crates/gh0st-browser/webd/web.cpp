@@ -10,7 +10,7 @@
 namespace webd {
 namespace {
 
-const char *VERSION = "1";
+const char *VERSION = "2";
 const char *WORLD = "gh0st";
 const char PAGE_JS[] = {
 #include "page_js.inc"
@@ -27,6 +27,11 @@ const int BLANK_MS = 500;
 const double TOUCHPAD = 2.5;
 const size_t PART = 2000;
 const size_t VALUE_MAX = 200000;
+// Text fits the screen with this much left at its sides, in a page laid
+// out wider.
+const int SIDES = 16;
+// The text's edge moves a close-up only while it is new, in microseconds.
+const gint64 ALIGN_US = 400000;
 
 const char *PHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 "
                     "(KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1";
@@ -123,36 +128,30 @@ bool isWeb(const char *url)
 
 void Web::toView(double &x, double &y) const
 {
-    if (!desktop)
-        return;
     if (close) {
         x += panX;
         y += panY;
     } else {
-        x *= WIDE;
-        y *= WIDE;
+        x *= wide();
+        y *= wide();
     }
 }
 
 void Web::toScreen(double &x, double &y) const
 {
-    if (!desktop)
-        return;
     if (close) {
         x -= panX;
         y -= panY;
     } else {
-        x /= WIDE;
-        y /= WIDE;
+        x /= wide();
+        y /= wide();
     }
 }
 
 void Web::frame(const Frame &f)
 {
-    int k = scale();
-    int ox = desktop && close ? std::clamp(panX, 0, std::max(0, f.w - w)) : 0;
-    int oy = desktop && close ? std::clamp(panY, 0, std::max(0, f.h - h)) : 0;
-    if (f.w < ox + w * k || f.h < oy + h * k)
+    int k = scale(), ox = close ? panX : 0, oy = close ? panY : 0;
+    if (f.w != w * wide() || f.h != h * wide())
         return; // Painted before the size changed.
     if (fresh) {
         if (blank(f))
@@ -187,8 +186,7 @@ void Web::frame(const Frame &f)
 
 void Web::size()
 {
-    int k = desktop ? WIDE : 1;
-    wpe_toplevel_resize(wpe_view_get_toplevel(view()), w * k, h * k);
+    wpe_toplevel_resize(wpe_view_get_toplevel(view()), w * wide(), h * wide());
 }
 
 static guint32 stamp() { return static_cast<guint32>(g_get_monotonic_time() / 1000); }
@@ -227,7 +225,7 @@ void Web::scroll()
     scrolling = 0;
     double dx = owedX, dy = owedY;
     owedX = owedY = 0;
-    if (desktop && close) {
+    if (close) {
         // Around the part of the page on the screen first.
         int nx = std::clamp(panX + int(dx), 0, w * (WIDE - 1));
         int ny = std::clamp(panY + int(dy), 0, h * (WIDE - 1));
@@ -236,6 +234,7 @@ void Web::scroll()
         if (nx != panX || ny != panY) {
             panX = nx;
             panY = ny;
+            where();
             again(view());
         }
     } else {
@@ -309,9 +308,9 @@ void Web::jump(const std::string &dir, int sx, int sy)
         return say({"spot", "none"});
     double x = sx, y = sy, z = zoom();
     toView(x, y);
-    char js[160];
-    snprintf(js, sizeof js, "gh0st.jump('%s',%.1f,%.1f,%.1f)", dir.c_str(), x / z, y / z,
-             REACH * scale() / z);
+    char js[200];
+    snprintf(js, sizeof js, "gh0st.jump('%s',%.1f,%.1f,%.1f,%.1f,%.1f)", dir.c_str(), x / z, y / z,
+             REACH * scale() / z, w * scale() / z, h * scale() / z);
     eval(js, [this](const char *s) {
         if (!s || strcmp(s, "later"))
             return land(s ? s : "none");
@@ -334,14 +333,85 @@ void Web::jump(const std::string &dir, int sx, int sy)
 // Close up on a desktop page, brings a place of the view onto the screen.
 void Web::look(double x, double y, double x1, double y1)
 {
-    if (!desktop || !close)
+    if (!close)
         return;
     double cx = (x + x1) / 2, cy = (y + y1) / 2;
     if (cx < panX + 16 || cx > panX + w - 16)
         panX = std::clamp(int(cx) - w / 2, 0, w * (WIDE - 1));
     if (cy < panY + 16 || cy > panY + h - 16)
         panY = std::clamp(int(cy) - h / 2, 0, h * (WIDE - 1));
+    where();
     again(view());
+}
+
+// Where the screen is on the page, and how far it can go, in screen
+// pixels at this zoom.
+void Web::where()
+{
+    int y = int(pageY * zoom()), max = int(pageMax * zoom());
+    auto n = [](int i) { return std::to_string(i); };
+    if (close)
+        say({"at", n(y + panY), n(max + h * (WIDE - 1)), n(panX), n(w * (WIDE - 1)), "1"});
+    else
+        say({"at", n(y / wide()), n(max / wide()), "0", "0", "0"});
+}
+
+// Close to a place on the screen, or back to the page's whole width. The
+// pointer stays on what it was on: `point` says where that is now.
+void Web::zoomTo(bool in, int sx, int sy)
+{
+    double x = sx, y = sy;
+    toView(x, y);
+    if (in && !close) {
+        panX = std::clamp(int(x) - w / 2, 0, w * (WIDE - 1));
+        panY = std::clamp(int(y) - h / 2, 0, h * (WIDE - 1));
+    }
+    if (in && !close)
+        align(x, y);
+    close = in;
+    zooms++;
+    where();
+    toScreen(x, y);
+    say({"point", std::to_string(int(x)), std::to_string(int(y))});
+    again(view());
+}
+
+// The close-up lines up with the text at (x, y) of the view, so its lines
+// start on the screen. A busy page answers late, and stays as it is.
+void Web::align(double x, double y)
+{
+    double z = zoom();
+    char js[120];
+    snprintf(js, sizeof js, "gh0st.column(%.1f,%.1f,%.1f)", x / z, y / z, w / z);
+    eval(js, [this, x, y, z, was = zooms + 1, at = g_get_monotonic_time()](const char *s) {
+        if (!s || !*s || !close || zooms != was || g_get_monotonic_time() - at > ALIGN_US)
+            return;
+        int to = std::clamp(int(atof(s) * z) - SIDES / 2, 0, w * (WIDE - 1));
+        if (to == panX || std::abs(to - panX) > w / 2 || x < to || x >= to + w)
+            return;
+        panX = to;
+        where();
+        double px = x, py = y;
+        toScreen(px, py);
+        say({"point", std::to_string(int(px)), std::to_string(int(py))});
+        again(view());
+    });
+}
+
+// A video fills the screen, laid out no larger than that is.
+void Web::fill(bool on)
+{
+    if (on == full)
+        return;
+    if (on)
+        wasClose = std::exchange(close, false);
+    else
+        close = wasClose;
+    full = on;
+    if (desktop)
+        size();
+    say({"full", on ? "1" : "0"});
+    where();
 }
 
 // A jump's answer, from page.js in the page's own pixels.
@@ -432,7 +502,7 @@ void Web::field(JSCValue *m, WebKitScriptMessageReply *r)
         y = y1 = at[1];
         toView(x, y);
         toView(x1, y1);
-        if (!desktop && at[1] > room - 20) {
+        if (!close && at[1] > room - 20) {
             owedY += at[1] - room / 2;
             y = y1 = room / 2;
             scroll();
@@ -443,6 +513,7 @@ void Web::field(JSCValue *m, WebKitScriptMessageReply *r)
         close = true;
         panX = std::clamp(int(x) - 8, 0, w * (WIDE - 1));
         panY = std::clamp(int((y + y1) / 2) - room / 2, 0, h * (WIDE - 1));
+        where();
         again(view());
     }
     toScreen(x, y);
@@ -483,7 +554,7 @@ void Web::heard(JSCValue *m, WebKitScriptMessageReply *r)
             land(prop(m, "s").c_str());
         }
     } else if (t == "full") {
-        say({"full", prop(m, "on") == "true" ? "1" : "0"});
+        fill(prop(m, "on") == "true");
     } else if (t == "media") {
         std::string s = prop(m, "s");
         say({"media", s.rfind("true", 0) == 0 ? "1" : "0", s == "true true" ? "1" : "0"});
@@ -491,10 +562,11 @@ void Web::heard(JSCValue *m, WebKitScriptMessageReply *r)
         int y = 0, max = 0;
         if (sscanf(prop(m, "at").c_str(), "%d %d", &y, &max) == 2) {
             pageY = y;
+            pageMax = max;
             // A kept page is tall enough at last.
             if (backTo && max >= backTo)
                 eval("scrollTo({top:" + std::to_string(std::exchange(backTo, 0)) + ",behavior:'instant'})");
-            say({"at", std::to_string(y), std::to_string(max)});
+            where();
         }
     }
     // A desktop page is moved by its view, not scrolled.
@@ -513,6 +585,7 @@ void Web::hello(int width, int height, int typingRoom)
     }
     room = std::clamp(typingRoom, 40, h);
     size();
+    styles();
     char engine[48];
     snprintf(engine, sizeof engine, "WPE WebKit %u.%u.%u", webkit_get_major_version(),
              webkit_get_minor_version(), webkit_get_micro_version());
@@ -578,7 +651,7 @@ static void features(WebKitSettings *s)
     webkit_settings_set_enable_smooth_scrolling(s, FALSE);
     webkit_settings_set_enable_developer_extras(s, FALSE);
     webkit_settings_set_javascript_can_open_windows_automatically(s, FALSE);
-    webkit_settings_set_user_agent(s, PHONE);
+    webkit_settings_set_user_agent(s, COMPUTER);
 }
 
 bool Web::start(const char *data, const char *cache, const char *libDir)
@@ -624,13 +697,7 @@ bool Web::start(const char *data, const char *cache, const char *libDir)
         WORLD, nullptr, nullptr);
     webkit_user_content_manager_add_script(content, js);
     webkit_user_script_unref(js);
-    // The app draws where the page is. WebKit's bars fade for seconds, a
-    // frame at a time.
-    WebKitUserStyleSheet *css = webkit_user_style_sheet_new(
-        "*{scrollbar-width:none!important}", WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES,
-        WEBKIT_USER_STYLE_LEVEL_USER, nullptr, nullptr);
-    webkit_user_content_manager_add_style_sheet(content, css);
-    webkit_user_style_sheet_unref(css);
+    styles();
     g_signal_connect(content, "script-message-with-reply-received::gh0st",
                      G_CALLBACK(+[](WebKitUserContentManager *, JSCValue *m, WebKitScriptMessageReply *r,
                                     gpointer p) -> gboolean {
@@ -644,6 +711,23 @@ bool Web::start(const char *data, const char *cache, const char *libDir)
     features(settings);
     show(false);
     return true;
+}
+
+// What every page is given.
+void Web::styles()
+{
+    // The app draws where the page is. WebKit's bars fade for seconds, a
+    // frame at a time.
+    std::string s = "*{scrollbar-width:none!important}";
+    if (wrap)
+        s += "@media(min-width:" + std::to_string(w * WIDE - 1) +
+             "px){p,li,dt,dd,blockquote,figcaption,h1,h2,h3,h4,h5,h6{max-width:" +
+             std::to_string(w - SIDES) + "px!important}}";
+    webkit_user_content_manager_remove_all_style_sheets(content);
+    WebKitUserStyleSheet *css = webkit_user_style_sheet_new(
+        s.c_str(), WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES, WEBKIT_USER_STYLE_LEVEL_USER, nullptr, nullptr);
+    webkit_user_content_manager_add_style_sheet(content, css);
+    webkit_user_style_sheet_unref(css);
 }
 
 // What a new view tells.
@@ -679,15 +763,14 @@ void Web::watch()
                              self->killed = kills();
                              self->endField(true);
                              self->fresh = true;
-                             self->close = false;
-                             self->panX = self->panY = 0;
+                             self->close = self->full = false;
+                             self->panX = self->panY = self->pageY = self->pageMax = 0;
                              const char *u = webkit_web_view_get_uri(v);
-                             bool wide = !self->reader && self->sites[WIDE_SITES].count(hostOf(u));
-                             if (wide != self->desktop) {
-                                 self->desktop = wide;
-                                 self->size();
-                                 self->say({"desktop", wide ? "1" : "0"});
-                             }
+                             self->desktop = !self->reader && !self->sites[PHONES].count(hostOf(u));
+                             webkit_web_view_set_zoom_level(v, self->desktop ? 1 : self->textSize);
+                             self->size();
+                             self->say({"desktop", self->desktop ? "1" : "0"});
+                             self->where();
                              GTlsCertificateFlags bad = GTlsCertificateFlags(0);
                              bool ok = webkit_web_view_get_tls_info(v, nullptr, &bad) && !bad;
                              bool https = u && g_str_has_prefix(u, "https:");
@@ -788,10 +871,10 @@ gboolean Web::decide(WebKitPolicyDecision *d, WebKitPolicyDecisionType t)
     // Reader's page has no frames: it is the page that goes.
     if (reader && !readerNext)
         leave(u);
-    if (!isWeb(u) || !sites[WIDE_SITES].count(hostOf(u)))
+    if (!isWeb(u) || !sites[PHONES].count(hostOf(u)))
         return FALSE;
     WebKitWebsitePolicies *p =
-        webkit_website_policies_new_with_policies("custom-user-agent", COMPUTER, "autoplay",
+        webkit_website_policies_new_with_policies("custom-user-agent", PHONE, "autoplay",
                                                   WEBKIT_AUTOPLAY_DENY, nullptr);
     webkit_policy_decision_use_with_policies(d, p);
     g_object_unref(p);
@@ -858,23 +941,28 @@ void Web::run(const Fields &f)
                     return G_SOURCE_REMOVE;
                 },
                 this);
-    } else if (c == "end")
+    } else if (c == "end") {
+        if (close) {
+            panY = num(f, 1) ? h * (WIDE - 1) : 0;
+            where();
+            again(view());
+        }
         eval(num(f, 1) ? "scrollTo({top:document.scrollingElement.scrollHeight,behavior:'instant'})"
                          : "scrollTo({top:0,behavior:'instant'})");
-    else if (c == "jump" && f.size() > 1)
+    } else if (c == "jump" && f.size() > 1)
         jump(f[1], num(f, 2), num(f, 3));
-    else if (c == "textsize")
-        webkit_web_view_set_zoom_level(web, textSize = std::clamp(num(f, 1), 50, 300) / 100.0);
-    else if (c == "sites") {
+    else if (c == "textsize") {
+        textSize = std::clamp(num(f, 1), 50, 300) / 100.0;
+        if (!desktop)
+            webkit_web_view_set_zoom_level(web, textSize);
+    } else if (c == "wrap") {
+        wrap = num(f, 1);
+        styles();
+    } else if (c == "sites") {
         setSites(f);
-    } else if (c == "look" && desktop && f.size() > 1) {
-        bool in = f[1] == "in";
-        if (in && !close) {
-            panX = std::clamp(num(f, 2) * WIDE - w / 2, 0, w * (WIDE - 1));
-            panY = std::clamp(num(f, 3) * WIDE - h / 2, 0, h * (WIDE - 1));
-        }
-        close = in;
-        again(view());
+    } else if (c == "look") {
+        if (wide() > 1)
+            zoomTo(str(f, 1) == "in", num(f, 2), num(f, 3));
     } else if (c == "set" && mine()) {
         typed += str(f, 4);
         if (num(f, 3) || typed.size() > VALUE_MAX)

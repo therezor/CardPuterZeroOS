@@ -79,12 +79,13 @@
         return holds(r, x, y) ? r : new DOMRect(x - 8, y - 8, 16, 16);
     }
 
-    // The places looked at, nearest first: on ahead, and off to the side.
+    // The places looked at, nearest first: on ahead as far as the screen
+    // is wide or tall, and off to the side.
     let grid = { of: '' };
-    function places(tall) {
-        const of = [tall, innerWidth, innerHeight].join();
+    function places(tall, wide, high) {
+        const of = [tall, wide, high].join();
         if (grid.of === of) return grid.at;
-        const w = innerWidth / 27, h = innerHeight / 21, at = [];
+        const w = wide / 27, h = high / 21, at = [];
         for (let i = 1; i <= (tall ? 21 : 27); i++)
             for (let k = tall ? -27 : -3; k <= (tall ? 27 : 3); k++)
                 at.push(tall ? [k * w, i * h, i * h + Math.abs(k * w)] : [i * w, k * h, i * w + 4 * Math.abs(k * h)]);
@@ -95,10 +96,10 @@
 
     // Hit tests cost the same on any page; asking each of a long page's
     // links where it is does not.
-    function near(dir, x, y) {
+    function near(dir, x, y, w, h) {
         const tall = dir === 'up' || dir === 'down', on = dir === 'up' || dir === 'left' ? -1 : 1;
         const seen = new Set([target(x, y)]);
-        for (const [dx, dy] of places(tall)) {
+        for (const [dx, dy] of places(tall, w, h)) {
             const px = x + (tall ? dx : dx * on), py = y + (tall ? dy * on : dy);
             if (px < 0 || px >= innerWidth || py < 0 || py >= innerHeight) continue;
             const e = target(px, py);
@@ -114,17 +115,19 @@
         return e.matches('a[href],area[href],[role=link]') ? 'link' : 'button';
     }
 
-    // The nearest link, button or field from (x, y) that way, brought into
-    // view: "kind x y w h", or "none". When the page had to scroll,
+    // The nearest link, button or field from (x, y) that way on a screen of
+    // `w` by `h`, brought into view: "kind x y w h", or "none". When the page had to scroll,
     // "later", and the answer comes once that is painted.
-    function jump(dir, x, y, reach) {
+    function jump(dir, x, y, reach, w, h) {
         const from = scrollY, dy = { up: -1, down: 1 }[dir] || 0;
-        let hit = near(dir, x, y);
-        if (!hit && dy) {
+        let hit = near(dir, x, y, w, h);
+        // The window may be taller than the screen: more of the page is
+        // there before it has to scroll.
+        if (!hit && (dy > 0 && y + h >= innerHeight || dy < 0 && y < h)) {
             scrollBy({ top: dy * reach, behavior: 'instant' });
             const by = scrollY - from;
-            if (by > 0) hit = near(dir, x, innerHeight - by);
-            if (by < 0) hit = near(dir, x, -by);
+            if (by > 0) hit = near(dir, x, innerHeight - by, w, h);
+            if (by < 0) hit = near(dir, x, -by, w, h);
         }
         if (!hit) {
             scrollTo({ top: from, behavior: 'instant' });
@@ -165,6 +168,29 @@
         while (e && !e.matches('a[href],area[href]')) e = parent(e);
         const to = e && (e.href.baseVal ?? e.href); // An SVG link's is an object.
         return to ? new URL(to, document.baseURI).href : '';
+    }
+
+    // The left edge of the text at (x, y), if a screen `w` wide can show a
+    // line of it whole, or ''. That is its widest box that fits, or its own
+    // lines in a box that doesn't.
+    function column(x, y, w) {
+        let left = '';
+        for (let e = deepAt(x, y); e && e !== document.body; e = parent(e)) {
+            const r = e.getBoundingClientRect();
+            if (r.width > w) {
+                if (left !== '') break;
+                for (const n of e.childNodes) {
+                    if (n.nodeType !== Node.TEXT_NODE || !n.data.trim()) continue;
+                    const lines = document.createRange();
+                    lines.selectNodeContents(n);
+                    const t = lines.getBoundingClientRect();
+                    if (y >= t.top && y <= t.bottom) return t.left;
+                }
+                break;
+            }
+            if (getComputedStyle(e).display !== 'inline') left = r.left;
+        }
+        return left;
     }
 
     // The match Find is at: it is the page's selection.
@@ -421,5 +447,5 @@
         document.addEventListener('fullscreenchange', () => post({ t: 'full', on: !!document.fullscreenElement }), true);
     }
 
-    globalThis.gh0st = { jump, link, marked, media };
+    globalThis.gh0st = { column, jump, link, marked, media };
 })();
