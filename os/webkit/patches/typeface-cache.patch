@@ -1,0 +1,45 @@
+fontconfig is asked for a family and style once. A page asks for the same few
+at every size and in every restyle, and each answer takes milliseconds on a
+Cortex-A53.
+
+--- a/Source/WebCore/platform/graphics/FontCache.h
++++ b/Source/WebCore/platform/graphics/FontCache.h
+@@ -290,6 +290,7 @@
+ 
+ #if USE(SKIA)
+     mutable sk_sp<SkFontMgr> m_fontManager;
++    HashMap<String, Vector<std::pair<SkFontStyle, sk_sp<SkTypeface>>>> m_typefaces;
+     SkiaHarfBuzzFontCache m_harfBuzzFontCache;
+ #if !OS(ANDROID) && !PLATFORM(WIN)
+     SkiaSystemFallbackFontCache m_skiaSystemFallbackFontCache;
+--- a/Source/WebCore/platform/graphics/skia/FontCacheSkia.cpp
++++ b/Source/WebCore/platform/graphics/skia/FontCacheSkia.cpp
+@@ -414,7 +414,13 @@
+         return nullptr;
+     auto familyName = getFamilyNameStringFromFamily(family);
+     auto skFontStyle = skiaFontStyle(fontDescription);
+-    auto typeface = fontManager().matchFamilyStyle(familyName.utf8().data(), skFontStyle);
++    auto& known = m_typefaces.ensure(familyName, [] { return Vector<std::pair<SkFontStyle, sk_sp<SkTypeface>>> { }; }).iterator->value;
++    auto at = known.findIf([&](auto& entry) { return entry.first == skFontStyle; });
++    if (at == notFound) {
++        at = known.size();
++        known.append({ skFontStyle, fontManager().matchFamilyStyle(familyName.utf8().data(), skFontStyle) });
++    }
++    auto typeface = known[at].second;
+     if (!typeface)
+         return nullptr;
+ 
+@@ -446,11 +452,13 @@
+ 
+ void FontCache::platformInvalidate()
+ {
++    m_typefaces.clear();
+ }
+ 
+ void FontCache::platformPurgeInactiveFontData()
+ {
+     m_harfBuzzFontCache.clear();
++    m_typefaces.clear();
+ #if !OS(ANDROID) && !PLATFORM(WIN)
+     m_skiaSystemFallbackFontCache.clear();
+ #endif

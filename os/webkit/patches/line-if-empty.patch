@@ -1,0 +1,18 @@
+Layout asks of every block whether it is where editing starts. A block's own
+style says no without a look at its element's and its parent's.
+
+--- a/Source/WebCore/rendering/RenderBlock.cpp
++++ b/Source/WebCore/rendering/RenderBlock.cpp
+@@ -2457,7 +2457,11 @@
+ bool RenderBlock::hasLineIfEmpty() const
+ {
+     RefPtr element = this->element();
+-    return element && element->isRootEditableElement();
++    if (!element)
++        return false;
++    if (style().usedUserModify() == UserModify::ReadOnly && !element->isInShadowTree() && !page().isEditable())
++        return false;
++    return element->isRootEditableElement();
+ }
+ 
+ std::optional<LayoutUnit> RenderBlock::firstLineBaseline() const

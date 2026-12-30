@@ -22,10 +22,11 @@ unpack() {
     [ -f "$tar" ] || curl -fsSL --retry 3 -o "$tar" "$url"
     echo "$(jq -r .webkit.sha256 "$lock")  $tar" | sha256sum -c --quiet
     tar -C "$WORK" -xf "$tar"
-    # Drawing and scripts are what the CPU spends its time on; the rest is
-    # built small.
-    echo 'target_compile_options(Skia PRIVATE -O2)' >> "$tree/Source/ThirdParty/skia/CMakeLists.txt"
-    echo 'target_compile_options(JavaScriptCore PRIVATE -O2)' >> "$tree/Source/JavaScriptCore/CMakeLists.txt"
+    # What pages spend the CPU on is built fast; the rest is built small.
+    for t in Source/ThirdParty/skia:Skia Source/JavaScriptCore:JavaScriptCore Source/WebCore:WebCore \
+        Source/WTF/wtf:WTF Source/bmalloc:bmalloc; do
+        echo "target_compile_options(${t#*:} PRIVATE -O2)" >> "$tree/${t%:*}/CMakeLists.txt"
+    done
     # The check for GStreamer asks for its optional parts as if they were
     # needed: gst-gl brings Mesa, and mpegts all of plugins-bad.
     sed -i '/GSTREAMER_OPTIONAL_COMPONENTS mpegts gl/d' "$tree/Source/cmake/GStreamerChecks.cmake"
