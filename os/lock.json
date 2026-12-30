@@ -329,5 +329,10 @@
       "fingerprint": "827C8569F2518CC677FECA1AED65462EC8D5E4C5"
     },
     "release_url": "https://github.com/therezor/CardPuterZeroOS/releases/download"
+  },
+  "webkit": {
+    "version": "2.54.6",
+    "url": "https://wpewebkit.org/releases/wpewebkit-2.54.6.tar.xz",
+    "sha256": "4f13364740c9fb2d406fb838f5d0369cfc7e9e8037fee5f42b3c7283ac36ffcb"
   }
 }
