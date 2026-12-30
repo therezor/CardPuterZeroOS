@@ -1,0 +1,14 @@
+One live page, one process for it: a spare one takes 20 MB.
+
+--- a/Source/WebKit/UIProcess/API/glib/WebKitWebContext.cpp
++++ b/Source/WebKit/UIProcess/API/glib/WebKitWebContext.cpp
+@@ -438,7 +438,8 @@
+ 
+     Ref configuration = API::ProcessPoolConfiguration::create();
+     configuration->setInjectedBundlePath(FileSystem::stringFromFileSystemRepresentation(bundleFilename.get()));
+-    configuration->setUsesWebProcessCache(true);
++    configuration->setUsesWebProcessCache(false);
++    configuration->setIsAutomaticProcessWarmingEnabled(false);
+ #if PLATFORM(GTK) && !USE(GTK4)
+     configuration->setProcessSwapsOnNavigation(priv->psonEnabled);
+ #else

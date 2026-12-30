@@ -65,7 +65,8 @@ build)
     [ -f "$build/build.ninja" ] || configure
     # A CI job ends at six hours: stop before that, so the ccache is saved
     # and the next run goes on from here.
-    timeout "${BUILD_SECS:-100000}" ninja -C "$build" ${JOBS:+-j "$JOBS"}
+    # It takes hours, so one run shows every error.
+    timeout "${BUILD_SECS:-100000}" ninja -k 0 -C "$build" ${JOBS:+-j "$JOBS"}
     ;;
 package)
     rm -rf "$WORK/stage"
