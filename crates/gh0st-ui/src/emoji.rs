@@ -81,17 +81,40 @@ fn regional(ch: char) -> bool {
     matches!(ch, '\u{1f1e6}'..='\u{1f1ff}')
 }
 
+/// Whether an emoji may start with `ch`: a quick no for most text.
+pub fn may_start(ch: char) -> bool {
+    match ch {
+        '0'..='9' | '#' | '*' => true,
+        // The alphabets, kana and CJK hold none.
+        '\0'..='\u{a8}'
+        | '\u{af}'..='\u{203b}'
+        | '\u{2e80}'..='\u{302f}'
+        | '\u{303e}'..='\u{3296}'
+        | '\u{329a}'..='\u{1efff}' => false,
+        _ => true,
+    }
+}
+
+/// The bytes of the emoji `s` starts with, when it draws as one picture. 0
+/// when it starts with text, or the device has no such picture. For an
+/// editor, whose cursor steps over it as one.
+pub fn picture_len(s: &str) -> usize {
+    let n = s.chars().next().map_or(0, |ch| sequence(s, ch));
+    if n > 0 && whole(&s[..n]).is_some() {
+        n
+    } else {
+        0
+    }
+}
+
 /// The bytes of the emoji `s` starts with, whose first char is `ch`. 0 when
 /// it starts with text.
 fn sequence(s: &str, ch: char) -> usize {
-    // Most text ends here.
-    if ch < '\u{a9}' {
-        let keycap = matches!(ch, '0'..='9' | '#' | '*');
-        return if keycap { keycap_len(s) } else { 0 };
-    }
-    // The alphabets and CJK hold none.
-    if matches!(ch, '\u{af}'..='\u{203b}' | '\u{329a}'..='\u{1efff}') {
+    if !may_start(ch) {
         return 0;
+    }
+    if ch.is_ascii() {
+        return keycap_len(s);
     }
     if regional(ch) {
         let pair = s[ch.len_utf8()..].chars().next().filter(|c| regional(*c));
@@ -425,6 +448,15 @@ mod tests {
         let mut all = Vec::new();
         parts(seq, |p| all.push(p));
         all
+    }
+
+    #[test]
+    fn every_emoji_may_start_with_its_first_char() {
+        for (a, b) in TEXT_FIRST.iter().chain(PICTURE_FIRST) {
+            assert!((*a..=*b).filter_map(char::from_u32).all(may_start), "{a:x}");
+        }
+        assert!(('\u{1f000}'..='\u{1faff}').all(may_start));
+        assert!(pack::keys().iter().all(|k| k.starts_with(may_start)));
     }
 
     #[test]

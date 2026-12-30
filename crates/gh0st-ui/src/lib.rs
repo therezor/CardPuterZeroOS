@@ -6,7 +6,7 @@ pub mod cells;
 pub mod color;
 pub mod display;
 pub mod drm;
-mod emoji;
+pub mod emoji;
 pub mod fb;
 pub mod font;
 pub mod geom;

@@ -38,6 +38,8 @@ cargo run --release -p gh0st-text --example bench -- FILE   # timings
 
 ## Editing
 
+- An emoji is one character, whatever it is made of: the cursor steps over a
+  flag, a skin tone or a family as one, and Backspace takes all of it.
 - The text is a piece table over the file and a buffer of what was typed.
   An edit touches a few pieces, never the file, whatever its size.
 - Undo takes back a typing run, a paste or a command as one step. It keeps
@@ -215,3 +217,4 @@ wakes. The panel's send comes on top of a key's time; it is in
 - Each key finds the ends of the cursor's line, so moving in a line of
   many megabytes is slow.
 - With wrap, a wide character that would cross a row's end is not drawn.
+- In a line over 16 KB, an emoji made of several characters shows as those.

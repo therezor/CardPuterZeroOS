@@ -1512,7 +1512,7 @@ impl Editor {
         let col = seg * cols + vcol.min(cols - 1);
         let to = line + view::byte_at(&bytes, col) as u64;
         if self.seg_of(to).1 > seg {
-            line + view::prev_char(&bytes, (to - line) as usize) as u64
+            line + view::prev_char(view::cells(&bytes), (to - line) as usize) as u64
         } else {
             to
         }
@@ -2394,12 +2394,20 @@ impl Line {
         (self.base == self.start).then(|| &self.bytes[..self.at(off)])
     }
 
+    fn cells(&self) -> view::Cells<'_> {
+        if self.long() {
+            view::chars(&self.bytes)
+        } else {
+            view::cells(&self.bytes)
+        }
+    }
+
     fn prev_char(&self, off: u64) -> u64 {
-        self.base + view::prev_char(&self.bytes, self.at(off)) as u64
+        self.base + view::prev_char(self.cells(), self.at(off)) as u64
     }
 
     fn next_char(&self, off: u64) -> u64 {
-        self.base + view::next_char(&self.bytes, self.at(off)) as u64
+        self.base + view::next_char(self.cells(), self.at(off)) as u64
     }
 
     fn word_left(&self, off: u64) -> u64 {
@@ -3097,7 +3105,8 @@ impl Page for Editor {
             });
             // One walk over the line's cells for all its rows. A long
             // line's are counted from its start, a column a byte.
-            let mut cells = view::cells(&d.line)
+            let cells = if long { view::chars } else { view::cells };
+            let mut cells = cells(&d.line)
                 .map(|mut cell| {
                     if long {
                         cell.byte += rel;
@@ -3197,6 +3206,11 @@ impl Page for Editor {
                             let mut b = [0u8; 4];
                             let s: &str = match other {
                                 Glyph::Char(ch) => ch.encode_utf8(&mut b),
+                                Glyph::Emoji => d
+                                    .line
+                                    .get(cell.byte..cell.byte + cell.len)
+                                    .and_then(|s| std::str::from_utf8(s).ok())
+                                    .unwrap_or(""),
                                 Glyph::Tab => "",
                                 Glyph::Bad(_) => "?",
                                 Glyph::Control(_) => "\u{b7}",
