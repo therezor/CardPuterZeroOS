@@ -147,7 +147,7 @@ fn page_of(url: &str) -> (String, Vec<Block>) {
         "A pocket computer needs a browser that reads well at arm's length, \
          with text you can size and links you can reach from the keys.",
         "The page is laid out for a narrow screen, so nothing runs off the \
-         side. Tap an arrow to jump to the next link.",
+         side. Tab goes to the next link.",
         "Pictures load small, trackers don't load at all, and the page rests \
          when you do.",
     ];

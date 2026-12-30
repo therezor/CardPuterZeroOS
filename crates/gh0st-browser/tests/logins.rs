@@ -116,7 +116,7 @@ impl World {
     /// Signs in on the form by hand, up to the question at the end.
     fn sign_in(&self, name: &str, password: &str) -> Driver {
         let mut d = self.on("https://form.test/");
-        d.keys("x").pump(60).keys("enter").pump(60);
+        d.keys("tab").pump(60).keys("enter").pump(60);
         d.keys(&format!("type {name}\ntab")).pump(60);
         d.keys(&format!("type {password}\nenter")).pump(120);
         d
@@ -145,7 +145,7 @@ fn a_password_typed_once_is_there_the_next_time() {
 
     // The name is there at once, then the password: Tab, Enter and in.
     let mut d = w.on("https://form.test/");
-    d.keys("x").pump(60).keys("enter").pump(60);
+    d.keys("tab").pump(60).keys("enter").pump(60);
     d.keys("tab").pump(60);
     assert_eq!(d.toast(), Some("From your keyring"));
     d.keys("enter").pump(120);
@@ -159,9 +159,9 @@ fn no_is_no_until_the_app_ends() {
     let mut d = w.sign_in("me", "hunter2");
     d.keys("esc").pump(60);
     d.keys("6").keys("type https://form.test/\nenter").pump(120);
-    d.keys("x")
+    d.keys("tab")
         .pump(60)
-        .keys("x")
+        .keys("tab")
         .pump(60)
         .keys("enter")
         .pump(60);
@@ -176,7 +176,7 @@ fn another_site_and_plain_http_get_nothing() {
     w.sign_in("me", "hunter2").keys("enter").pump(60);
     for url in ["https://form.other/", "http://form.test/"] {
         let mut d = w.on(url);
-        d.keys("x")
+        d.keys("tab")
             .pump(60)
             .keys("enter")
             .pump(60)
@@ -185,9 +185,9 @@ fn another_site_and_plain_http_get_nothing() {
         assert_eq!(d.toast(), None, "{url}");
     }
     let mut d = w.on("http://form.test/");
-    d.keys("x")
+    d.keys("tab")
         .pump(60)
-        .keys("x")
+        .keys("tab")
         .pump(60)
         .keys("enter")
         .pump(60);
@@ -202,7 +202,7 @@ fn a_locked_keyring_asks_for_a_password_and_takes_no() {
     w.ring.borrow_mut().svc.lock();
     w.ring.borrow_mut().opens = false;
     let mut d = w.on("https://form.test/");
-    d.keys("x").pump(60).keys("enter").pump(60);
+    d.keys("tab").pump(60).keys("enter").pump(60);
     assert_eq!(w.ring.borrow().asked, 0, "a name alone doesn't ask");
     d.keys("tab").pump(60);
     assert_eq!(w.ring.borrow().asked, 1);
@@ -210,9 +210,9 @@ fn a_locked_keyring_asks_for_a_password_and_takes_no() {
     drop(d);
     w.ring.borrow_mut().opens = true;
     let mut d = w.on("https://form.test/");
-    d.keys("x")
+    d.keys("tab")
         .pump(60)
-        .keys("x")
+        .keys("tab")
         .pump(60)
         .keys("enter")
         .pump(60);
@@ -225,9 +225,9 @@ fn a_private_tab_keeps_none() {
     let mut d = w.on("https://news.test/");
     d.keys("t\np").pump(60);
     d.keys("type https://form.test/\nenter").pump(120);
-    d.keys("x")
+    d.keys("tab")
         .pump(60)
-        .keys("x")
+        .keys("tab")
         .pump(60)
         .keys("enter")
         .pump(60);

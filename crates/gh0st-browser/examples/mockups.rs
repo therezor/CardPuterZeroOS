@@ -65,16 +65,14 @@ fn each_scene(mut each: impl FnMut(&str, &mut Driver)) {
     each("11-help", &mut d);
     d.keys("esc\nz").pump(60).keys("enter").pump(60);
     each("07-close", &mut d);
-    d.keys("x").pump(60);
+    d.keys("tab").pump(60);
     each("08-jump", &mut d);
     d.keys("help");
     each("12-help-close", &mut d);
     d.keys("esc\ndown c").wait(700).keys("up c").pump(30);
     each("13-pointer", &mut d);
     d.keys("esc").pump(60);
-    for _ in 0..5 {
-        d.keys("x").pump(60);
-    }
+    d.keys("space").pump(60);
     each("09-bars-away", &mut d);
     d.keys("p").pump(120).keys("7").pump(60).wait(2500);
     each("14-phone-larger", &mut d);
@@ -121,7 +119,7 @@ fn each_scene(mut each: impl FnMut(&str, &mut Driver)) {
         }
         let mut d = at(name, Some("https://asks.test/"));
         for _ in 0..n + 2 {
-            d.keys("x").pump(30);
+            d.keys("tab").pump(30);
         }
         d.keys("enter").pump(60);
         each(name, &mut d);
@@ -135,7 +133,7 @@ fn each_scene(mut each: impl FnMut(&str, &mut Driver)) {
         }
     }
     let mut d = at("date", Some("https://asks.test/"));
-    d.keys("x").pump(60).keys("enter").pump(60);
+    d.keys("tab").pump(60).keys("enter").pump(60);
     each("38-date", &mut d);
 
     let mut d = at("find", Some("https://news.test/"));
@@ -170,7 +168,7 @@ fn each_scene(mut each: impl FnMut(&str, &mut Driver)) {
     let mut d = at("clip", Some("https://clip.test/"));
     d.keys("8\ndown\ndown\ndown\ndown\ndown");
     each("47-menu-clip", &mut d);
-    d.keys("esc\nf").pump(60);
+    d.keys("esc\ns").pump(60);
     each("48-full-screen", &mut d);
     d.keys("help").pump(60);
     each("49-full-screen-help", &mut d);

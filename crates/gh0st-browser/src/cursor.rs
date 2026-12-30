@@ -1,19 +1,21 @@
-//! The pointer the arrows and a mouse move. A held arrow glides, faster over
-//! time, and past the edge it may reach the page scrolls instead. A tap is
-//! the page's: a jump to the next link, or a step.
+//! The pointer the arrows and a mouse move. An arrow takes it a step at
+//! once, and held it glides, faster over time. Past the edge the page
+//! scrolls instead. None of it waits for the page.
 
 use crate::proto::Dir;
 use gh0st_app::gfx::Rect;
 
+/// How far an arrow takes it as it goes down.
+pub const STEP: i32 = 12;
 /// An arrow down this long glides. A tap is let go sooner.
-pub const HOLD_MS: u64 = 170;
+pub const HOLD_MS: u64 = 130;
 /// A glide's frame.
 pub const FRAME_MS: u64 = 20;
 /// Pixels a second at the start of a glide, and at its fastest.
-const SLOW: f32 = 70.0;
-const FAST: f32 = 420.0;
+const SLOW: f32 = 110.0;
+const FAST: f32 = 480.0;
 /// How long it takes to get there.
-const RAMP_MS: f32 = 900.0;
+const RAMP_MS: f32 = 700.0;
 /// The page under an edge scrolls this much faster than the pointer moves.
 const SCROLL: f32 = 1.4;
 /// The pointer stops this far from the screen's edges.
@@ -84,14 +86,12 @@ impl Cursor {
         !std::mem::replace(&mut self.held[d as usize], true)
     }
 
-    /// An arrow came up. True when it was a tap: nothing glided.
-    pub fn release(&mut self, d: Dir) -> bool {
-        let was = std::mem::replace(&mut self.held[d as usize], false);
-        let tap = was && self.since.is_none();
+    /// An arrow came up.
+    pub fn release(&mut self, d: Dir) {
+        self.held[d as usize] = false;
         if !self.any() {
             self.since = None;
         }
-        tap
     }
 
     pub fn any(&self) -> bool {
@@ -164,16 +164,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_tap_is_told_from_a_hold() {
+    fn a_press_is_told_from_its_repeats() {
         let mut c = Cursor::new(320, 170);
         assert!(c.press(Dir::Down));
         assert!(!c.press(Dir::Down), "a repeat");
-        assert!(c.release(Dir::Down));
-        c.press(Dir::Down);
         c.glide();
-        assert!(!c.release(Dir::Down));
+        c.release(Dir::Down);
         assert!(!c.gliding());
-        assert!(!c.release(Dir::Down), "one that never went down");
+        assert!(c.press(Dir::Down));
     }
 
     #[test]
@@ -193,7 +191,7 @@ mod tests {
         for _ in 0..5 {
             c.step(FRAME_MS);
         }
-        assert!((5..12).contains(&slow), "{slow}");
+        assert!((9..16).contains(&slow), "{slow}");
         assert!(c.at().0 - x1 > 4 * slow);
     }
 

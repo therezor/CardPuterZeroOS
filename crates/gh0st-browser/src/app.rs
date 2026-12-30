@@ -64,6 +64,7 @@ const FULL: u32 = 33;
 const IN_MEDIA: u32 = 34;
 const WRAP: u32 = 35;
 const OPEN_AS: u32 = 36;
+const NEXT_LINK: u32 = 37;
 
 /// The dialog that asks what to find.
 const FIND_TEXT: u32 = 1;
@@ -95,7 +96,7 @@ const SIZE_100: usize = 2;
 const FOUND: usize = 40;
 /// Jumps asked for ahead of their answers.
 const JUMPS: usize = 3;
-/// How far a tap scrolls when no link is that way, down or across.
+/// How far an arrow's step past an edge scrolls, down or across.
 const NUDGE: i32 = 56;
 /// Scrolled down this far, the bars leave.
 const AWAY: i32 = 24;
@@ -233,6 +234,8 @@ pub struct Browser {
     doc: Doc,
     px: Picture,
     cursor: Cursor,
+    /// Where it was when the page was last asked for another zoom.
+    aim: (i32, i32),
     /// A mouse aims the cursor: a new page leaves it where it is.
     mouse: bool,
     /// A finger touched last, and needs no cursor.
@@ -323,6 +326,7 @@ impl Browser {
             doc: Doc::default(),
             px: Picture::default(),
             cursor: Cursor::new(320, 170),
+            aim: (0, 0),
             mouse: false,
             finger: false,
             pull: None,
@@ -765,17 +769,6 @@ impl Browser {
         )
     }
 
-    /// Where the arrows take the cursor: over the page and clear of the
-    /// bars, or as far as the frame goes with it in the middle.
-    fn reach(&self, t: &Theme) -> Rect {
-        let r = self.clear(t);
-        if !self.overview {
-            return r;
-        }
-        let (w, h) = self.frame_size();
-        Rect::new(r.x + w / 2, r.y + h / 2, r.w - w, r.h - h)
-    }
-
     /// A new page: the cursor waits at its top, with the frame at the left,
     /// where pages begin, or where a tap down finds the first link.
     fn arrive(&mut self, cx: &Cx) {
@@ -871,8 +864,32 @@ impl Browser {
         if !self.cursor.press(d) || self.cursor.gliding() {
             return;
         }
+        self.spot = None;
+        self.forget_jumps();
+        self.cursor.within(self.clear(cx.theme()));
+        let (dx, dy) = d.unit();
+        let past = self.cursor.step_by(dx * cursor::STEP, dy * cursor::STEP);
+        if past != (0, 0) {
+            self.past(dx * NUDGE, dy * NUDGE);
+        }
         if self.glide.is_none() {
             self.glide = Some(cx.after(cursor::HOLD_MS));
+        }
+    }
+
+    /// An arrow took the cursor past an edge. A whole page has nothing at
+    /// its sides.
+    fn past(&mut self, dx: i32, dy: i32) {
+        self.scroll(if self.overview { 0 } else { dx }, dy);
+    }
+
+    /// To the next link down the page.
+    fn next_link(&mut self, cx: &mut Cx) {
+        if self.jumps.len() < JUMPS && self.shows() {
+            self.jumps.push_back(Dir::Down);
+            if self.jumps.len() == 1 {
+                self.ask_jump(cx);
+            }
         }
     }
 
@@ -895,6 +912,7 @@ impl Browser {
         self.overview = !close;
         self.spot = None;
         self.forget_jumps();
+        self.aim = self.cursor.at();
         self.send(Cmd::Look { close, x, y, from });
         self.show_bars(!close);
     }
@@ -1013,9 +1031,14 @@ impl Browser {
                 }
             }
             Event::Point(x, y) => {
-                let y = y + self.drop(cx.theme());
-                let (w, h) = self.screen;
-                self.cursor.put(x.clamp(0, w - 1), y.clamp(0, h - 1));
+                // The arrows may have moved it on since.
+                let to = (x, y + self.drop(cx.theme()));
+                let was = std::mem::replace(&mut self.aim, to);
+                let ((x, y), (w, h)) = (self.cursor.at(), self.screen);
+                self.cursor.put(
+                    (x + to.0 - was.0).clamp(0, w - 1),
+                    (y + to.1 - was.1).clamp(0, h - 1),
+                );
             }
             Event::Spot(s) => self.landed(s, cx),
             Event::Field(f) => {
@@ -1453,16 +1476,16 @@ impl Page for Browser {
                  or 7 zooms in to it. p changes between the desktop and the \
                  mobile site."
             } else {
-                "Tap an arrow to jump to the next link that way. Hold it to \
-                 move the pointer, and past an edge the page moves. Enter \
-                 opens what is under it, or lets you type into a field. Esc \
-                 or 5 shows the whole page."
+                "The arrows or a mouse move the pointer, and past an edge \
+                 the page moves. Tab goes to the next link. Enter opens \
+                 what is under the pointer, or lets you type into a field. \
+                 Esc or 5 shows the whole page."
             };
         }
-        "Tap an arrow to jump to the next link that way. Hold it to move the \
-         pointer, and past an edge the page scrolls. Enter opens what is \
-         under it. Enter on a field lets you type into it. p changes \
-         between the desktop and the mobile site."
+        "The arrows or a mouse move the pointer, and past an edge the page \
+         scrolls. Tab goes to the next link. Enter opens what is under the \
+         pointer, and on a field lets you type into it. p changes between \
+         the desktop and the mobile site."
     }
 
     fn status(&self) -> Option<(&str, Tone)> {
@@ -1581,7 +1604,7 @@ impl Page for Browser {
         }
         if self.doc.full {
             c.add(Command::action(PLAY, "Play or pause").keys("Enter Space k"));
-            c.add(Command::action(FULL, "Leave full screen").keys("f"));
+            c.add(Command::action(FULL, "Leave full screen").keys("s"));
             return;
         }
         let click = if self.finding.is_some() {
@@ -1591,6 +1614,11 @@ impl Page for Browser {
         };
         c.add(Command::action(GO, "Search or address").keys("/ 6"));
         c.add(Command::action(CLICK, click).keys("Enter").keys_only());
+        c.add(
+            Command::action(NEXT_LINK, "Next link")
+                .keys("Tab")
+                .keys_only(),
+        );
         c.add(Command::action(PREVIOUS, "Match before").keys_only());
         c.add(
             Command::action(PAGE_DOWN, "Page down")
@@ -1632,7 +1660,7 @@ impl Page for Browser {
         if self.doc.media {
             c.group("Sound and video");
             c.add(Command::action(PLAY, "Play or pause").keys("k"));
-            c.add(Command::action(FULL, "Full screen").keys("f"));
+            c.add(Command::action(FULL, "Full screen").keys("s"));
             c.add(Command::action(IN_MEDIA, "Save and open in Media").keys("m"));
         }
         c.group("Tabs");
@@ -1723,6 +1751,7 @@ impl Page for Browser {
                 }
             }
             CLICK => self.click(cx),
+            NEXT_LINK => self.next_link(cx),
             PAGE_DOWN => self.scroll(0, h - h / 6),
             PAGE_UP => self.scroll(0, h / 6 - h),
             TOP | END => {
@@ -1941,28 +1970,11 @@ impl Page for Browser {
         let Some(d) = dir(key) else {
             return;
         };
-        let tap = self.cursor.release(d);
+        self.cursor.release(d);
         if !self.cursor.any()
             && let Some(t) = self.glide.take()
         {
             cx.cancel(t);
-        }
-        if !tap || self.doc.full || self.typing() || self.view != View::Web || !self.shows() {
-            return;
-        }
-        if self.overview {
-            // Half a frame, so two show the next part.
-            let ((dx, dy), (w, h)) = (d.unit(), self.frame_size());
-            self.cursor.within(self.reach(cx.theme()));
-            let (_, rest) = self.cursor.step_by(dx * w / 2, dy * h / 2);
-            self.scroll(0, rest);
-            return cx.redraw();
-        }
-        if self.jumps.len() < JUMPS {
-            self.jumps.push_back(d);
-            if self.jumps.len() == 1 {
-                self.ask_jump(cx);
-            }
         }
     }
 
@@ -1984,10 +1996,10 @@ impl Page for Browser {
         let now = gh0st_app::rt::now_ms();
         let dt = now.saturating_sub(self.ticked).max(cursor::FRAME_MS);
         self.ticked = now;
-        self.cursor.within(self.reach(cx.theme()));
+        self.cursor.within(self.clear(cx.theme()));
         let at = self.cursor.at();
         let (dx, dy) = self.cursor.step(dt);
-        self.scroll(dx, dy);
+        self.past(dx, dy);
         if let Some(way) = self.push {
             // The mouse stays where it is, and rests at the page's side.
             self.cursor.put(at.0, at.1);
@@ -2109,6 +2121,7 @@ impl Page for Browser {
             // Nothing is down: the cursor goes along, over the chips too.
             (self.mouse, self.finger) = (true, false);
             self.spot = None;
+            self.forget_jumps();
             self.cursor.put(e.x, e.y);
             self.lean(cx);
             return self.overview || was;

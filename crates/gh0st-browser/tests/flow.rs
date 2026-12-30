@@ -1,4 +1,4 @@
-//! The page over the fake engine: an address opens, arrows jump and glide,
+//! The page over the fake engine: an address opens, arrows step and glide,
 //! a field takes text, and nothing wakes while a page rests.
 
 use gh0st_app::testing::Driver;
@@ -71,15 +71,40 @@ fn digits_type_in_the_address_field_and_are_keys_on_a_page() {
 }
 
 #[test]
-fn a_tap_jumps_to_the_link_and_enter_opens_it() {
+fn tab_goes_to_the_link_and_enter_opens_it() {
     let mut d = near("tap", "https://news.test/");
-    d.keys("x").pump(60).keys("enter").pump(120);
+    d.keys("tab").pump(60).keys("enter").pump(120);
     assert_eq!(d.title(), "news.test");
     // The first link leads to a page with this one behind it.
     let before = picture(&mut d);
     d.keys("esc").pump(120);
-    d.keys("x").pump(60);
+    d.keys("tab").pump(60);
     assert!(picture(&mut d) != before, "a ring is on the link");
+}
+
+#[test]
+fn an_arrow_moves_the_cursor_as_it_goes_down_whatever_the_page_has() {
+    // A clip's page has a command for most letters.
+    for url in ["https://news.test/", "https://clip.test/"] {
+        for zoom in ["5", "7"] {
+            let mut d = on("arrows", url);
+            d.keys(zoom).pump(60).wait(2500);
+            d.shell_pointer(&["move", "160", "85"]).wait(100);
+            let was = picture(&mut d);
+            for key in ["f", "x", "z", "c"] {
+                d.keys(&format!("down {key}"));
+                assert!(was != picture(&mut d), "{key} at {zoom} on {url}");
+                d.keys(&format!("up {key}"));
+                d.keys(match key {
+                    "f" => "x",
+                    "x" => "f",
+                    "z" => "c",
+                    _ => "z",
+                });
+                assert!(was == picture(&mut d), "{key} and back");
+            }
+        }
+    }
 }
 
 #[test]
@@ -127,7 +152,7 @@ fn a_field_opens_only_on_enter_and_types_every_key() {
 #[test]
 fn enter_in_a_field_sends_the_form() {
     let mut d = on("send", "https://search.test/?q=one");
-    d.keys("x").pump(60);
+    d.keys("tab").pump(60);
     // The field sits above the middle: go up to it.
     d.keys("f\nf").pump(60).keys("enter").pump(60);
     d.keys("type  two\nenter").pump(120);
@@ -264,7 +289,7 @@ impl Asked {
         d.pump(120);
         // A field comes before the buttons.
         for _ in 0..n + 2 {
-            d.keys("x").pump(30);
+            d.keys("tab").pump(30);
         }
         d.keys("enter").pump(60);
         Asked(d, dir)
@@ -361,7 +386,7 @@ fn tabs_open_switch_and_close() {
     // A link into a second tab, and an address into a third.
     d.keys("enter")
         .pump(60)
-        .keys("x")
+        .keys("tab")
         .pump(60)
         .keys("o")
         .pump(120);
@@ -500,7 +525,7 @@ fn short_of_memory_behind_the_page_goes_and_comes_back() {
     assert!(was == picture(&mut d), "its last picture stays");
     d.resume().pump(200).wait(2500);
     assert_eq!(d.title(), "news.test");
-    d.keys("x").pump(60).keys("6").pump(30);
+    d.keys("tab").pump(60).keys("6").pump(30);
     assert_eq!(d.title(), "Browser");
 }
 
@@ -558,7 +583,7 @@ fn a_video_fills_the_screen_and_the_keys_are_its_own() {
     let page = picture(&mut d);
     d.keys("k").pump(60);
     assert!(d.awake(), "while it plays");
-    d.keys("f").pump(60);
+    d.keys("s").pump(60);
     assert!(picture(&mut d) != page, "no bars");
     d.keys("d").pump(60);
     d.keys("esc").pump(60);

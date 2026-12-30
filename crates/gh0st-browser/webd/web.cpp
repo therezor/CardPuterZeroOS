@@ -383,17 +383,20 @@ void Web::align(double x, double y)
     double z = zoom();
     char js[120];
     snprintf(js, sizeof js, "gh0st.column(%.1f,%.1f,%.1f)", x / z, y / z, w / z);
-    eval(js, [this, x, y, z, was = zooms + 1, at = g_get_monotonic_time()](const char *s) {
+    eval(js, [this, x, y, z, px = panX, py = panY, was = zooms + 1, at = g_get_monotonic_time()](const char *s) {
         if (!s || !*s || !close || zooms != was || g_get_monotonic_time() - at > ALIGN_US)
+            return;
+        // The user has moved on across the page.
+        if (panX != px || panY != py)
             return;
         int to = std::clamp(int(atof(s) * z) - SIDES / 2, 0, w * (WIDE - 1));
         if (to == panX || std::abs(to - panX) > w / 2 || x < to || x >= to + w)
             return;
         panX = to;
         where();
-        double px = x, py = y;
-        toScreen(px, py);
-        say({"point", std::to_string(int(px)), std::to_string(int(py))});
+        double sx = x, sy = y;
+        toScreen(sx, sy);
+        say({"point", std::to_string(int(sx)), std::to_string(int(sy))});
         again(view());
     });
 }

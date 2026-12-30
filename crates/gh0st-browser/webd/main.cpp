@@ -54,6 +54,9 @@ int main(int argc, char **argv)
     g_setenv("WEBKIT_GST_MAX_AVC1_RESOLUTION", "480P", FALSE);
     g_setenv("WEBKIT_GST_VIDEO_DECODING_LIMIT", "854x854@30", FALSE);
 
+    // A page at work gets every core but the moment a key needs one.
+    if (nice(5) < 0)
+        perror("gh0st-webd: nice");
     // What a page leaves behind is for this user alone.
     umask(077);
     // Short of memory, the kernel takes a page before anything else.
