@@ -276,6 +276,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "gh0st-browser"
+version = "0.7.2"
+dependencies = [
+ "gh0st-app",
+ "gh0st-core",
+ "gh0st-ui",
+ "libc",
+]
+
+[[package]]
 name = "gh0st-camera"
 version = "0.7.2"
 dependencies = [

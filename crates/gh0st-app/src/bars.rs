@@ -132,6 +132,10 @@ pub struct Bars {
     pub(crate) corner: bool,
     /// The action bar lies over the page, which keeps the whole height.
     pub(crate) over: bool,
+    /// The top bar does too.
+    pub(crate) float: bool,
+    /// Neither is drawn, but every key works.
+    pub(crate) hidden: bool,
 }
 
 impl Bars {
@@ -148,6 +152,8 @@ impl Bars {
             search: None,
             corner: false,
             over: false,
+            float: false,
+            hidden: false,
         }
     }
 
@@ -206,6 +212,23 @@ impl Bars {
         self
     }
 
+    /// Both bars over the page, each on its own ground: the page keeps the
+    /// whole screen and shows or hides its bars without moving what is
+    /// under them. For a page read by scrolling.
+    pub fn float(mut self) -> Bars {
+        self.over = true;
+        self.float = true;
+        self
+    }
+
+    /// The bars leave the screen while `on`, and every key keeps its work:
+    /// the chips' and 8. With [`float`](Bars::float) or
+    /// [`over`](Bars::over), so the page doesn't move.
+    pub fn hidden(mut self, on: bool) -> Bars {
+        self.hidden = on;
+        self
+    }
+
     /// No menu chip on 8, for a page under its own menu.
     pub fn no_menu(mut self) -> Bars {
         self.menu = false;
@@ -236,7 +259,21 @@ impl Bars {
 
     /// Where the page draws: the screen minus the bars.
     pub fn content(&self, t: &Theme) -> Rect {
-        let top = if self.top { t.m.bar_h } else { 0 };
+        self.under(t, self.top && !self.float)
+    }
+
+    /// Where the menu, Help and dialogs draw: never under the top bar.
+    pub(crate) fn panel(&self, t: &Theme) -> Rect {
+        self.under(t, self.top)
+    }
+
+    /// The top bar is on screen.
+    pub(crate) fn shows_top(&self) -> bool {
+        self.top && !self.hidden
+    }
+
+    fn under(&self, t: &Theme, top: bool) -> Rect {
+        let top = if top { t.m.bar_h } else { 0 };
         let bottom = if self.bottom && !self.over {
             t.m.hint_h
         } else {
@@ -276,6 +313,10 @@ mod tests {
         let t = Theme::default();
         let b = Bars::full();
         assert_eq!(b.content(&t), Rect::new(0, 0, t.m.width, t.m.height));
+        // Both bars float: the menu still opens under the top one.
+        let f = Bars::top().float();
+        assert_eq!(f.content(&t), Rect::new(0, 0, t.m.width, t.m.height));
+        assert_eq!(f.panel(&t).y, t.m.bar_h);
         assert!(b.menu && b.corner && !b.bottom);
     }
 

@@ -2,6 +2,7 @@
 #![cfg_attr(not(test), deny(clippy::unwrap_used))]
 #![doc = include_str!("../../../docs/sdk.md")]
 
+mod area;
 mod bars;
 mod clipboard;
 mod command;
@@ -33,6 +34,7 @@ mod tiles;
 mod ui;
 pub mod watch;
 
+pub use area::TextArea;
 pub use bars::{Bars, Chip};
 pub use command::{Command, Commands, Hit, Step};
 pub use dialog::{Answer, Dialog};
@@ -142,6 +144,6 @@ pub mod prelude {
     pub use crate::{
         Action, Answer, Bars, Chip, Command, Commands, Cx, Dialog, Edit, Form, Grid, Header, Job,
         JobEvent, Key, KeyHint, List, Page, Pointer, PointerKind, Row, Scroll, Search, Size, Sound,
-        Step, Steps, Target, TextField, Timer, Tone, Ui, Watch,
+        Step, Steps, Target, TextArea, TextField, Timer, Tone, Ui, Watch,
     };
 }

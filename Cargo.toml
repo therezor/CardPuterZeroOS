@@ -19,6 +19,7 @@ members = [
     "crates/gh0st-files",
     "crates/gh0st-text",
     "crates/gh0st-media",
+    "crates/gh0st-browser",
     "crates/gh0st-keyboard",
     "crates/gh0st-desktop",
     "crates/gh0st-wayland",

@@ -1,0 +1,23 @@
+[package]
+name = "gh0st-browser"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "The web on the CardputerZero: a gh0st app over WebKit"
+
+[[bin]]
+name = "gh0st-browser"
+path = "src/main.rs"
+
+[dependencies]
+gh0st-app.workspace = true
+gh0st-core.workspace = true
+gh0st-ui.workspace = true
+libc.workspace = true
+
+# The mockups double as fixtures: `cargo test` draws every scene under the
+# design lint.
+[[example]]
+name = "mockups"
+test = true

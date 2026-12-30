@@ -1,0 +1,613 @@
+//! A stand-in for `gh0st-webd`: the real protocol and ring over pages it
+//! makes up. Tests, mockups and `--sim` runs use it, so a host needs no
+//! WebKit. What an address shows comes from its host: `form` has fields,
+//! `offline`, `nowhere` and `unsafe` fail, `heavy` runs out of memory,
+//! `slow` never finishes, and `crash` ends the helper.
+
+use crate::address::host;
+use crate::helper::SLOTS;
+use crate::proto::{Cmd, Dir, Event, Fail, Field, FieldKind, Place, Spot, VERSION};
+use gh0st_app::frames::Ring;
+use gh0st_app::sidecar::Link;
+use gh0st_core::rt;
+use gh0st_ui::color::hex;
+use gh0st_ui::font::Font;
+use gh0st_ui::text::wrap;
+use gh0st_ui::{Canvas, Rect, Theme};
+
+/// How far past the screen a jump looks, and scrolls to.
+const REACH: i32 = 80;
+/// A desktop page is this many screens wide and tall.
+const WIDE: i32 = 3;
+
+#[derive(Clone, Debug)]
+enum Block {
+    Head(String),
+    Text(String),
+    Link(String, String),
+    /// Kind, label, hint, value.
+    Field(FieldKind, String, String, String),
+    Button(String, String),
+}
+
+struct Fake {
+    link: Link,
+    ring: Ring,
+    seq: u32,
+    slot: u32,
+    w: i32,
+    h: i32,
+    room: i32,
+    /// Addresses visited, and which shows.
+    trail: Vec<String>,
+    at: usize,
+    page: Vec<Block>,
+    y: i32,
+    size: u16,
+    desktop: bool,
+    /// Where a desktop page is looked at one to one.
+    look: Option<(i32, i32)>,
+    /// The open field's id, its block, and a text still coming.
+    field: Option<(u32, usize)>,
+    ids: u32,
+    parts: String,
+    theme: Theme,
+}
+
+fn s(t: &str) -> String {
+    t.to_string()
+}
+
+fn page_of(url: &str) -> (String, Vec<Block>) {
+    let h = host(url);
+    let link = |t: &str, u: &str| Block::Link(s(t), s(u));
+    if h.starts_with("form") {
+        let field = |k, l: &str, h: &str, v: &str| Block::Field(k, s(l), s(h), s(v));
+        return (
+            s("Sign in"),
+            vec![
+                Block::Head(s("Sign in")),
+                field(FieldKind::Email, "Email", "you@example.com", ""),
+                field(FieldKind::Password, "Password", "", ""),
+                Block::Button(s("Sign in"), s("https://news.test/")),
+                link("Forgot your password?", "https://news.test/lost"),
+                Block::Head(s("Leave a comment")),
+                field(
+                    FieldKind::Long,
+                    "Your comment",
+                    "Be kind",
+                    "First line\nSecond",
+                ),
+                Block::Button(s("Send"), s("https://news.test/thanks")),
+            ],
+        );
+    }
+    if let Some(q) = url.split_once("?q=").map(|(_, q)| q.replace('+', " ")) {
+        let mut v = vec![Block::Field(
+            FieldKind::Search,
+            s("Search"),
+            s("Search the web"),
+            q.clone(),
+        )];
+        for i in 1..=6 {
+            v.push(Block::Link(
+                format!("{q}: result {i}"),
+                format!("https://site{i}.test/"),
+            ));
+            v.push(Block::Text(format!(
+                "What site {i} says about {q}, in a line or two of plain words."
+            )));
+        }
+        return (format!("{q} at Search"), v);
+    }
+    let words = [
+        "A pocket computer needs a browser that reads well at arm's length, \
+         with text you can size and links you can reach from the keys.",
+        "The page is laid out for a narrow screen, so nothing runs off the \
+         side. Tap an arrow to jump to the next link.",
+        "Pictures load small, trackers don't load at all, and the page rests \
+         when you do.",
+    ];
+    let mut v = vec![
+        Block::Head(s("Small screens, big web")),
+        Block::Text(s(words[0])),
+        link("How it was built", "https://news.test/built"),
+        link("What it leaves out", "https://news.test/out"),
+        Block::Text(s(words[1])),
+        link("Sign in", "https://form.test/"),
+    ];
+    for i in 1..=5 {
+        v.push(Block::Head(format!("Part {i}")));
+        v.push(Block::Text(s(words[i % 3])));
+        v.push(Block::Link(
+            format!("More on part {i}"),
+            format!("https://news.test/{i}"),
+        ));
+    }
+    (s("Small screens, big web"), v)
+}
+
+/// Runs until `quit` or the app hangs up.
+pub fn serve(link: Link, ring: Ring) {
+    let mut f = Fake {
+        link,
+        ring,
+        seq: 0,
+        slot: 0,
+        w: 320,
+        h: 170,
+        room: 90,
+        trail: Vec::new(),
+        at: 0,
+        page: Vec::new(),
+        y: 0,
+        size: 100,
+        desktop: false,
+        look: None,
+        field: None,
+        ids: 0,
+        parts: String::new(),
+        theme: Theme::default(),
+    };
+    loop {
+        let mut fds = [rt::pollfd(f.link.fd())];
+        let _ = rt::wait(&mut fds, Some(rt::now_ms() + 1000));
+        while let Some(m) = f.link.recv() {
+            let Some((cmd, more)) = Cmd::parse(&m) else {
+                continue;
+            };
+            if !f.run(cmd, more) {
+                return;
+            }
+        }
+        if f.link.closed() {
+            return;
+        }
+    }
+}
+
+impl Fake {
+    fn say(&self, e: Event) {
+        let f = e.fields();
+        let refs: Vec<&str> = f.iter().map(String::as_str).collect();
+        self.link.send(&refs);
+    }
+
+    fn url(&self) -> &str {
+        self.trail.get(self.at).map_or("", String::as_str)
+    }
+
+    /// The size the page is laid out in.
+    fn view(&self) -> (i32, i32) {
+        if self.desktop {
+            (self.w * WIDE, self.h * WIDE)
+        } else {
+            (self.w, self.h)
+        }
+    }
+
+    fn font(&self) -> (Font, i32) {
+        let f = &self.theme.f;
+        match self.size {
+            0..=85 => (f.small, 17),
+            86..=129 => (f.body, 20),
+            _ => (f.title, 24),
+        }
+    }
+
+    /// Each block's place on the page, and the page's height.
+    fn lay(&self) -> (Vec<Rect>, i32) {
+        let (f, line) = self.font();
+        let w = self.view().0 - 16;
+        let mut y = 8;
+        let mut out = Vec::new();
+        for b in &self.page {
+            let (bw, bh) = match b {
+                Block::Head(t) => {
+                    let l = wrap(self.theme.f.title, t, w).len() as i32;
+                    (w, l * 26)
+                }
+                Block::Text(t) => (w, wrap(f, t, w).len() as i32 * line),
+                Block::Link(t, _) => (f.measure(t).min(w), line),
+                Block::Field(k, ..) => {
+                    let h = if *k == FieldKind::Long { 60 } else { 26 };
+                    (w.min(300), 18 + h)
+                }
+                Block::Button(t, _) => (f.measure(t) + 24, 26),
+            };
+            out.push(Rect::new(8, y, bw, bh));
+            y += bh + 8;
+        }
+        (out, y + 24)
+    }
+
+    fn max(&self) -> i32 {
+        (self.lay().1 - self.view().1).max(0)
+    }
+
+    fn open(&mut self) -> bool {
+        let url = self.url().to_string();
+        let h = host(&url).to_string();
+        self.field = None;
+        if h.starts_with("crash") {
+            return false;
+        }
+        self.say(Event::Url(url.clone()));
+        self.say(Event::Secure(url.starts_with("https:")));
+        self.say(Event::Nav {
+            back: self.at > 0,
+            forward: self.at + 1 < self.trail.len(),
+        });
+        let fail = match h.split('.').next().unwrap_or("") {
+            "offline" => Some(Fail::Offline),
+            "nowhere" => Some(Fail::NotFound),
+            "unsafe" => Some(Fail::Unsafe),
+            _ => None,
+        };
+        if let Some(f) = fail {
+            self.say(Event::Fail(f, s(f.word())));
+            return true;
+        }
+        if h.starts_with("heavy") {
+            self.say(Event::Crashed { memory: true });
+            return true;
+        }
+        self.say(Event::Load(Some(40)));
+        let (title, page) = page_of(&url);
+        self.page = page;
+        self.y = 0;
+        self.say(Event::Title(title));
+        self.say(Event::At {
+            y: 0,
+            max: self.max(),
+        });
+        self.frame();
+        if !h.starts_with("slow") {
+            self.say(Event::Load(None));
+        }
+        true
+    }
+
+    fn visit(&mut self, url: String) -> bool {
+        if !self.trail.is_empty() {
+            self.trail.truncate(self.at + 1);
+        }
+        self.trail.push(url);
+        self.at = self.trail.len() - 1;
+        self.open()
+    }
+
+    /// The page as it is now, into the next slot.
+    fn frame(&mut self) {
+        let (vw, vh) = self.view();
+        let mut c = Canvas::new(vw, vh);
+        self.paint(&mut c);
+        self.seq += 2;
+        self.slot = (self.slot + 1) % SLOTS;
+        let (w, h) = (self.w, self.h);
+        let from = self.look;
+        let k = if self.desktop && from.is_none() {
+            WIDE
+        } else {
+            1
+        };
+        let (ox, oy) = from.unwrap_or((0, 0));
+        self.ring
+            .write(self.slot, self.seq, w as u16, h as u16, |px| {
+                for y in 0..h {
+                    for x in 0..w {
+                        px[(y * w + x) as usize] = shrink(&c, ox + x * k, oy + y * k, k);
+                    }
+                }
+            });
+        self.say(Event::Frame {
+            slot: self.slot,
+            seq: self.seq,
+        });
+    }
+
+    fn paint(&self, c: &mut Canvas) {
+        let (ink, blue, soft) = (hex("#202124"), hex("#1a56c4"), hex("#80868b"));
+        let (paper, well) = (hex("#ffffff"), hex("#eef1f4"));
+        c.fill(c.bounds(), paper);
+        let (f, line) = self.font();
+        let head = self.theme.f.title;
+        for (b, r) in self.page.iter().zip(self.lay().0) {
+            let y = r.y - self.y;
+            if y > c.height() || y + r.h < 0 {
+                continue;
+            }
+            let base = |y: i32, h: i32, f: Font| y + (h + f.cap()) / 2;
+            match b {
+                Block::Head(t) => {
+                    for (i, l) in wrap(head, t, r.w).iter().enumerate() {
+                        head.draw(c, r.x, base(y + i as i32 * 26, 26, head), l, ink);
+                    }
+                }
+                Block::Text(t) => {
+                    for (i, l) in wrap(f, t, r.w).iter().enumerate() {
+                        f.draw(c, r.x, base(y + i as i32 * line, line, f), l, ink);
+                    }
+                }
+                Block::Link(t, _) => {
+                    f.draw_elided(c, r.x, base(y, line, f), t, r.w, blue);
+                    c.fill(Rect::new(r.x, y + line - 2, r.w, 1), blue);
+                }
+                Block::Button(t, _) => {
+                    c.round_rect(Rect::new(r.x, y, r.w, r.h), 4, blue);
+                    f.draw(c, r.x + 12, base(y, r.h, f), t, paper);
+                }
+                Block::Field(k, label, hint, value) => {
+                    let small = self.theme.f.small;
+                    small.draw(c, r.x, base(y, 17, small), label, ink);
+                    let b = Rect::new(r.x, y + 18, r.w, r.h - 18);
+                    c.fill(b, well);
+                    c.stroke_round_rect(b, 2, soft);
+                    let dots = "\u{2022}".repeat(value.chars().count());
+                    let (t, col) = match (value.is_empty(), k) {
+                        (true, _) => (hint.as_str(), soft),
+                        (_, FieldKind::Password) => (dots.as_str(), ink),
+                        _ => (value.as_str(), ink),
+                    };
+                    for (i, l) in t.lines().take(2).enumerate() {
+                        let y = b.y + i as i32 * line;
+                        f.draw_elided(c, b.x + 6, base(y, 26, f), l, b.w - 12, col);
+                    }
+                }
+            }
+        }
+    }
+
+    /// A place on the screen as one on the page.
+    fn spot(&self, x: i32, y: i32) -> (i32, i32) {
+        match (self.desktop, self.look) {
+            (true, None) => (x * WIDE, y * WIDE + self.y),
+            (true, Some((ox, oy))) => (x + ox, y + oy + self.y),
+            _ => (x, y + self.y),
+        }
+    }
+
+    /// A block on the page as the screen shows it.
+    fn place(&self, r: Rect) -> Place {
+        let y = r.y - self.y;
+        let (x, y, w, h) = match (self.desktop, self.look) {
+            (true, None) => (r.x / WIDE, y / WIDE, r.w / WIDE, r.h / WIDE),
+            (true, Some((ox, oy))) => (r.x - ox, y - oy, r.w, r.h),
+            _ => (r.x, y, r.w, r.h),
+        };
+        Place { x, y, w, h }
+    }
+
+    fn scroll_to(&mut self, y: i32) {
+        let to = y.clamp(0, self.max());
+        if to != self.y {
+            self.y = to;
+            self.say(Event::At {
+                y: to,
+                max: self.max(),
+            });
+            self.frame();
+        }
+    }
+
+    fn jump(&mut self, d: Dir, x: i32, y: i32) {
+        let (px, py) = self.spot(x, y);
+        let (top, end) = (self.y, self.y + self.view().1);
+        let (dx, dy) = d.unit();
+        let mut best: Option<(i32, usize, Rect)> = None;
+        for (i, (b, r)) in self.page.iter().zip(self.lay().0).enumerate() {
+            if matches!(b, Block::Head(_) | Block::Text(_)) {
+                continue;
+            }
+            let (cx, cy) = (r.x + r.w / 2, r.y + r.h / 2);
+            let seen = cy >= top + dy.min(0) * REACH && cy < end + dy.max(0) * REACH;
+            let inside = r.contains(px, py);
+            let ahead = if dy != 0 {
+                (cy - py) * dy
+            } else {
+                (cx - px) * dx
+            };
+            if !seen || inside || ahead <= 2 {
+                continue;
+            }
+            let off = if dy != 0 {
+                (r.x - px).max(px - r.right()).max(0)
+            } else {
+                (r.y - py).max(py - r.bottom()).max(0) * 4
+            };
+            let cost = ahead + off;
+            if best.is_none_or(|(c, ..)| cost < c) {
+                best = Some((cost, i, r));
+            }
+        }
+        let Some((_, i, r)) = best else {
+            return self.say(Event::Spot(None));
+        };
+        if r.y < self.y + 24 {
+            self.scroll_to(r.y - 40);
+        } else if r.bottom() > end - 24 {
+            self.scroll_to(r.bottom() + 40 - self.view().1);
+        }
+        let kind = match self.page[i] {
+            Block::Field(..) => Spot::Field,
+            Block::Button(..) => Spot::Button,
+            _ => Spot::Link,
+        };
+        self.say(Event::Spot(Some((kind, self.place(r)))));
+    }
+
+    fn open_field(&mut self, i: usize) {
+        let r = self.lay().0[i];
+        // Above the field the app draws.
+        self.scroll_to(r.bottom() + 8 - self.room);
+        let more = self.page[i + 1..]
+            .iter()
+            .any(|b| matches!(b, Block::Field(..)));
+        let Block::Field(kind, label, hint, value) = &self.page[i] else {
+            return;
+        };
+        self.ids += 1;
+        let id = self.ids;
+        self.say(Event::Field(Field {
+            id,
+            kind: *kind,
+            label: label.clone(),
+            hint: hint.clone(),
+            max: 0,
+            more,
+            at: self.place(r),
+        }));
+        for e in Event::values(id, value) {
+            self.say(e);
+        }
+        self.field = Some((id, i));
+    }
+
+    fn click(&mut self, x: i32, y: i32) -> bool {
+        let (px, py) = self.spot(x, y);
+        let hit = self.lay().0.iter().position(|r| r.contains(px, py));
+        match hit.map(|i| (i, self.page[i].clone())) {
+            Some((_, Block::Link(_, u) | Block::Button(_, u))) => self.visit(u),
+            Some((i, Block::Field(..))) => {
+                self.open_field(i);
+                true
+            }
+            _ => true,
+        }
+    }
+
+    fn step_field(&mut self, id: u32, on: bool) {
+        let Some((_, i)) = self.field.filter(|f| f.0 == id) else {
+            return;
+        };
+        let is = |b: &Block| matches!(b, Block::Field(..));
+        let to = if on {
+            (i + 1..self.page.len()).find(|&k| is(&self.page[k]))
+        } else {
+            (0..i).rev().find(|&k| is(&self.page[k]))
+        };
+        match to {
+            Some(k) => self.open_field(k),
+            None => {
+                self.field = None;
+                self.say(Event::Gone(id));
+            }
+        }
+    }
+
+    /// False to end.
+    fn run(&mut self, cmd: Cmd, more: bool) -> bool {
+        match cmd {
+            Cmd::Hello { w, h, room } => {
+                (self.w, self.h, self.room) = (w as i32, h as i32, room as i32);
+                self.say(Event::Hello {
+                    version: s(VERSION),
+                    engine: s("fake"),
+                });
+            }
+            Cmd::Open(u) => return self.visit(u),
+            Cmd::Back if self.at > 0 => {
+                self.at -= 1;
+                return self.open();
+            }
+            Cmd::Forward if self.at + 1 < self.trail.len() => {
+                self.at += 1;
+                return self.open();
+            }
+            Cmd::Reload => return self.open(),
+            Cmd::Stop => self.say(Event::Load(None)),
+            Cmd::Click(x, y) => return self.click(x, y),
+            Cmd::Scroll(_, dy) => self.scroll_to(self.y + dy),
+            Cmd::End(end) => self.scroll_to(if end { i32::MAX / 2 } else { 0 }),
+            Cmd::Jump(d, x, y) => self.jump(d, x, y),
+            Cmd::TextSize(p) => {
+                self.size = p;
+                self.y = self.y.min(self.max());
+                self.frame();
+            }
+            Cmd::Desktop(d) => {
+                self.desktop = d;
+                self.look = None;
+                self.y = 0;
+                self.frame();
+            }
+            Cmd::Look(at) => {
+                self.look = at.map(|(x, y)| {
+                    let (vw, vh) = self.view();
+                    (
+                        (x * WIDE - self.w / 2).clamp(0, vw - self.w),
+                        (y * WIDE - self.h / 2).clamp(0, vh - self.h),
+                    )
+                });
+                self.frame();
+            }
+            Cmd::Set { id, text } => {
+                self.parts.push_str(&text);
+                if !more {
+                    let text = std::mem::take(&mut self.parts);
+                    if let Some((_, i)) = self.field.filter(|f| f.0 == id)
+                        && let Block::Field(.., v) = &mut self.page[i]
+                    {
+                        *v = text;
+                        self.frame();
+                    }
+                }
+            }
+            Cmd::Go(id) => {
+                if let Some((_, i)) = self.field.take_if(|f| f.0 == id)
+                    && let Block::Field(k, _, _, v) = &self.page[i]
+                {
+                    let to = if *k == FieldKind::Search {
+                        format!("https://search.test/?q={}", v.replace(' ', "+"))
+                    } else {
+                        s("https://news.test/")
+                    };
+                    return self.visit(to);
+                }
+            }
+            Cmd::Next(id) => self.step_field(id, true),
+            Cmd::Prev(id) => self.step_field(id, false),
+            Cmd::Done(_) => self.field = None,
+            Cmd::Quit => return false,
+            _ => {}
+        }
+        true
+    }
+}
+
+/// The mean of a `k` by `k` block, as RGB565.
+fn shrink(c: &Canvas, x: i32, y: i32, k: i32) -> u16 {
+    if k == 1 {
+        return c.get(x, y);
+    }
+    let (mut r, mut g, mut b) = (0u32, 0u32, 0u32);
+    for py in y..y + k {
+        for px in x..x + k {
+            let p = c.get(px, py) as u32;
+            r += p >> 11;
+            g += p >> 5 & 63;
+            b += p & 31;
+        }
+    }
+    let n = (k * k) as u32;
+    (((r / n) << 11) | ((g / n) << 5) | (b / n)) as u16
+}
+
+/// `gh0st-browser --fake-helper`: the fake as a process, for `--sim` runs.
+pub fn main() -> std::process::ExitCode {
+    #[cfg(target_os = "linux")]
+    // SAFETY: prctl with a signal number.
+    unsafe {
+        libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGTERM);
+    }
+    match crate::helper::inherited() {
+        Ok((link, ring)) => {
+            serve(link, ring);
+            std::process::ExitCode::SUCCESS
+        }
+        Err(e) => {
+            eprintln!("gh0st-browser --fake-helper: {e}");
+            std::process::ExitCode::from(2)
+        }
+    }
+}

@@ -62,6 +62,13 @@ The first versioned SDK. What lands on `sdk-v1` only adds to it.
   120. For drawing of your own: `Metrics::tight_h`.
 - 2026-12-27: Help lists the chips a page puts on `Bars::none()`, and 8.
   They aren't drawn, but their keys work.
+- 2026-12-30: `Page::key_up`: a key `Page::key` got was let go, for a
+  page that tells a tap from a hold.
+- 2026-12-30: `Bars::float`: both bars over the page, which keeps the
+  whole screen. `Bars::hidden` takes them off the screen while their keys
+  still work.
+- 2026-12-30: `TextArea`, a text of many lines with a caret, and
+  `Ui::text_area` to draw it.
 
 Other languages, through `libgh0st_app` (`crates/gh0st-app-c`):
 

@@ -1,0 +1,1220 @@
+//! The browser's one page: the address field with what it finds, the web
+//! page under its cursor, and a field of that page while it takes text.
+
+use crate::address::{self, Engine};
+use crate::cursor::{self, Cursor};
+use crate::helper::{Helper, Source};
+use crate::proto::{Cmd, Dir, Event, Fail, Field, FieldKind, Place, Spot, VERSION};
+use crate::store::{Hit, Store};
+use gh0st_app::frames::SCREEN_PX;
+use gh0st_app::gfx::{Canvas, Rect, Theme};
+use gh0st_app::media::Picture;
+use gh0st_app::prelude::*;
+use gh0st_ui::widgets;
+use std::collections::VecDeque;
+use std::path::PathBuf;
+
+const GO: u32 = 1;
+const OUT: u32 = 2;
+const IN: u32 = 3;
+const CLICK: u32 = 4;
+const PAGE_DOWN: u32 = 5;
+const PAGE_UP: u32 = 6;
+const TOP: u32 = 7;
+const END: u32 = 8;
+const RELOAD: u32 = 9;
+const FORWARD: u32 = 10;
+const BOOKMARK: u32 = 11;
+const DESKTOP: u32 = 12;
+const ENGINE: u32 = 13;
+const FORGET: u32 = 14;
+const LONG_DONE: u32 = 15;
+
+const ENGINE_KEY: &str = "gh0st.browser.search";
+const SIZE_KEY: &str = "gh0st.browser.text";
+
+/// Text sizes in percent, for 5 and 7.
+const SIZES: [u16; 8] = [70, 85, 100, 115, 130, 150, 175, 200];
+const SIZE_100: usize = 2;
+
+/// Rows under the address field at most.
+const FOUND: usize = 40;
+/// Jumps asked for ahead of their answers.
+const JUMPS: usize = 3;
+/// How far a tap scrolls when no link is that way, down or across.
+const NUDGE: i32 = 56;
+/// Scrolled down this far, the bars leave.
+const AWAY: i32 = 24;
+/// The scroll mark stays this long after the page rests.
+const MARK_MS: u64 = 900;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum View {
+    /// The address field.
+    Go,
+    /// The web page.
+    Web,
+}
+
+/// What is known of the page in front.
+#[derive(Default)]
+struct Doc {
+    url: String,
+    title: String,
+    secure: bool,
+    load: Option<u8>,
+    back: bool,
+    forward: bool,
+    fail: Option<Fail>,
+    /// Its process died: true for want of memory.
+    crashed: Option<bool>,
+    y: i32,
+    max: i32,
+    /// A picture of it has come.
+    drawn: bool,
+}
+
+/// A field of the page, open for typing.
+struct Typing {
+    field: Field,
+    /// Its text has come from the page.
+    ready: bool,
+    line: TextField,
+    long: TextArea,
+    /// A text still coming in parts.
+    parts: String,
+}
+
+impl Typing {
+    fn new(field: Field) -> Typing {
+        let line = if field.kind == FieldKind::Password {
+            TextField::masked()
+        } else {
+            TextField::new()
+        };
+        Typing {
+            field,
+            ready: false,
+            line,
+            long: TextArea::new(),
+            parts: String::new(),
+        }
+    }
+
+    fn is_long(&self) -> bool {
+        self.field.kind == FieldKind::Long
+    }
+
+    fn text(&self) -> &str {
+        if self.is_long() {
+            self.long.text()
+        } else {
+            self.line.text()
+        }
+    }
+
+    fn set(&mut self, s: &str) {
+        if self.is_long() {
+            self.long.set(s);
+        } else {
+            self.line.set(&s.replace(['\n', '\r'], " "));
+        }
+    }
+
+    fn name(&self) -> &str {
+        match (&self.field.label, &self.field.hint) {
+            (l, _) if !l.is_empty() => l,
+            (_, h) if !h.is_empty() => h,
+            _ => match self.field.kind {
+                FieldKind::Password => "Password",
+                FieldKind::Email => "Email",
+                FieldKind::Phone => "Phone",
+                FieldKind::Url => "Address",
+                FieldKind::Number => "Number",
+                FieldKind::Search => "Search",
+                _ => "Text",
+            },
+        }
+    }
+}
+
+pub struct Browser {
+    source: Source,
+    dir: Option<PathBuf>,
+    first: Option<String>,
+    helper: Option<Helper>,
+    watch: Option<Watch>,
+    /// The helper is not there, or won't start.
+    missing: bool,
+    view: View,
+    doc: Doc,
+    px: Picture,
+    cursor: Cursor,
+    /// The link or field a jump landed on, drawn with a ring.
+    spot: Option<(Spot, Place)>,
+    /// Jumps the page hasn't answered.
+    jumps: VecDeque<Dir>,
+    /// The bars are on the page.
+    bars: bool,
+    /// Scrolled this far down since the bars last came or went.
+    away: i32,
+    glide: Option<Timer>,
+    /// When the glide's timer last fired.
+    ticked: u64,
+    mark: Option<Timer>,
+    typing: Option<Typing>,
+    size: usize,
+    desktop: bool,
+    /// A desktop page fills the screen's width; Enter looks closer.
+    overview: bool,
+    engine: Engine,
+    store: Store,
+    entry: TextField,
+    found: Vec<Hit>,
+    list: List,
+    screen: (i32, i32),
+}
+
+impl Default for Browser {
+    fn default() -> Browser {
+        Browser::new()
+    }
+}
+
+impl Browser {
+    pub fn new() -> Browser {
+        Browser::with(Source::from_env(), None, None)
+    }
+
+    /// Over `source`, remembering in `dir`, or in the app's data folder
+    /// with none, and opening `url` first.
+    pub fn with(source: Source, dir: Option<PathBuf>, url: Option<&str>) -> Browser {
+        Browser {
+            source,
+            dir,
+            first: url.map(str::to_string),
+            helper: None,
+            watch: None,
+            missing: false,
+            view: View::Go,
+            doc: Doc::default(),
+            px: Picture::default(),
+            cursor: Cursor::new(320, 170),
+            spot: None,
+            jumps: VecDeque::new(),
+            bars: true,
+            away: 0,
+            glide: None,
+            ticked: 0,
+            mark: None,
+            typing: None,
+            size: SIZE_100,
+            desktop: false,
+            overview: false,
+            engine: address::ENGINES[0],
+            store: Store::none(),
+            entry: TextField::new(),
+            found: Vec::new(),
+            list: List::new(),
+            screen: (320, 170),
+        }
+    }
+
+    fn send(&self, c: Cmd) -> bool {
+        self.helper.as_ref().is_some_and(|h| h.send(&c))
+    }
+
+    /// Rows of the page left above an open field.
+    fn room(t: &Theme) -> i32 {
+        t.m.height - t.m.hint_h - Browser::sheet_h(t)
+    }
+
+    fn sheet_h(t: &Theme) -> i32 {
+        t.m.field_label_h + t.m.field_h + 2 * t.m.margin_v
+    }
+
+    fn start_helper(&mut self, cx: &mut Cx) {
+        if self.helper.is_some() {
+            return;
+        }
+        let px = (self.screen.0 * self.screen.1) as usize;
+        match Helper::start(&self.source, px.max(SCREEN_PX)) {
+            Ok(h) => {
+                self.watch = Some(cx.watch(h.fd()));
+                if let Some(pid) = h.pid() {
+                    cx.adopt(pid);
+                }
+                self.helper = Some(h);
+                self.missing = false;
+                self.send(Cmd::Hello {
+                    w: self.screen.0 as u16,
+                    h: self.screen.1 as u16,
+                    room: Browser::room(cx.theme()) as u16,
+                });
+                if self.size != SIZE_100 {
+                    self.send(Cmd::TextSize(SIZES[self.size]));
+                }
+                if self.desktop {
+                    self.send(Cmd::Desktop(true));
+                }
+            }
+            Err(e) => {
+                eprintln!("gh0st-browser: the helper: {e}");
+                self.missing = true;
+            }
+        }
+    }
+
+    /// The helper ended. The page's address stays, to open again.
+    fn gone(&mut self, cx: &mut Cx) {
+        if let Some(w) = self.watch.take() {
+            cx.unwatch(w);
+        }
+        if self.helper.take().is_none() {
+            return;
+        }
+        self.typing = None;
+        self.jumps.clear();
+        self.spot = None;
+        self.doc.load = None;
+        self.halt(cx);
+        if !self.doc.url.is_empty() {
+            self.doc.crashed = Some(false);
+        }
+        cx.redraw();
+    }
+
+    fn open(&mut self, url: &str, cx: &mut Cx) {
+        self.start_helper(cx);
+        self.view = View::Web;
+        self.doc.url = url.to_string();
+        self.doc.title.clear();
+        self.doc.fail = None;
+        self.doc.crashed = None;
+        self.show_bars(true);
+        self.typing = None;
+        self.doc.load = self.send(Cmd::Open(url.to_string())).then_some(0);
+    }
+
+    /// Opens the address field, with the page's address in it to copy or
+    /// change only when asked for.
+    fn go(&mut self, cx: &mut Cx) {
+        self.halt(cx);
+        self.view = View::Go;
+        self.entry.set("");
+        self.look_up();
+    }
+
+    fn look_up(&mut self) {
+        self.found = self.store.find(self.entry.text(), FOUND);
+        self.list = List::new();
+        self.list.set_len(self.rows());
+    }
+
+    fn typed(&self) -> bool {
+        !self.entry.text().trim().is_empty()
+    }
+
+    /// Rows under the field: what was typed, then what it finds.
+    fn rows(&self) -> usize {
+        self.found.len() + self.typed() as usize
+    }
+
+    /// The address row `i` opens.
+    fn row_url(&self, i: usize) -> Option<String> {
+        let n = self.typed() as usize;
+        if i < n {
+            let t = self.entry.text();
+            return Some(address::url_of(t).unwrap_or_else(|| self.engine.search(t)));
+        }
+        self.found.get(i - n).map(|h| h.url.clone())
+    }
+
+    fn go_key(&mut self, key: Key, cx: &mut Cx) {
+        match key {
+            Key::Enter => {
+                if let Some(u) = self.row_url(self.list.selected()) {
+                    self.open(&u, cx);
+                }
+            }
+            // The row's address into the field, to change it.
+            Key::Tab => {
+                if let Some(u) = self.row_url(self.list.selected()) {
+                    self.entry.set(address::short(&u));
+                    self.look_up();
+                }
+            }
+            Key::Up | Key::Down => {
+                self.list.key(key);
+            }
+            _ => {
+                if self.entry.key(key) == Some(Edit::Changed) {
+                    self.look_up();
+                }
+            }
+        }
+    }
+
+    fn typing_key(&mut self, key: Key, cx: &mut Cx) {
+        let Some(t) = &mut self.typing else {
+            return;
+        };
+        let id = t.field.id;
+        // Its text is on the way: a letter now would be written over.
+        if !t.ready {
+            return;
+        }
+        if t.is_long() {
+            if t.long.key(key) == Some(Edit::Changed) {
+                let text = t.long.text().to_string();
+                self.send(Cmd::Set { id, text });
+            }
+            return;
+        }
+        match key {
+            Key::Other(k) if k == gh0st_app::codes::LEFTALT || k == gh0st_app::codes::RIGHTALT => {
+                if t.field.kind == FieldKind::Password {
+                    let masked = t.line.is_masked();
+                    t.line.reveal(masked);
+                }
+            }
+            Key::Tab => {
+                self.send(Cmd::Next(id));
+            }
+            // A page's own list under its field: the keys go there.
+            Key::Up => {
+                self.send(Cmd::Key("Up".into()));
+            }
+            Key::Down => {
+                self.send(Cmd::Key("Down".into()));
+            }
+            _ => match t.line.key(key) {
+                Some(Edit::Changed) => {
+                    let text = t.line.text().to_string();
+                    self.send(Cmd::Set { id, text });
+                }
+                Some(Edit::Submit) => {
+                    self.send(Cmd::Go(id));
+                    self.typing = None;
+                    cx.redraw();
+                }
+                _ => {}
+            },
+        }
+    }
+
+    fn typing_done(&mut self, cx: &Cx) {
+        if let Some(t) = self.typing.take() {
+            self.send(Cmd::Done(t.field.id));
+            self.point(t.field.at, cx);
+            self.spot = None;
+        }
+    }
+
+    fn show_bars(&mut self, on: bool) {
+        self.bars = on;
+        self.away = 0;
+    }
+
+    /// The page scrolled `dy` rows: the bars leave on the way down and
+    /// come back on the way up.
+    fn scrolled(&mut self, dy: i32) {
+        if dy == 0 {
+            return;
+        }
+        if (dy > 0) != (self.away > 0) {
+            self.away = 0;
+        }
+        self.away += dy;
+        if self.away > AWAY && self.doc.y > AWAY {
+            self.show_bars(false);
+        } else if self.away < -AWAY || self.doc.y == 0 {
+            self.show_bars(true);
+        }
+    }
+
+    /// How far down the page is drawn: at its top the bar is above it, not
+    /// over it, and scrolling takes it under.
+    fn drop(&self, t: &Theme) -> i32 {
+        if self.bars && self.typing.is_none() {
+            (t.m.bar_h - self.doc.y).max(0)
+        } else {
+            0
+        }
+    }
+
+    /// A place on the screen as one on the page.
+    fn on_page(&self, cx: &Cx) -> (i32, i32) {
+        let (x, y) = self.cursor.at();
+        (x, (y - self.drop(cx.theme())).max(0))
+    }
+
+    /// The pointer to the middle of a place on the page.
+    fn point(&mut self, p: Place, cx: &Cx) {
+        let y = p.y + p.h / 2 + self.drop(cx.theme());
+        self.cursor.put(p.x + p.w / 2, y);
+    }
+
+    fn scroll(&mut self, dx: i32, dy: i32) {
+        // At the end the bars leave too, or a short page keeps its foot
+        // under them.
+        if dy > 0 && self.doc.y >= self.doc.max && self.shows() {
+            self.show_bars(false);
+        } else if dy < 0 && self.doc.y == 0 {
+            self.show_bars(true);
+        }
+        if dx != 0 || dy != 0 {
+            self.spot = None;
+            self.send(Cmd::Scroll(dx, dy));
+        }
+    }
+
+    fn ask_jump(&mut self, cx: &Cx) {
+        if let Some(d) = self.jumps.front() {
+            let (x, y) = self.on_page(cx);
+            if !self.send(Cmd::Jump(*d, x, y)) {
+                self.jumps.clear();
+            }
+        }
+    }
+
+    fn landed(&mut self, spot: Option<(Spot, Place)>, cx: &mut Cx) {
+        let Some(d) = self.jumps.pop_front() else {
+            return;
+        };
+        match spot {
+            Some((k, p)) => {
+                self.point(p, cx);
+                self.spot = Some((k, p));
+            }
+            None => {
+                let (dx, dy) = d.unit();
+                self.scroll(dx * NUDGE, dy * NUDGE);
+                self.jumps.clear();
+            }
+        }
+        self.ask_jump(cx);
+        cx.redraw();
+    }
+
+    /// Ends a glide: a dialog came, or the app went behind.
+    fn halt(&mut self, cx: &mut Cx) {
+        self.cursor.stop();
+        if let Some(t) = self.glide.take() {
+            cx.cancel(t);
+        }
+    }
+
+    fn arrow(&mut self, d: Dir, cx: &mut Cx) {
+        if !self.cursor.press(d) || self.cursor.gliding() {
+            return;
+        }
+        if self.glide.is_none() {
+            self.glide = Some(cx.after(cursor::HOLD_MS));
+        }
+    }
+
+    fn click(&mut self, cx: &mut Cx) {
+        let (x, y) = self.on_page(cx);
+        if self.overview {
+            self.look(Some((x, y)));
+        } else {
+            self.send(Cmd::Click(x, y));
+        }
+        cx.redraw();
+    }
+
+    /// Closer to a desktop page around a place, or back to all of it.
+    fn look(&mut self, at: Option<(i32, i32)>) {
+        self.overview = at.is_none();
+        self.spot = None;
+        self.send(Cmd::Look(at));
+        self.cursor.put(self.screen.0 / 2, self.screen.1 / 2);
+    }
+
+    fn zoom(&mut self, up: bool, cx: &mut Cx) {
+        if self.desktop && self.overview == up {
+            self.look(up.then(|| self.on_page(cx)));
+            return;
+        }
+        let to = if up {
+            (self.size + 1).min(SIZES.len() - 1)
+        } else {
+            self.size.saturating_sub(1)
+        };
+        if to != self.size {
+            self.size = to;
+            self.spot = None;
+            let pc = SIZES[to];
+            cx.settings().set_int(SIZE_KEY, pc as i64);
+            self.send(Cmd::TextSize(pc));
+            cx.toast(&format!("Text {pc}%"));
+        }
+    }
+
+    fn event(&mut self, e: Event, cx: &mut Cx) {
+        match e {
+            Event::Hello { version, .. } => {
+                if version != VERSION {
+                    eprintln!("gh0st-browser: the helper speaks version {version}");
+                }
+            }
+            Event::Frame { slot, seq } => {
+                if let Some(h) = &self.helper
+                    && self.px.read_into(h.ring(), slot, seq)
+                {
+                    self.doc.drawn = true;
+                    if self.view == View::Web {
+                        cx.redraw();
+                    }
+                }
+                return;
+            }
+            Event::Url(u) => {
+                if u != self.doc.url {
+                    self.doc.title.clear();
+                }
+                self.doc.url = u;
+                self.doc.fail = None;
+                self.doc.crashed = None;
+                self.typing = None;
+                self.spot = None;
+                self.jumps.clear();
+                self.show_bars(true);
+            }
+            Event::Title(t) => self.doc.title = t,
+            Event::Load(p) => {
+                let done = p.is_none() && self.doc.load.is_some();
+                self.doc.load = p;
+                if done && self.doc.fail.is_none() && cx.remembers_recent() {
+                    self.store.visited(&self.doc.url, &self.doc.title);
+                }
+            }
+            Event::Nav { back, forward } => {
+                self.doc.back = back;
+                self.doc.forward = forward;
+            }
+            Event::Fail(f, why) => {
+                eprintln!("gh0st-browser: the page: {why}");
+                self.doc.fail = Some(f);
+                self.doc.load = None;
+                self.show_bars(true);
+            }
+            Event::At { y, max } => {
+                let dy = y - self.doc.y;
+                self.doc.y = y;
+                self.doc.max = max;
+                if dy != 0 {
+                    self.scrolled(dy);
+                    if let Some(t) = self.mark.take() {
+                        cx.cancel(t);
+                    }
+                    self.mark = Some(cx.after(MARK_MS));
+                }
+            }
+            Event::Spot(s) => self.landed(s, cx),
+            Event::Field(f) => {
+                self.halt(cx);
+                self.spot = None;
+                self.typing = Some(Typing::new(f));
+            }
+            Event::Value { id, more, text } => {
+                if let Some(t) = &mut self.typing
+                    && t.field.id == id
+                {
+                    t.parts.push_str(&text);
+                    if !more {
+                        let s = std::mem::take(&mut t.parts);
+                        if !t.ready || t.text() != s {
+                            t.set(&s);
+                        }
+                        t.ready = true;
+                    }
+                }
+            }
+            Event::Gone(id) => {
+                if self.typing.as_ref().is_some_and(|t| t.field.id == id) {
+                    self.typing = None;
+                }
+            }
+            Event::Secure(s) => self.doc.secure = s,
+            Event::Crashed { memory } => {
+                self.doc.crashed = Some(memory);
+                self.doc.load = None;
+                self.typing = None;
+                self.jumps.clear();
+                self.spot = None;
+                self.show_bars(true);
+            }
+        }
+        if self.view == View::Web {
+            cx.redraw();
+        }
+    }
+
+    fn reload(&mut self, cx: &mut Cx) {
+        if self.doc.load.is_some() {
+            self.send(Cmd::Stop);
+        } else if self.helper.is_none() || self.doc.crashed.is_some() || self.doc.fail.is_some() {
+            let u = self.doc.url.clone();
+            self.open(&u, cx);
+        } else {
+            self.send(Cmd::Reload);
+        }
+    }
+
+    /// The page can be read: nothing went wrong, and there is a picture.
+    fn shows(&self) -> bool {
+        self.doc.drawn && self.doc.fail.is_none() && self.doc.crashed.is_none() && !self.missing
+    }
+
+    fn draw_go(&self, ui: &mut Ui) {
+        ui.field(&self.entry, "Search or type an address", true);
+        if self.rows() == 0 {
+            ui.note("Pages you visit and bookmark show here.");
+            return;
+        }
+        let typed = self.entry.text().trim();
+        let to = address::url_of(typed);
+        let search = self.engine.name;
+        let mut rows = Vec::with_capacity(self.rows());
+        if self.typed() {
+            rows.push(match &to {
+                Some(u) => Row::info(address::short(u), "Open").icon("globe").plain(),
+                None => Row::info(typed, search).icon("search").plain(),
+            });
+        }
+        for h in &self.found {
+            let name = if h.title.is_empty() {
+                address::short(&h.url)
+            } else {
+                &h.title
+            };
+            let icon = if h.marked { "pin" } else { "clock" };
+            rows.push(Row::info(name, address::site(&h.url)).icon(icon).plain());
+        }
+        ui.list(&self.list, &rows);
+    }
+
+    fn draw_web(&self, ui: &mut Ui) {
+        let t = *ui.theme();
+        if !self.shows() {
+            self.draw_trouble(ui);
+            return;
+        }
+        let area = ui.area();
+        let typing = self.typing.as_ref();
+        let c = ui.canvas();
+        let page = Rect::new(area.x, area.y + self.drop(&t), area.w, area.h);
+        self.px.draw(c, page);
+        match typing {
+            Some(f) => self.draw_sheet(ui, &t, f),
+            None => {
+                self.draw_cursor(c, &t);
+                self.draw_marks(c, &t);
+            }
+        }
+    }
+
+    /// Why there is no page: under the top bar and over the chips.
+    fn draw_trouble(&self, ui: &mut Ui) {
+        let t = *ui.theme();
+        let a = ui.area();
+        let r = Rect::new(a.x, a.y + t.m.bar_h, a.w, a.h - t.m.bar_h - t.m.hint_h);
+        let site = address::site(&self.doc.url).to_string();
+        ui.canvas().clear(a, t.c.bg);
+        let bad = Some(Tone::Warning);
+        let again = [("r", "try again"), ("Esc", "back")];
+        ui.region(r, |ui| {
+            if self.missing {
+                ui.notice(
+                    "triangle-alert",
+                    bad,
+                    "The web engine isn't installed",
+                    "",
+                    &[],
+                );
+            } else if let Some(memory) = self.doc.crashed {
+                let (why, note) = if memory {
+                    ("Out of memory", "This page needs more than there is.")
+                } else {
+                    ("The page stopped", "Something on it went wrong.")
+                };
+                ui.notice("triangle-alert", bad, why, note, &again);
+            } else if let Some(f) = self.doc.fail {
+                let icon = match f {
+                    Fail::Offline => "wifi-off",
+                    Fail::Unsafe => "shield",
+                    _ => "triangle-alert",
+                };
+                ui.notice(icon, bad, f.says(), f.note(), &again);
+            } else {
+                ui.message("globe", &format!("Loading {site}"));
+            }
+        });
+        self.draw_load(ui.canvas(), &t);
+    }
+
+    fn draw_cursor(&self, c: &mut Canvas, t: &Theme) {
+        let screen = c.bounds();
+        if let Some((_, p)) = self.spot {
+            let r = Rect::new(p.x - 3, p.y - 2 + self.drop(t), p.w + 6, p.h + 4);
+            // Two lines, so one of them shows on any page.
+            c.stroke_round_rect(r, t.m.radius_small, t.c.accent);
+            let r = Rect::new(r.x - 1, r.y - 1, r.w + 2, r.h + 2);
+            c.stroke_round_rect(r, t.m.radius_small + 1, t.c.accent);
+            let r = Rect::new(r.x - 1, r.y - 1, r.w + 2, r.h + 2);
+            c.stroke_round_rect(r, t.m.radius_small + 2, t.c.bg);
+            return;
+        }
+        let (x, y) = self.cursor.at();
+        if self.overview {
+            // What Enter brings closer.
+            let (w, h) = (screen.w / 3, screen.h / 3);
+            let r = Rect::new(
+                (x - w / 2).clamp(0, screen.w - w),
+                (y - h / 2).clamp(0, screen.h - h),
+                w,
+                h,
+            );
+            c.stroke_round_rect(r, t.m.radius_small, t.c.accent);
+            let r = Rect::new(r.x + 1, r.y + 1, r.w - 2, r.h - 2);
+            c.stroke_round_rect(r, t.m.radius_small, t.c.bg);
+        }
+        if let Some((r, px, mask)) = widgets::cursor_image(x, y, screen) {
+            for (i, (&p, &m)) in px.iter().zip(&mask).enumerate() {
+                if m != 0 {
+                    c.set(r.x + i as i32 % r.w, r.y + i as i32 / r.w, p);
+                }
+            }
+        }
+    }
+
+    fn draw_marks(&self, c: &mut Canvas, t: &Theme) {
+        self.draw_load(c, t);
+        let s = c.bounds();
+        if self.mark.is_some() && self.doc.max > 0 {
+            let all = (self.doc.max + s.h) as i64;
+            let h = ((s.h as i64 * s.h as i64 / all) as i32).max(14);
+            let y = ((s.h - h) as i64 * self.doc.y.min(self.doc.max) as i64 / self.doc.max as i64)
+                as i32;
+            c.fill(Rect::new(s.w - 4, y, 4, h), t.c.bg);
+            c.fill(Rect::new(s.w - 3, y + 1, 2, h - 2), t.c.muted);
+        }
+    }
+
+    /// How far the page has loaded: a line under the top bar, or at the
+    /// top while the bars are away.
+    fn draw_load(&self, c: &mut Canvas, t: &Theme) {
+        let Some(p) = self.doc.load else {
+            return;
+        };
+        let y = if self.bars { t.m.bar_h } else { 0 };
+        let w = t.m.width * p.max(4) as i32 / 100;
+        c.fill(Rect::new(0, y, t.m.width, 2), t.c.bg);
+        c.fill(Rect::new(0, y, w, 2), t.c.accent);
+    }
+
+    /// An open field at the foot of the screen, over the hints.
+    fn draw_sheet(&self, ui: &mut Ui, t: &Theme, f: &Typing) {
+        let h = Browser::sheet_h(t);
+        let r = Rect::new(0, Browser::room(t), t.m.width, h);
+        let c = ui.canvas();
+        c.fill(r, t.c.surface);
+        c.fill(Rect::new(0, r.y, r.w, 1), t.c.border);
+        let label = Rect::new(
+            t.m.margin,
+            r.y + t.m.margin_v,
+            r.w - 2 * t.m.margin,
+            t.m.field_label_h,
+        );
+        widgets::text_in(c, t.f.small, label, f.name(), t.c.muted);
+        let hint = if f.ready { &f.field.hint } else { "" };
+        let field = Rect::new(label.x, label.bottom(), label.w, t.m.field_h);
+        let (text, masked) = (f.line.text(), f.line.is_masked());
+        widgets::text_field(c, t, field, text, masked, Some(f.line.caret()), hint);
+    }
+}
+
+fn dir(key: Key) -> Option<Dir> {
+    Some(match key {
+        Key::Left => Dir::Left,
+        Key::Right => Dir::Right,
+        Key::Up => Dir::Up,
+        Key::Down => Dir::Down,
+        _ => return None,
+    })
+}
+
+impl Page for Browser {
+    fn title(&self) -> &str {
+        if let Some(t) = self.typing.as_ref().filter(|t| t.is_long()) {
+            return t.name();
+        }
+        match self.view {
+            View::Web if !self.doc.url.is_empty() => address::site(&self.doc.url),
+            _ => "Browser",
+        }
+    }
+
+    fn context(&self) -> Option<&str> {
+        let long = self.typing.as_ref().is_some_and(Typing::is_long);
+        (self.view == View::Web && !long && !self.doc.title.is_empty()).then_some(&self.doc.title)
+    }
+
+    fn icon(&self) -> &str {
+        match self.view {
+            View::Web if self.doc.secure && self.shows() => "lock",
+            _ => "globe",
+        }
+    }
+
+    fn about(&self) -> &str {
+        "Tap an arrow to jump to the next link that way. Hold it to move the \
+         pointer, and past an edge the page scrolls. Enter opens what is \
+         under it. Enter on a field lets you type into it."
+    }
+
+    fn status(&self) -> Option<(&str, Tone)> {
+        let plain = self.view == View::Web && self.shows() && !self.doc.secure;
+        (plain && self.doc.load.is_none()).then_some(("Not secure", Tone::Warning))
+    }
+
+    fn typing(&self) -> bool {
+        self.view == View::Go || self.typing.is_some()
+    }
+
+    fn esc_menu(&self) -> bool {
+        self.view == View::Go
+    }
+
+    fn can_back(&self) -> bool {
+        match self.view {
+            View::Go => !self.doc.url.is_empty() || self.typed(),
+            View::Web => true,
+        }
+    }
+
+    fn frame_ms(&self) -> u64 {
+        16
+    }
+
+    fn bars(&self) -> Bars {
+        if self.view == View::Go {
+            return Bars::top().hints([("Enter", "go"), ("Tab", "edit"), ("Esc", "back")]);
+        }
+        if let Some(t) = &self.typing {
+            if t.is_long() {
+                return Bars::top().hints([("Esc", "done")]);
+            }
+            // Four don't fit: Esc needs no telling, Alt does.
+            let mut h = vec![("Enter", "go")];
+            if t.field.more {
+                h.push(("Tab", "next"));
+            }
+            if t.field.kind == FieldKind::Password {
+                h.push(("Alt", if t.line.is_masked() { "show" } else { "hide" }));
+            } else {
+                h.push(("Esc", "done"));
+            }
+            return Bars::actions().over().hints(h);
+        }
+        let least = self.size == 0 && (!self.desktop || self.overview);
+        Bars::top()
+            .float()
+            .hidden(!self.bars && self.shows())
+            .chip(5, Chip::new("zoom-out", "").runs(OUT).disabled(least))
+            .chip(6, Chip::new("search", "").runs(GO))
+            .chip(
+                7,
+                Chip::new("zoom-in", "")
+                    .runs(IN)
+                    .disabled(self.size == SIZES.len() - 1),
+            )
+    }
+
+    fn commands(&self, c: &mut Commands) {
+        let engines = address::ENGINES.map(|e| e.name);
+        let engine = Command::choice(ENGINE, "Search with", self.engine.name).options(engines);
+        if self.view == View::Go {
+            c.add(engine);
+            c.add(
+                Command::action(FORGET, "Clear history")
+                    .confirm()
+                    .enabled(!self.store.visits().is_empty()),
+            );
+            return;
+        }
+        if self.typing.is_some() {
+            c.add(
+                Command::action(LONG_DONE, "Done")
+                    .keys("Ctrl+Enter")
+                    .keys_only(),
+            );
+            return;
+        }
+        c.add(Command::action(GO, "Search or address").keys("/ 6"));
+        c.add(
+            Command::action(CLICK, "Open what is under the pointer")
+                .keys("Enter")
+                .keys_only(),
+        );
+        c.add(
+            Command::action(PAGE_DOWN, "Page down")
+                .keys("Space PgDn")
+                .keys_only()
+                .repeats(),
+        );
+        c.add(
+            Command::action(PAGE_UP, "Page up")
+                .keys("w PgUp")
+                .keys_only()
+                .repeats(),
+        );
+        c.add(
+            Command::action(TOP, "Top of the page")
+                .keys("Home")
+                .keys_only(),
+        );
+        c.add(
+            Command::action(END, "End of the page")
+                .keys("End")
+                .keys_only(),
+        );
+        c.add(Command::action(OUT, "Zoom out").keys_only());
+        c.add(Command::action(IN, "Zoom in").keys_only());
+        let r = if self.doc.load.is_some() {
+            "Stop loading"
+        } else {
+            "Reload"
+        };
+        c.add(Command::action(RELOAD, r).keys("r"));
+        c.add(
+            Command::action(FORWARD, "Forward")
+                .keys("n")
+                .enabled(self.doc.forward),
+        );
+        c.add(Command::toggle(BOOKMARK, "Bookmark", self.store.is_marked(&self.doc.url)).keys("b"));
+        c.group("View");
+        c.add(Command::toggle(DESKTOP, "Desktop site", self.desktop).keys("d"));
+        c.group("Search");
+        c.add(engine);
+    }
+
+    fn command(&mut self, id: u32, step: Step, cx: &mut Cx) {
+        let h = self.screen.1;
+        match id {
+            GO => self.go(cx),
+            OUT => self.zoom(false, cx),
+            IN => self.zoom(true, cx),
+            CLICK => self.click(cx),
+            PAGE_DOWN => self.scroll(0, h - h / 6),
+            PAGE_UP => self.scroll(0, h / 6 - h),
+            TOP | END => {
+                self.spot = None;
+                self.send(Cmd::End(id == END));
+            }
+            RELOAD => self.reload(cx),
+            FORWARD => {
+                self.send(Cmd::Forward);
+            }
+            BOOKMARK => {
+                let on = self.store.mark(&self.doc.url, &self.doc.title);
+                cx.toast(if on { "Bookmarked" } else { "Bookmark removed" });
+            }
+            DESKTOP => {
+                self.desktop = !self.desktop;
+                self.overview = self.desktop;
+                self.spot = None;
+                self.send(Cmd::Desktop(self.desktop));
+            }
+            ENGINE => {
+                let n = address::ENGINES.len();
+                let at = address::ENGINES
+                    .iter()
+                    .position(|e| *e == self.engine)
+                    .unwrap_or(0);
+                let to = match step {
+                    Step::Nth(i) => i.min(n - 1),
+                    Step::Prev => (at + n - 1) % n,
+                    _ => (at + 1) % n,
+                };
+                self.engine = address::ENGINES[to];
+                cx.settings().set_str(ENGINE_KEY, self.engine.name);
+            }
+            FORGET => {
+                self.store.forget_all();
+                self.look_up();
+                cx.toast("History cleared");
+            }
+            LONG_DONE => self.typing_done(cx),
+            _ => {}
+        }
+    }
+
+    fn start(&mut self, cx: &mut Cx) {
+        self.screen = (cx.theme().m.width, cx.theme().m.height);
+        self.cursor = Cursor::new(self.screen.0, self.screen.1);
+        let name = cx.settings().get_str(ENGINE_KEY).map(str::to_string);
+        self.engine = address::engine(name.as_deref().unwrap_or(""));
+        if let Some(pc) = cx.settings().get_int(SIZE_KEY) {
+            self.size = SIZES
+                .iter()
+                .position(|&s| s as i64 == pc)
+                .unwrap_or(SIZE_100);
+        }
+        let dir = self.dir.clone().unwrap_or_else(|| cx.data_dir());
+        self.store = Store::load(dir);
+        self.look_up();
+        // It warms up while the address is typed.
+        self.start_helper(cx);
+        if let Some(u) = self.first.take() {
+            self.open(&u, cx);
+        }
+    }
+
+    fn key(&mut self, key: Key, cx: &mut Cx) {
+        if self.view == View::Go {
+            return self.go_key(key, cx);
+        }
+        if self.typing.is_some() {
+            return self.typing_key(key, cx);
+        }
+        if let Some(d) = dir(key)
+            && self.shows()
+        {
+            self.arrow(d, cx);
+        }
+    }
+
+    fn key_up(&mut self, key: Key, cx: &mut Cx) {
+        let Some(d) = dir(key) else {
+            return;
+        };
+        let tap = self.cursor.release(d);
+        if !self.cursor.any()
+            && let Some(t) = self.glide.take()
+        {
+            cx.cancel(t);
+        }
+        if !tap || self.typing() || !self.shows() {
+            return;
+        }
+        if self.jumps.len() < JUMPS {
+            self.jumps.push_back(d);
+            if self.jumps.len() == 1 {
+                self.ask_jump(cx);
+            }
+        }
+    }
+
+    fn timer(&mut self, timer: Timer, cx: &mut Cx) {
+        if self.mark == Some(timer) {
+            self.mark = None;
+            return;
+        }
+        if self.glide != Some(timer) {
+            return;
+        }
+        if !self.cursor.gliding() {
+            self.cursor.glide();
+            self.spot = None;
+            self.glide = Some(cx.every(cursor::FRAME_MS));
+            self.ticked = gh0st_app::rt::now_ms();
+        }
+        // A late timer still covers the time that passed.
+        let now = gh0st_app::rt::now_ms();
+        let dt = now.saturating_sub(self.ticked).max(cursor::FRAME_MS);
+        self.ticked = now;
+        let (dx, dy) = self.cursor.step(dt);
+        self.scroll(dx, dy);
+    }
+
+    fn back(&mut self, cx: &mut Cx) -> bool {
+        self.halt(cx);
+        if self.view == View::Go {
+            if self.typed() {
+                self.entry.set("");
+                self.look_up();
+            } else if !self.doc.url.is_empty() {
+                self.view = View::Web;
+            } else {
+                return true;
+            }
+            return false;
+        }
+        if self.typing.is_some() {
+            self.typing_done(cx);
+        } else if self.desktop && !self.overview {
+            self.look(None);
+        } else if self.doc.back && self.helper.is_some() {
+            self.spot = None;
+            self.send(Cmd::Back);
+        } else {
+            self.go(cx);
+        }
+        false
+    }
+
+    fn covered(&mut self, cx: &mut Cx) {
+        self.halt(cx);
+    }
+
+    fn front(&mut self, front: bool, cx: &mut Cx) {
+        self.halt(cx);
+        self.send(Cmd::Front(front));
+    }
+
+    fn ready(&mut self, watch: Watch, cx: &mut Cx) {
+        if self.watch != Some(watch) {
+            return;
+        }
+        while let Some(h) = &self.helper {
+            match h.recv() {
+                Some(e) => self.event(e, cx),
+                None => {
+                    if h.closed() {
+                        self.gone(cx);
+                    }
+                    break;
+                }
+            }
+        }
+    }
+
+    fn exited(&mut self, pid: i32, code: Option<i32>, cx: &mut Cx) {
+        if self.helper.as_ref().and_then(Helper::pid) == Some(pid) {
+            eprintln!("gh0st-browser: the helper exited: {code:?}");
+            self.gone(cx);
+        }
+    }
+
+    fn pointer(&mut self, e: &Pointer, cx: &mut Cx) -> bool {
+        if self.view != View::Web || self.typing.is_some() || !self.shows() || e.target.is_some() {
+            return false;
+        }
+        match e.kind {
+            PointerKind::Press => {
+                self.spot = None;
+                self.cursor.put(e.x, e.y);
+            }
+            PointerKind::Release => {
+                self.cursor.put(e.x, e.y);
+                self.click(cx);
+            }
+            PointerKind::Wheel(n) => self.scroll(0, n * NUDGE),
+            _ => {}
+        }
+        true
+    }
+
+    fn draw(&self, ui: &mut Ui) {
+        if self.view == View::Go {
+            return self.draw_go(ui);
+        }
+        if let Some(t) = self.typing.as_ref().filter(|t| t.is_long()) {
+            return ui.text_area(&t.long, &t.field.hint);
+        }
+        self.draw_web(ui);
+    }
+}

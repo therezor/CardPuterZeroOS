@@ -84,6 +84,16 @@ pub trait Page {
         let _ = (key, cx);
     }
 
+    /// A key this page got in [`key`](Page::key) was let go, for a page
+    /// that tells a tap from a hold: a pointer that glides while an arrow
+    /// is down. It doesn't come when Help, the menu or a dialog took over
+    /// meanwhile, or the app was paused: end a hold in
+    /// [`covered`](Page::covered) and [`front`](Page::front) too. Nothing
+    /// is drawn unless the page calls [`Cx::redraw`].
+    fn key_up(&mut self, key: Key, cx: &mut Cx) {
+        let _ = (key, cx);
+    }
+
     /// Esc, or 4, was pressed: go back one step. Return false to stay, for
     /// example after leaving a mode. The default closes the page. The
     /// first page stays: Esc held 3 s is how the shell closes an app.
