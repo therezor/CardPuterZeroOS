@@ -10,6 +10,7 @@ pub mod app;
 pub mod cursor;
 pub mod fake;
 pub mod helper;
+pub mod jail;
 pub mod proto;
 pub mod store;
 pub mod tabs;

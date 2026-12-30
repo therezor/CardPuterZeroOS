@@ -233,7 +233,14 @@ fn files_reach_the_page_as_copies() {
     assert_eq!(a.0.picks().len(), 1);
     let mine = a.1.join("me at sea.png");
     std::fs::write(&mine, "x").unwrap();
-    a.0.answer_pick(Some(vec![mine])).jobs(2000).pump(60);
+    a.0.answer_pick(Some(vec![mine])).jobs(2000);
+    // `cp` runs on its own time, and so does the helper.
+    for _ in 0..50 {
+        a.0.pump(60);
+        if a.heard() != "Ask me" {
+            break;
+        }
+    }
     assert_eq!(a.heard(), "1 files");
     let mut a = Asked::new("files-none", 6);
     a.0.answer_pick(None).pump(60);

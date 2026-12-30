@@ -23,12 +23,12 @@ struct Live {
 impl Live {
     fn start(dir: &Path) -> Live {
         let profile = Profile {
-            data: dir.join("data"),
-            cache: dir.join("cache"),
+            dir: dir.to_path_buf(),
+            downloads: dir.join("Downloads"),
         };
         let px = (W * H) as usize;
         let mut l = Live {
-            helper: Helper::start(&Source::from_env(), px, Some(&profile)).expect("it starts"),
+            helper: Helper::start(&Source::from_env(), px, &profile).expect("it starts"),
             seen: Vec::new(),
             text: String::new(),
         };
@@ -459,9 +459,12 @@ fn tabs(mut l: Live, dir: &Path) {
 
 /// What the page at `path` made the server send, by name.
 fn asked_for(l: &mut Live, what: &str, path: &str, want: &str) {
-    l.open(&format!("http://localhost:8000/{path}"));
     let of = if path == "clip.html" { "?media" } else { "" };
-    l.send(Cmd::Open(format!("http://localhost:8000/asked{of}")));
+    let asked = format!("http://localhost:8000/asked{of}");
+    // What an earlier run asked for doesn't count.
+    l.open(&asked);
+    l.open(&format!("http://localhost:8000/{path}"));
+    l.send(Cmd::Open(asked));
     let got = l.wait("the server says what was asked", |e| match e {
         Event::Title(t) => t.strip_prefix("asked").map(|t| t.trim().to_string()),
         _ => None,
@@ -575,6 +578,8 @@ fn save(l: &mut Live) {
     l.wait("dies, and the helper says so", |e| {
         matches!(e, Event::Crashed { memory: false }).then_some(())
     });
+    // WebKit must see that the ones it kept are gone too.
+    l.quiet(500);
     l.send(Cmd::Reload);
     l.at("and comes back where it was", 700);
 }

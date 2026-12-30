@@ -336,13 +336,12 @@ impl Browser {
             return;
         }
         self.clear_uploads(cx);
-        let web = self.web_dir(cx);
         let profile = Profile {
-            data: web.join("data"),
-            cache: web.join("cache"),
+            dir: self.web_dir(cx),
+            downloads: self.downloads(),
         };
         let px = (self.screen.0 * self.screen.1) as usize;
-        match Helper::start(&self.source, px.max(SCREEN_PX), Some(&profile)) {
+        match Helper::start(&self.source, px.max(SCREEN_PX), &profile) {
             Ok(h) => {
                 self.watch = Some(cx.watch(h.fd()));
                 if let Some(pid) = h.pid() {

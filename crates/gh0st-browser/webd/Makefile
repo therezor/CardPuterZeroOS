@@ -10,14 +10,19 @@ CXX ?= c++
 CC ?= cc
 CXXFLAGS ?= -O2
 CXXFLAGS += -std=c++20 -Wall -Wextra -MMD -MP -I. -I$(NATIVE) -I$(O)
+# Where WebKit and the stub are on the device.
+RPATH ?= /usr/lib/gh0st-webkit/lib:/usr/lib/gh0st-browser
 LIBS := wpe-webkit-2.0 wpe-platform-2.0
 DEP_CFLAGS ?= $(shell pkg-config --cflags $(LIBS))
 DEP_LIBS ?= $(shell pkg-config --libs $(LIBS))
 
 all: $(O)/gh0st-webd $(O)/libEGL.so.1 $(O)/ext/libgh0st-block.so
 
-$(O)/gh0st-webd: $(addprefix $(O)/,main.o web.o asks.o sites.o tabs.o platform.o link.o ring.o)
-	$(CXX) -s -o $@ $^ $(LDFLAGS) $(DEP_LIBS) -Wl,--as-needed
+# The stub counts as the system's libEGL once it is loaded, and nothing
+# then looks for the real one and its Mesa.
+$(O)/gh0st-webd: $(addprefix $(O)/,main.o web.o asks.o sites.o tabs.o platform.o link.o ring.o) $(O)/libEGL.so.1
+	$(CXX) -s -o $@ $(filter %.o,$^) $(LDFLAGS) -Wl,-rpath,$(RPATH) $(DEP_LIBS) \
+	    -Wl,--no-as-needed $(O)/libEGL.so.1 -Wl,--as-needed
 
 $(O)/web.o: $(O)/page_js.inc
 

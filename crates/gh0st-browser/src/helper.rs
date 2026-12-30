@@ -1,11 +1,14 @@
 //! Starting `gh0st-webd` and talking to it, as an SDK sidecar.
 
+use crate::jail::{self, Host};
 use crate::proto::{Cmd, Event};
 use gh0st_app::frames::Ring;
 use gh0st_app::sidecar::{self, Env, Link, Sidecar};
+use std::fs::DirBuilder;
 use std::io;
 use std::os::fd::RawFd;
-use std::path::PathBuf;
+use std::os::unix::fs::DirBuilderExt;
+use std::path::{Path, PathBuf};
 
 pub const FD_ENV: &str = "GH0ST_WEBD_FD";
 pub const RING_ENV: &str = "GH0ST_WEBD_RING";
@@ -47,12 +50,14 @@ impl Source {
     }
 }
 
-/// Where pages keep their files: cookies, storage and the tabs not in
-/// front.
+/// The two folders the helper may write in.
 #[derive(Clone, Debug)]
 pub struct Profile {
-    pub data: PathBuf,
-    pub cache: PathBuf,
+    /// Where pages keep their files: cookies, storage and the tabs not in
+    /// front in `data`, copies that can go in `cache`, and the user's files
+    /// on their way to a page.
+    pub dir: PathBuf,
+    pub downloads: PathBuf,
 }
 
 pub struct Helper {
@@ -60,19 +65,25 @@ pub struct Helper {
 }
 
 impl Helper {
-    /// Starts the helper with a ring for frames of up to `screen_px`. With
-    /// no profile, pages keep nothing.
-    pub fn start(
-        source: &Source,
-        screen_px: usize,
-        profile: Option<&Profile>,
-    ) -> io::Result<Helper> {
+    /// Starts the helper with a ring for frames of up to `screen_px`, in a
+    /// box ([`jail`]) where there is one.
+    pub fn start(source: &Source, screen_px: usize, profile: &Profile) -> io::Result<Helper> {
         let ring = Ring::create(c"gh0st-web", SLOTS, screen_px)?;
         let side = match source {
             Source::Exec(argv) => {
+                let prog = argv.first().map(PathBuf::from).unwrap_or_default();
+                // In the box, what is missing is bwrap's to say, and too late.
+                if !prog.is_file() {
+                    return Err(io::Error::from(io::ErrorKind::NotFound));
+                }
                 let mut argv = argv.clone();
-                if let Some(p) = profile {
-                    argv.extend([&p.data, &p.cache].map(|d| d.to_string_lossy().into_owned()));
+                for d in ["data", "cache"].map(|d| profile.dir.join(d)) {
+                    DirBuilder::new().recursive(true).mode(0o700).create(&d)?;
+                    argv.push(d.to_string_lossy().into_owned());
+                }
+                std::fs::create_dir_all(&profile.downloads)?;
+                if let Some(host) = Host::read() {
+                    argv = jail::argv(&host, profile, &worked_on(&prog), &argv);
                 }
                 Sidecar::spawn(&argv, ENV, ring)?
             }
@@ -121,6 +132,21 @@ impl Drop for Helper {
     fn drop(&mut self) {
         self.send(&Cmd::Quit);
     }
+}
+
+/// Where a helper that isn't the installed one, and its libraries, are.
+fn worked_on(prog: &Path) -> Vec<PathBuf> {
+    if prog == Path::new(DEFAULT_PATH) {
+        return Vec::new();
+    }
+    let libs = ["GH0ST_WEB_LIB", "LD_LIBRARY_PATH"].map(std::env::var_os);
+    let libs = libs.iter().flatten().flat_map(std::env::split_paths);
+    prog.parent()
+        .map(Path::to_path_buf)
+        .into_iter()
+        .chain(libs)
+        .filter(|p| p.is_absolute())
+        .collect()
 }
 
 /// The helper's side: its link and ring from the env this app set.

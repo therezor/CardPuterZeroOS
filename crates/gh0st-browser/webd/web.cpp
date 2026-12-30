@@ -593,7 +593,9 @@ bool Web::start(const char *data, const char *cache, const char *libDir)
                            WPE_SETTINGS_SOURCE_APPLICATION, nullptr);
 
     WebKitMemoryPressureSettings *mp = webkit_memory_pressure_settings_new();
-    webkit_memory_pressure_settings_set_memory_limit(mp, envInt("GH0ST_WEB_LIMIT", 160));
+    // WebKit counts its own code here, about 80 MB. Past a threshold it throws
+    // away layout and pictures twice a minute, and each time costs seconds.
+    webkit_memory_pressure_settings_set_memory_limit(mp, envInt("GH0ST_WEB_LIMIT", 500));
     webkit_memory_pressure_settings_set_kill_threshold(mp, 0);
     webkit_memory_pressure_settings_set_strict_threshold(mp, 0.7);
     webkit_memory_pressure_settings_set_conservative_threshold(mp, 0.45);

@@ -49,10 +49,20 @@ int main(int argc, char **argv)
         fputs("800", f);
         fclose(f);
     }
-    webd::Web web(link, ring);
+    // What GStreamer found in its plugins is kept, or each page with a video
+    // would look through them all again.
+    if (argc > 2) {
+        g_setenv("XDG_CACHE_HOME", argv[2], TRUE);
+        g_autofree char *found = g_build_filename(argv[2], "gstreamer-1.0", nullptr);
+        g_mkdir_with_parents(found, 0700);
+    }
     const char *lib = getenv("GH0ST_WEB_LIB");
-    if (!web.start(argc > 2 ? argv[1] : nullptr, argc > 2 ? argv[2] : nullptr,
-                   lib && *lib ? lib : "/usr/lib/gh0st-browser")) {
+    if (!lib || !*lib)
+        lib = "/usr/lib/gh0st-browser";
+    // WebKit's processes load the stub libEGL too.
+    g_setenv("LD_LIBRARY_PATH", lib, TRUE);
+    webd::Web web(link, ring);
+    if (!web.start(argc > 2 ? argv[1] : nullptr, argc > 2 ? argv[2] : nullptr, lib)) {
         fprintf(stderr, "gh0st-webd: no display\n");
         return 1;
     }
