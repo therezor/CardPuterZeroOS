@@ -250,7 +250,7 @@ void Web::found(guint n)
             return look(x * z, y * z, (x + w) * z, (y + h) * z);
         double cx = (x + w / 2) * z, cy = (y + h / 2) * z;
         toScreen(cx, cy);
-        zoomTo(true, int(cx), int(cy));
+        zoomTo(true, int(cx), int(cy), int(cx) - w / WIDE / 2, int(cy) - h / WIDE / 2);
     });
 }
 

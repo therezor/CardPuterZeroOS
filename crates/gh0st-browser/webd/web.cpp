@@ -356,18 +356,18 @@ void Web::where()
         say({"at", n(y / wide()), n(max / wide()), "0", "0", "0"});
 }
 
-// Close to a place on the screen, or back to the page's whole width. The
-// pointer stays on what it was on: `point` says where that is now.
-void Web::zoomTo(bool in, int sx, int sy)
+// Close up from the page's place at (left, top) of the screen, or back to
+// the page's whole width. The pointer, at (sx, sy), stays on what it was
+// on: `point` says where that is now.
+void Web::zoomTo(bool in, int sx, int sy, int left, int top)
 {
     double x = sx, y = sy;
     toView(x, y);
     if (in && !close) {
-        panX = std::clamp(int(x) - w / 2, 0, w * (WIDE - 1));
-        panY = std::clamp(int(y) - h / 2, 0, h * (WIDE - 1));
-    }
-    if (in && !close)
+        panX = std::clamp(left * WIDE, 0, w * (WIDE - 1));
+        panY = std::clamp(top * WIDE, 0, h * (WIDE - 1));
         align(x, y);
+    }
     close = in;
     zooms++;
     where();
@@ -768,7 +768,7 @@ void Web::watch()
                              self->close = self->full = false;
                              self->panX = self->panY = self->pageY = self->pageMax = 0;
                              const char *u = webkit_web_view_get_uri(v);
-                             self->desktop = !self->reader && !self->sites[PHONES].count(hostOf(u));
+                             self->desktop = !self->reader && !self->phone(u);
                              webkit_web_view_set_zoom_level(v, self->desktop ? 1 : self->textSize);
                              self->size();
                              self->say({"desktop", self->desktop ? "1" : "0"});
@@ -873,7 +873,7 @@ gboolean Web::decide(WebKitPolicyDecision *d, WebKitPolicyDecisionType t)
     // Reader's page has no frames: it is the page that goes.
     if (reader && !readerNext)
         leave(u);
-    if (!isWeb(u) || !sites[PHONES].count(hostOf(u)))
+    if (!isWeb(u) || !phone(u))
         return FALSE;
     WebKitWebsitePolicies *p =
         webkit_website_policies_new_with_policies("custom-user-agent", PHONE, "autoplay",
@@ -964,7 +964,9 @@ void Web::run(const Fields &f)
         setSites(f);
     } else if (c == "look") {
         if (wide() > 1)
-            zoomTo(str(f, 1) == "in", num(f, 2), num(f, 3));
+            zoomTo(str(f, 1) == "in", num(f, 2), num(f, 3), num(f, 4), num(f, 5));
+    } else if (c == "phones") {
+        phones = num(f, 1);
     } else if (c == "set" && mine()) {
         typed += str(f, 4);
         if (num(f, 3) || typed.size() > VALUE_MAX)

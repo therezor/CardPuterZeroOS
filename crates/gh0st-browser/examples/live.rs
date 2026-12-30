@@ -59,6 +59,7 @@ impl Live {
             close,
             x: at.0,
             y: at.1,
+            from: ((at.0 - 53).max(0), (at.1 - 28).max(0)),
         });
         let place = self.wait("zooms", |e| match e {
             Event::At { x, y, close: c, .. } if *c == close => Some((*x, *y)),
@@ -773,6 +774,17 @@ fn desk(l: &mut Live) {
     l.send(Cmd::Reload);
     l.wait("a site can be as on a phone", |e| {
         matches!(e, Event::Desktop(false)).then_some(())
+    });
+    l.phones(&[]);
+    l.send(Cmd::Phones(true));
+    l.send(Cmd::Reload);
+    l.wait("and every site", |e| {
+        matches!(e, Event::Desktop(false)).then_some(())
+    });
+    l.send(Cmd::Sites(Sites::Wide, vec!["127.0.0.1".into()]));
+    l.send(Cmd::Reload);
+    l.wait("but for one", |e| {
+        matches!(e, Event::Desktop(true)).then_some(())
     });
 }
 

@@ -445,6 +445,53 @@ fn a_site_stays_as_on_a_phone() {
 }
 
 #[test]
+fn sites_open_as_on_a_phone_but_for_the_ones_that_dont() {
+    let dir = data("phones");
+    let open = Some("https://news.test/");
+    let mut d = Driver::new(Browser::with(Source::Fake, Some(dir.clone()), open));
+    d.pump(120).wait(2500);
+    let wide = picture(&mut d);
+    d.keys("p").pump(60);
+    assert_eq!(d.toast(), Some("Mobile site"));
+    let phone = picture(d.wait(2500));
+    d.keys("p").pump(60);
+    assert_eq!(d.toast(), Some("Desktop site"));
+    assert!(wide == picture(d.wait(2500)));
+    d.keys("ctrl+p").pump(60);
+    assert!(phone == picture(d.wait(2500)), "at once");
+    d.keys("p").pump(60);
+    assert!(wide == picture(d.wait(2500)), "but this one");
+    let kept = Store::load(dir);
+    assert_eq!(kept.sites(Sites::Wide), ["news.test"]);
+    assert!(kept.sites(Sites::Phone).is_empty());
+}
+
+#[test]
+fn a_page_in_front_stays_until_no_memory_is_left() {
+    let dir = data("front");
+    let with = |spare| {
+        let open = Some("https://news.test/");
+        let b = Browser::with(Source::Fake, Some(dir.clone()), open).spare(spare);
+        let mut d = Driver::new(b);
+        d.pump(120);
+        d
+    };
+    let mut d = with(|| Some(90));
+    let whole = picture(d.wait(2500));
+    d.keys("7").pump(60).low_memory(255).pump(60);
+    d.keys("5").pump(60);
+    assert!(whole == picture(d.wait(2500)), "it still zooms out");
+    let mut d = with(|| Some(9));
+    let whole = picture(d.wait(2500));
+    d.keys("7").pump(60).low_memory(255).pump(60);
+    let gone = picture(&mut d);
+    d.keys("5").pump(60);
+    assert!(gone == picture(&mut d), "it says so, and nothing zooms");
+    d.keys("r").pump(200);
+    assert!(whole == picture(d.wait(2500)), "and loads again");
+}
+
+#[test]
 fn short_of_memory_behind_the_page_goes_and_comes_back() {
     let mut d = on("memory", "https://news.test/");
     d.keys("space").pump(60).wait(2000);

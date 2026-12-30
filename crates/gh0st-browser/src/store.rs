@@ -44,13 +44,14 @@ pub struct Store {
     visits: Vec<Visit>,
     marks: Vec<Mark>,
     /// A list for each of [`Sites::ALL`].
-    sites: [Vec<String>; 3],
+    sites: [Vec<String>; Sites::ALL.len()],
 }
 
 /// The file a list of sites is in.
 fn sites_file(l: Sites) -> &'static str {
     match l {
         Sites::Phone => "sites-phone",
+        Sites::Wide => "sites-wide",
         Sites::Lite => "sites-lite",
         Sites::Ads => "sites-ads",
     }

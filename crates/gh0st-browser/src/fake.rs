@@ -58,7 +58,8 @@ struct Fake {
     parts: String,
     /// Tabs not in front: where each was.
     kept: HashMap<u32, (Vec<String>, usize, i32)>,
-    sites: [Vec<String>; 3],
+    sites: [Vec<String>; Sites::ALL.len()],
+    phones: bool,
     /// A video plays, and it fills the screen.
     plays: bool,
     full: bool,
@@ -192,6 +193,7 @@ pub fn serve(link: Link, ring: Ring) {
         parts: String::new(),
         kept: HashMap::new(),
         sites: Default::default(),
+        phones: false,
         plays: false,
         full: false,
         reader: None,
@@ -282,7 +284,8 @@ impl Fake {
             return false;
         }
         let listed = |l: Sites| self.sites[l as usize].contains(&h);
-        let wide = !listed(Sites::Phone) && self.reader.is_none();
+        let phone = listed(Sites::Phone) || self.phones && !listed(Sites::Wide);
+        let wide = !phone && self.reader.is_none();
         let lite = listed(Sites::Lite);
         self.desktop = wide;
         self.look = None;
@@ -725,7 +728,8 @@ impl Fake {
                 self.y = self.y.min(self.max());
                 self.frame();
             }
-            Cmd::Look { close, x, y } if self.desktop => {
+            Cmd::Phones(on) => self.phones = on,
+            Cmd::Look { close, x, y, from } if self.desktop => {
                 let (vw, vh) = self.view();
                 let at = self
                     .look
@@ -733,11 +737,11 @@ impl Fake {
                 self.look = close.then(|| {
                     (
                         // Lined up with its text, which is all at the left.
-                        match at.0 - self.w / 2 {
+                        match from.0 * WIDE {
                             x if x < self.w / 2 => 0,
                             x => x.min(vw - self.w),
                         },
-                        (at.1 - self.h / 2).clamp(0, vh - self.h),
+                        (from.1 * WIDE).clamp(0, vh - self.h),
                     )
                 });
                 self.say_at();

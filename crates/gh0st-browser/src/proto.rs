@@ -62,6 +62,8 @@ impl Dir {
 pub enum Sites {
     /// Laid out as on a phone.
     Phone,
+    /// Laid out as on a computer, where others are as on a phone.
+    Wide,
     /// No pictures, web fonts or scripts.
     Lite,
     /// Its ads and trackers load.
@@ -69,11 +71,12 @@ pub enum Sites {
 }
 
 impl Sites {
-    pub const ALL: [Sites; 3] = [Sites::Phone, Sites::Lite, Sites::Ads];
+    pub const ALL: [Sites; 4] = [Sites::Phone, Sites::Wide, Sites::Lite, Sites::Ads];
 
     pub fn word(self) -> &'static str {
         match self {
             Sites::Phone => "phone",
+            Sites::Wide => "wide",
             Sites::Lite => "lite",
             Sites::Ads => "open",
         }
@@ -126,13 +129,16 @@ pub enum Cmd {
     Jump(Dir, i32, i32),
     /// The text's size in percent. The page lays out again.
     TextSize(u16),
-    /// Close to a place, one to one, or the page's whole width, with the
-    /// pointer now at that place. `Point` answers.
+    /// Close up, one to one, from the page's place at `from`, or the page's
+    /// whole width. `Point` says where what is at (x, y) went.
     Look {
         close: bool,
         x: i32,
         y: i32,
+        from: (i32, i32),
     },
+    /// Sites are as on a phone, but for the ones listed as `Wide`.
+    Phones(bool),
     /// Text is no wider than the screen.
     Wrap(bool),
     /// An open field's whole text, and how many times it has been sent.
@@ -245,12 +251,15 @@ impl Cmd {
             Cmd::End(end) => one(vec![s("end"), on(*end)]),
             Cmd::Jump(d, x, y) => one(vec![s("jump"), s(d.word()), x.to_string(), y.to_string()]),
             Cmd::TextSize(p) => one(vec![s("textsize"), p.to_string()]),
-            Cmd::Look { close, x, y } => one(vec![
+            Cmd::Look { close, x, y, from } => one(vec![
                 s("look"),
                 s(if *close { "in" } else { "all" }),
                 x.to_string(),
                 y.to_string(),
+                from.0.to_string(),
+                from.1.to_string(),
             ]),
+            Cmd::Phones(p) => one(vec![s("phones"), on(*p)]),
             Cmd::Wrap(w) => one(vec![s("wrap"), on(*w)]),
             Cmd::Set { id, rev, text } => {
                 let p = parts(text);
@@ -364,7 +373,9 @@ impl Cmd {
                 close: f.get(1)? == "in",
                 x: int(2)?,
                 y: int(3)?,
+                from: (int(4)?, int(5)?),
             },
+            "phones" => Cmd::Phones(yes(1)),
             "wrap" => Cmd::Wrap(yes(1)),
             "set" => Cmd::Set {
                 id: id(1)?,
@@ -1125,12 +1136,15 @@ mod tests {
                 close: true,
                 x: 9,
                 y: 8,
+                from: (0, 18),
             },
             Cmd::Look {
                 close: false,
                 x: 0,
                 y: -1,
+                from: (0, 0),
             },
+            Cmd::Phones(true),
             Cmd::Wrap(false),
             Cmd::Set {
                 id: 2,

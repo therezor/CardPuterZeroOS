@@ -23,7 +23,7 @@ std::string file(const std::string &path)
 
 } // namespace
 
-const char *const Web::LISTS[] = {"phone", "lite", "open"};
+const char *const Web::LISTS[] = {"phone", "wide", "lite", "open"};
 
 // The blocker goes into each web process as it starts.
 void Web::blocker()
@@ -52,6 +52,12 @@ void Web::setSites(const Fields &f)
                 sites[l].insert(str(f, i));
         }
     webkit_web_context_send_message_to_all_extensions(ctx, webkit_user_message_new("sites", blocking()));
+}
+
+bool Web::phone(const char *url) const
+{
+    std::string h = hostOf(url);
+    return sites[PHONES].count(h) || (phones && !sites[WIDES].count(h));
 }
 
 // Gives a page what its site may have, and says whether the one before

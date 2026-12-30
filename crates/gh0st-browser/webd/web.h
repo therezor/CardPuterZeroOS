@@ -67,7 +67,7 @@ private:
     // Runs in page.js's world. `then` gets its text, or null.
     void eval(const std::string &js, std::function<void(const char *)> then = {});
     void look(double x, double y, double x1, double y1);
-    void zoomTo(bool in, int x, int y);
+    void zoomTo(bool in, int x, int y, int left, int top);
     void align(double x, double y);
     void where();
     void fill(bool on);
@@ -164,11 +164,14 @@ private:
     WebKitScriptMessageReply *poll = nullptr;
     std::string typed;
 
-    // Sites laid out as on a phone, ones without pictures and scripts, and
-    // ones whose ads aren't blocked.
-    enum { PHONES, LITE, OPEN, LIST_COUNT };
+    // Sites laid out as on a phone, ones as on a computer when the others
+    // are `phones`, ones without pictures and scripts, and ones whose ads
+    // aren't blocked.
+    enum { PHONES, WIDES, LITE, OPEN, LIST_COUNT };
     static const char *const LISTS[];
     std::set<std::string> sites[LIST_COUNT];
+    bool phones = false;
+    bool phone(const char *url) const;
     std::string lib;
     // The page is an article on its own, or the next one will be.
     bool reader = false, readerNext = false;

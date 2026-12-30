@@ -63,6 +63,7 @@ const PLAY: u32 = 32;
 const FULL: u32 = 33;
 const IN_MEDIA: u32 = 34;
 const WRAP: u32 = 35;
+const OPEN_AS: u32 = 36;
 
 /// The dialog that asks what to find.
 const FIND_TEXT: u32 = 1;
@@ -74,10 +75,17 @@ const DOWNLOADS: &str = "Downloads";
 const ENGINE_KEY: &str = "gh0st.browser.search";
 const SIZE_KEY: &str = "gh0st.browser.text";
 const WRAP_KEY: &str = "gh0st.browser.wrap";
+const PHONES_KEY: &str = "gh0st.browser.phones";
+/// What `OPEN_AS` offers.
+const LAYOUTS: [&str; 2] = ["Desktop", "Mobile"];
+/// With less memory than this left, in MB, the page in front goes too.
+const SPARE_MB: u64 = 32;
 
 /// The whole width of a page is this many screens: what the frame over it
 /// shows is one.
 const WIDE: i32 = 3;
+/// How thick the frame is drawn.
+const FRAME_W: i32 = 2;
 /// Text sizes in percent, for 5 and 7 where a page is as wide as the
 /// screen: a phone site and Reader.
 const SIZES: [u16; 8] = [70, 85, 100, 115, 130, 150, 175, 200];
@@ -124,6 +132,8 @@ struct Doc {
     close: bool,
     /// A picture of it has come.
     drawn: bool,
+    /// That picture is of its whole width.
+    whole: bool,
     /// The helper doesn't have it: it loads when it is looked at.
     asleep: bool,
     /// Its article alone shows.
@@ -261,10 +271,12 @@ pub struct Browser {
     /// Every key goes to the page.
     keys: bool,
     /// The lists of sites private tabs add to. Never written down.
-    private_sites: [Vec<String>; 3],
+    private_sites: [Vec<String>; Sites::ALL.len()],
+    /// Sites are as on a phone, but for the ones listed.
+    phones: bool,
     /// The page is laid out as on a computer, wider than the screen.
     desktop: bool,
-    /// Its whole width shows, with a frame around what Enter brings close.
+    /// Its whole width shows, with a frame over what Enter brings close.
     overview: bool,
     /// Text is no wider than the screen.
     wrap: bool,
@@ -274,6 +286,8 @@ pub struct Browser {
     found: Vec<Hit>,
     list: List,
     screen: (i32, i32),
+    /// Memory left, in MB.
+    spare: fn() -> Option<u64>,
 }
 
 impl Default for Browser {
@@ -332,6 +346,7 @@ impl Browser {
             copying: false,
             keys: false,
             private_sites: Default::default(),
+            phones: false,
             desktop: true,
             overview: true,
             wrap: true,
@@ -341,7 +356,13 @@ impl Browser {
             found: Vec::new(),
             list: List::new(),
             screen: (320, 170),
+            spare: || gh0st_app::system::memory().map(|(used, all)| all - used),
         }
+    }
+
+    /// With this much memory left, in MB.
+    pub fn spare(self, spare: fn() -> Option<u64>) -> Browser {
+        Browser { spare, ..self }
     }
 
     fn send(&self, c: Cmd) -> bool {
@@ -386,6 +407,9 @@ impl Browser {
                 if !self.wrap {
                     self.send(Cmd::Wrap(false));
                 }
+                if self.phones {
+                    self.send(Cmd::Phones(true));
+                }
                 for l in Sites::ALL {
                     self.send_sites(l);
                 }
@@ -420,7 +444,27 @@ impl Browser {
 
     /// Puts the site in front in a list, or takes it out, and loads its
     /// page again.
+    /// The site in front is as on a phone.
+    fn phone(&self) -> bool {
+        self.listed(Sites::Phone) || self.phones && !self.listed(Sites::Wide)
+    }
+
+    fn set_phone(&mut self, on: bool, cx: &mut Cx) {
+        self.set_site(Sites::Phone, on && !self.phones);
+        self.set_site(Sites::Wide, !on && self.phones);
+        self.load_again(cx);
+        cx.toast(if on { "Mobile site" } else { "Desktop site" });
+    }
+
     fn list(&mut self, l: Sites, on: bool, cx: &mut Cx) {
+        self.set_site(l, on);
+        self.load_again(cx);
+    }
+
+    fn set_site(&mut self, l: Sites, on: bool) {
+        if on == self.listed(l) {
+            return;
+        }
         let site = address::host(&self.doc.url).to_string();
         let private = self.tabs.now().private;
         if private {
@@ -433,7 +477,6 @@ impl Browser {
         }
         self.spot = None;
         self.send_sites(l);
-        self.load_again(cx);
     }
 
     fn load_again(&mut self, cx: &mut Cx) {
@@ -516,9 +559,10 @@ impl Browser {
 
     /// Lets go of the page: the helper keeps its place and ends, and its
     /// last picture stays. It loads again when it is looked at.
-    fn sleep(&mut self, cx: &mut Cx) {
+    /// False when it can't.
+    fn sleep(&mut self, cx: &mut Cx) -> bool {
         if self.helper.is_none() || self.doc.asleep || self.asks.saving().is_some() {
-            return;
+            return false;
         }
         self.send(Cmd::Sleep(self.tabs.now().id));
         if let Some(w) = self.watch.take() {
@@ -536,6 +580,7 @@ impl Browser {
         self.doc.load = None;
         self.doc.asleep = true;
         self.halt(cx);
+        true
     }
 
     /// Opens the address field, with the page's address in it to copy or
@@ -694,27 +739,41 @@ impl Browser {
         (x, (y - self.drop(cx.theme())).max(0))
     }
 
-    /// What the frame over a whole page covers: the part one screen shows.
-    fn frame(&self) -> (i32, i32) {
+    /// The size of the frame over a whole page: the part one screen shows.
+    fn frame_size(&self) -> (i32, i32) {
         (self.screen.0 / WIDE, self.screen.1 / WIDE)
     }
 
-    /// Where the arrows take the cursor: over the page and clear of the
-    /// bars, or as far as the frame around it stays on the screen.
-    fn reach(&self, t: &Theme) -> Rect {
+    /// The page's part of the screen, clear of the bars.
+    fn clear(&self, t: &Theme) -> Rect {
         let (w, h) = self.screen;
-        if self.overview {
-            let (fw, fh) = self.frame();
-            let top = self.drop(t) + fh / 2;
-            let foot = if self.bars { t.m.hint_h } else { 0 } + fh / 2;
-            return Rect::new(fw / 2, top, w - fw, h - foot - top);
-        }
-        let (top, foot) = if self.bars {
-            (t.m.bar_h, t.m.hint_h)
+        if self.bars {
+            Rect::new(0, t.m.bar_h, w, h - t.m.bar_h - t.m.hint_h)
         } else {
-            (0, 0)
-        };
-        Rect::new(0, top, w, h - top - foot)
+            Rect::new(0, 0, w, h)
+        }
+    }
+
+    /// Around the cursor, and all of it in sight.
+    fn frame(&self, t: &Theme) -> Rect {
+        let ((x, y), (w, h), r) = (self.cursor.at(), self.frame_size(), self.clear(t));
+        Rect::new(
+            (x - w / 2).clamp(r.x, r.right() - w),
+            (y - h / 2).clamp(r.y, r.bottom() - h),
+            w,
+            h,
+        )
+    }
+
+    /// Where the arrows take the cursor: over the page and clear of the
+    /// bars, or as far as the frame goes with it in the middle.
+    fn reach(&self, t: &Theme) -> Rect {
+        let r = self.clear(t);
+        if !self.overview {
+            return r;
+        }
+        let (w, h) = self.frame_size();
+        Rect::new(r.x + w / 2, r.y + h / 2, r.w - w, r.h - h)
     }
 
     /// A new page: the cursor waits at its top, with the frame at the left,
@@ -724,7 +783,7 @@ impl Browser {
         if !self.mouse && !self.cursor.any() {
             let m = &cx.theme().m;
             let (x, y) = if self.overview {
-                let (w, h) = self.frame();
+                let (w, h) = self.frame_size();
                 (w / 2, h / 2)
             } else {
                 (self.screen.0 / 2, m.margin_v)
@@ -827,14 +886,16 @@ impl Browser {
         cx.redraw();
     }
 
-    /// Close to what the frame is around, which then has all of the
-    /// screen, or back to the page's whole width.
+    /// What is in the frame gets all of the screen, or the page's whole
+    /// width does.
     fn look(&mut self, close: bool, cx: &mut Cx) {
         let (x, y) = self.on_page(cx);
+        let r = self.frame(cx.theme());
+        let from = (r.x, r.y - self.drop(cx.theme()));
         self.overview = !close;
         self.spot = None;
         self.forget_jumps();
-        self.send(Cmd::Look { close, x, y });
+        self.send(Cmd::Look { close, x, y, from });
         self.show_bars(!close);
     }
 
@@ -875,6 +936,7 @@ impl Browser {
                     && self.px.read_into(h.ring(), slot, seq)
                 {
                     self.doc.drawn = true;
+                    self.doc.whole = !self.doc.close;
                     if self.view == View::Web {
                         cx.redraw();
                     }
@@ -952,7 +1014,8 @@ impl Browser {
             }
             Event::Point(x, y) => {
                 let y = y + self.drop(cx.theme());
-                self.cursor.put(x, y);
+                let (w, h) = self.screen;
+                self.cursor.put(x.clamp(0, w - 1), y.clamp(0, h - 1));
             }
             Event::Spot(s) => self.landed(s, cx),
             Event::Field(f) => {
@@ -1275,19 +1338,12 @@ impl Browser {
             let r = Rect::new(r.x - 1, r.y - 1, r.w + 2, r.h + 2);
             c.stroke_round_rect(r, t.m.radius_small + 2, t.c.bg);
         }
-        if self.overview {
-            // What Enter gives all of the screen to.
-            let (w, h) = self.frame();
-            let ((x, y), top) = (self.cursor.at(), self.drop(t));
-            let r = Rect::new(
-                (x - w / 2).clamp(0, self.screen.0 - w),
-                (y - h / 2).clamp(top, (self.screen.1 - h).max(top)),
-                w,
-                h,
-            );
-            for (by, ink) in [(0, t.c.bg), (1, t.c.accent), (2, t.c.accent), (3, t.c.bg)] {
-                let r = Rect::new(r.x + by, r.y + by, r.w - 2 * by, r.h - 2 * by);
-                c.stroke_round_rect(r, t.m.radius_small, ink);
+        // A page that is waking may still show close up.
+        if self.overview && self.doc.whole {
+            let r = self.frame(t);
+            for i in 0..FRAME_W {
+                let r = Rect::new(r.x + i, r.y + i, r.w - 2 * i, r.h - 2 * i);
+                c.stroke_round_rect(r, t.m.radius_small + 1 - i, t.c.accent);
             }
         }
     }
@@ -1394,7 +1450,8 @@ impl Page for Browser {
             return if self.overview {
                 "The frame is what the screen will show. Move it with the \
                  arrows or a mouse, and past an edge the page scrolls. Enter \
-                 or 7 zooms in to it."
+                 or 7 zooms in to it. p changes between the desktop and the \
+                 mobile site."
             } else {
                 "Tap an arrow to jump to the next link that way. Hold it to \
                  move the pointer, and past an edge the page moves. Enter \
@@ -1404,7 +1461,8 @@ impl Page for Browser {
         }
         "Tap an arrow to jump to the next link that way. Hold it to move the \
          pointer, and past an edge the page scrolls. Enter opens what is \
-         under it. Enter on a field lets you type into it."
+         under it. Enter on a field lets you type into it. p changes \
+         between the desktop and the mobile site."
     }
 
     fn status(&self) -> Option<(&str, Tone)> {
@@ -1570,6 +1628,7 @@ impl Page for Browser {
                 .enabled(self.doc.forward),
         );
         c.add(Command::toggle(BOOKMARK, "Bookmark", self.store.is_marked(&self.doc.url)).keys("b"));
+        c.add(Command::toggle(PHONE, "Mobile site", self.phone()).keys("p"));
         if self.doc.media {
             c.group("Sound and video");
             c.add(Command::action(PLAY, "Play or pause").keys("k"));
@@ -1592,13 +1651,18 @@ impl Page for Browser {
         c.group("View");
         c.add(Command::toggle(READER, "Reader", self.doc.reader).keys("v"));
         c.add(Command::toggle(LITE, "Lite", self.listed(Sites::Lite)).keys("l"));
-        c.add(Command::toggle(PHONE, "Phone site", self.listed(Sites::Phone)).keys("p"));
         c.add(Command::toggle(WRAP, "Fit text to the screen", self.wrap));
         c.add(Command::toggle(
             BLOCK,
             "Block ads",
             !self.listed(Sites::Ads),
         ));
+        let layout = LAYOUTS[self.phones as usize];
+        c.add(
+            Command::choice(OPEN_AS, "Open sites as", layout)
+                .options(LAYOUTS)
+                .keys("Ctrl+p"),
+        );
         c.group("Search");
         c.add(engine);
     }
@@ -1674,10 +1738,7 @@ impl Page for Browser {
                 let on = self.store.mark(&self.doc.url, &self.doc.title);
                 cx.toast(if on { "Bookmarked" } else { "Bookmark removed" });
             }
-            PHONE => {
-                let on = !self.listed(Sites::Phone);
-                self.list(Sites::Phone, on, cx);
-            }
+            PHONE => self.set_phone(!self.phone(), cx),
             WRAP => {
                 self.wrap = !self.wrap;
                 cx.settings().set_bool(WRAP_KEY, self.wrap);
@@ -1731,6 +1792,18 @@ impl Page for Browser {
                 self.engine = address::ENGINES[to];
                 cx.settings().set_str(ENGINE_KEY, self.engine.name);
             }
+            OPEN_AS => {
+                let was = self.phone();
+                self.phones = match step {
+                    Step::Nth(i) => i == 1,
+                    _ => !self.phones,
+                };
+                cx.settings().set_bool(PHONES_KEY, self.phones);
+                self.send(Cmd::Phones(self.phones));
+                if was != self.phone() {
+                    self.load_again(cx);
+                }
+            }
             FORGET => {
                 self.store.forget_all();
                 self.look_up();
@@ -1753,6 +1826,7 @@ impl Page for Browser {
                 .unwrap_or(SIZE_100);
         }
         self.wrap = cx.settings().get_bool(WRAP_KEY).unwrap_or(true);
+        self.phones = cx.settings().get_bool(PHONES_KEY).unwrap_or(false);
         let dir = self.dir.clone().unwrap_or_else(|| cx.data_dir());
         self.store = Store::load(dir);
         self.tabs = Tabs::from(self.store.tabs());
@@ -1811,9 +1885,18 @@ impl Page for Browser {
     }
 
     fn low_memory(&mut self, level: u8, cx: &mut Cx) {
-        // In front the page is what the user came for: it goes last.
-        if level == u8::MAX || (level >= 100 && !cx.in_front()) {
-            self.sleep(cx);
+        if !cx.in_front() {
+            if level >= 100 {
+                self.sleep(cx);
+            }
+            return;
+        }
+        // In front the page is what the user came for. A heavy one stalls
+        // the device as it loads: it goes only when nothing else is left.
+        let out = (self.spare)().is_some_and(|mb| mb < SPARE_MB);
+        if level == u8::MAX && out && self.sleep(cx) {
+            self.doc.crashed = Some(true);
+            cx.redraw();
         }
     }
 
@@ -1869,7 +1952,7 @@ impl Page for Browser {
         }
         if self.overview {
             // Half a frame, so two show the next part.
-            let ((dx, dy), (w, h)) = (d.unit(), self.frame());
+            let ((dx, dy), (w, h)) = (d.unit(), self.frame_size());
             self.cursor.within(self.reach(cx.theme()));
             let (_, rest) = self.cursor.step_by(dx * w / 2, dy * h / 2);
             self.scroll(0, rest);
