@@ -132,6 +132,7 @@ impl Browser {
     /// What the page left on the screen goes with it.
     fn leave_page(&mut self, cx: &mut Cx) {
         self.halt(cx);
+        cx.keep_awake(false);
         self.typing = None;
         self.spot = None;
         self.finding = None;

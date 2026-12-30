@@ -404,3 +404,33 @@ fn a_private_tab_writes_no_site_down() {
     let s = Store::load(dir);
     assert!(s.sites(Sites::Lite).is_empty());
 }
+
+#[test]
+fn a_video_fills_the_screen_and_the_keys_are_its_own() {
+    let mut d = on("clip", "https://clip.test/");
+    let page = picture(&mut d);
+    d.keys("k").pump(60);
+    assert!(d.awake(), "while it plays");
+    d.keys("f").pump(60);
+    assert!(picture(&mut d) != page, "no bars");
+    d.keys("d").pump(60);
+    d.keys("esc").pump(60);
+    assert_eq!(d.title(), "clip.test", "Esc leaves full screen alone");
+    d.keys("k").pump(60);
+    assert!(!d.awake());
+    d.keys("k").pump(60).keys("6").keys("type news.test\nenter");
+    d.pump(120);
+    assert!(!d.awake(), "a new page");
+}
+
+#[test]
+fn a_clip_is_saved_and_media_opens_it() {
+    let mut d = on("clip-save", "https://clip.test/");
+    d.keys("m").pump(60);
+    let title = d.dialog().map(|(t, _)| t.to_string());
+    assert_eq!(title.as_deref(), Some("Save a.mp4?"));
+    d.keys("enter").pump(60);
+    let (app, path) = &d.opened_requests()[0];
+    assert_eq!(app.as_deref(), Some("media.desktop"));
+    assert!(path.ends_with("Downloads/a.mp4"));
+}

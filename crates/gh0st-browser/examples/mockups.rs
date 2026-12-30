@@ -156,6 +156,20 @@ fn each_scene(mut each: impl FnMut(&str, &mut Driver)) {
     d.keys("8\ndown\ndown\ndown\ndown\ndown\ndown\ndown");
     each("44-menu-more", &mut d);
 
+    let mut d = at("reader", Some("https://wiki.test/Cardputer"));
+    d.keys("v").pump(120);
+    each("45-reader", &mut d);
+    let mut d = at("no-article", Some("https://form.test/"));
+    d.keys("v").pump(120);
+    each("46-no-article", &mut d);
+    let mut d = at("clip", Some("https://clip.test/"));
+    d.keys("8\ndown\ndown\ndown\ndown\ndown");
+    each("47-menu-clip", &mut d);
+    d.keys("esc\nf").pump(60);
+    each("48-full-screen", &mut d);
+    d.keys("help").pump(60);
+    each("49-full-screen-help", &mut d);
+
     let mut d = Driver::new(Browser::with(
         Source::Missing,
         Some(data("missing")),

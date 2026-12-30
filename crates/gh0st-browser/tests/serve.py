@@ -1,7 +1,8 @@
 """Serves tests/pages for examples/live.rs, on 8000 and, as another site,
 8001. /members asks for a login (me, pw), /report is a file to save, and
 /slow one that takes its time. /asked is titled with what was asked for
-under the places in COUNTED since the last time."""
+under the places in COUNTED since the last time, /asked?media with the
+videos alone, so two parts of the check can ask side by side."""
 import base64
 import functools
 import http.server
@@ -10,7 +11,7 @@ import threading
 import time
 
 PAGES = pathlib.Path(__file__).parent / "pages"
-COUNTED = ("/ads/", "/adsish/", "/font/", "/pic/")
+COUNTED = ("/ads/", "/adsish/", "/font/", "/pic/", "/media/")
 PICTURE = base64.b64decode(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==")
 asked = set()
@@ -29,11 +30,14 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         if path == "/unknown":
             return self.say(200, b"\0\1\2", ("Content-Type", "application/x-gh0st"))
         if path == "/asked":
-            names = " ".join(sorted(asked))
-            asked.clear()
+            mine = {n for n in asked if n.endswith(".mp4") == self.path.endswith("?media")}
+            asked.difference_update(mine)
+            names = " ".join(sorted(mine))
             return self.say(200, f"<title>asked {names}</title>".encode(), ("Content-Type", "text/html"))
         if path.startswith(COUNTED):
             asked.add(path.rsplit("/", 1)[1])
+            if path.startswith("/media/"):
+                return self.part((PAGES / path.rsplit("/", 1)[1]).read_bytes())
             kind = {"js": "text/javascript", "png": "image/png"}.get(path.rpartition(".")[2], "text/html")
             return self.say(200, PICTURE if kind == "image/png" else b"", ("Content-Type", kind),
                             ("Cache-Control", "no-store"))
@@ -50,6 +54,15 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 pass
             return None
         return super().do_GET()
+
+    def part(self, body):
+        """A video, or the part of it a player asks for."""
+        first, _, last = self.headers.get("Range", "").removeprefix("bytes=").partition("-")
+        kind = (("Content-Type", "video/mp4"), ("Accept-Ranges", "bytes"))
+        if not first:
+            return self.say(200, body, *kind)
+        a, b = int(first), min(int(last or len(body)), len(body) - 1)
+        return self.say(206, body[a : b + 1], *kind, ("Content-Range", f"bytes {a}-{b}/{len(body)}"))
 
     def say(self, code, body, *headers):
         self.send_response(code)

@@ -19,9 +19,12 @@ void Web::show(bool isPrivate)
         watchDownloads(secret);
     }
     tabPrivate = isPrivate;
+    WebKitWebsitePolicies *p =
+        webkit_website_policies_new_with_policies("autoplay", WEBKIT_AUTOPLAY_DENY, nullptr);
     web = WEBKIT_WEB_VIEW(g_object_new(WEBKIT_TYPE_WEB_VIEW, "display", screen, "web-context", ctx,
                                        "network-session", isPrivate ? secret : net, "settings", settings,
-                                       "user-content-manager", content, nullptr));
+                                       "user-content-manager", content, "website-policies", p, nullptr));
+    g_object_unref(p);
     desktop = close = false;
     panX = panY = 0;
     fresh = true;

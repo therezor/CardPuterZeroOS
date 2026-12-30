@@ -131,8 +131,19 @@ gboolean resize(WPEToplevel *t, int w, int h)
     return TRUE;
 }
 
+// The view has the whole screen as it is: only the state changes.
+gboolean fullscreen(WPEToplevel *t, gboolean on)
+{
+    wpe_toplevel_state_changed(t, on ? WPE_TOPLEVEL_STATE_FULLSCREEN : WPE_TOPLEVEL_STATE_NONE);
+    return TRUE;
+}
+
 void top_init(Top *) {}
-void top_class_init(TopClass *k) { WPE_TOPLEVEL_CLASS(k)->resize = resize; }
+void top_class_init(TopClass *k)
+{
+    WPE_TOPLEVEL_CLASS(k)->resize = resize;
+    WPE_TOPLEVEL_CLASS(k)->set_fullscreen = fullscreen;
+}
 
 struct Display {
     WPEDisplay parent;

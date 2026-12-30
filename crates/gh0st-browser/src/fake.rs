@@ -2,13 +2,13 @@
 //! makes up. Tests, mockups and `--sim` runs use it, so a host needs no
 //! WebKit. What an address shows comes from its host: `form` has fields,
 //! `offline`, `nowhere` and `unsafe` fail, `heavy` needs Lite to fit,
-//! `slow` never finishes, `crash` ends the helper, and `asks` has a button
+//! `slow` never finishes, `crash` ends the helper, `clip` has a video, and `asks` has a button
 //! for everything a page can ask.
 
 use crate::address::host;
 use crate::helper::SLOTS;
 use crate::proto::{
-    AskKind, Cmd, Dir, Event, Fail, Field, FieldKind, Got, Look, Place, Sites, Spot, VERSION,
+    AskKind, Cmd, Dir, Event, Fail, Field, FieldKind, Got, Look, Media, Place, Sites, Spot, VERSION,
 };
 use gh0st_app::frames::Ring;
 use gh0st_app::sidecar::Link;
@@ -58,6 +58,9 @@ struct Fake {
     /// Tabs not in front: where each was.
     kept: HashMap<u32, (Vec<String>, usize, i32)>,
     sites: [Vec<String>; 3],
+    /// A video plays, and it fills the screen.
+    plays: bool,
+    full: bool,
     /// The article alone shows, in these colours.
     reader: Option<Look>,
     found: usize,
@@ -187,6 +190,8 @@ pub fn serve(link: Link, ring: Ring) {
         parts: String::new(),
         kept: HashMap::new(),
         sites: Default::default(),
+        plays: false,
+        full: false,
         reader: None,
         found: 0,
         theme: Theme::default(),
@@ -317,6 +322,13 @@ impl Fake {
             max: self.max(),
         });
         self.frame();
+        (self.plays, self.full) = (false, false);
+        if h.starts_with("clip") {
+            self.say(Event::Media {
+                has: true,
+                plays: false,
+            });
+        }
         if !h.starts_with("slow") {
             self.say(Event::Load(None));
         }
@@ -367,6 +379,12 @@ impl Fake {
         let (mut paper, well) = (hex("#ffffff"), hex("#eef1f4"));
         if let Some(l) = &self.reader {
             [paper, ink, _, blue] = [0, 1, 2, 3].map(|i| hex(&l.colours[i]));
+        }
+        if self.full {
+            let b = c.bounds();
+            c.fill(b, hex("#101820"));
+            c.fill(Rect::new(0, b.h * 2 / 3, b.w, b.h / 3), hex("#24404a"));
+            return;
         }
         c.fill(c.bounds(), paper);
         let (f, line) = self.font();
@@ -561,6 +579,7 @@ impl Fake {
             "login" => (AskKind::Login, "Members only", ""),
             "leave" => (AskKind::Leave, "", ""),
             "save" => (AskKind::Save, "../Yearly report.pdf", "2411724"),
+            "clip" => (AskKind::Save, "a.mp4", "2411724"),
             "choice" => {
                 let n = COUNTRIES.len() as u32;
                 self.say(Event::Choice { id, n });
@@ -706,6 +725,9 @@ impl Fake {
                     let _ = std::fs::write(&text, "a report");
                     let got = Got::Part(40);
                     self.say(Event::Download { id, got });
+                } else if text.ends_with(".mp4") {
+                    let _ = std::fs::write(&text, "a clip");
+                    self.say(Event::Download { id, got: Got::Done });
                 } else if text == "wrong" {
                     self.say(Event::Ask {
                         id,
@@ -773,6 +795,23 @@ impl Fake {
             Cmd::Shut(id) => {
                 self.kept.remove(&id);
             }
+            Cmd::Media(Media::Play) => {
+                self.plays = !self.plays;
+                self.say(Event::Media {
+                    has: true,
+                    plays: self.plays,
+                });
+            }
+            Cmd::Media(Media::Seek(n)) => self.heard(format!("seek {n}")),
+            Cmd::Media(Media::Full) => {
+                self.full = !self.full;
+                self.say(Event::Full(self.full));
+                self.frame();
+            }
+            Cmd::Media(Media::File) => {
+                self.say(Event::Clip(format!("{}/a.mp4", self.url())));
+            }
+            Cmd::Save(_) => self.ask("clip"),
             Cmd::Sites(l, h) => self.sites[l as usize] = h,
             Cmd::Sleep(_) => return false,
             Cmd::Quit => return false,

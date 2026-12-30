@@ -38,6 +38,9 @@ int main(int argc, char **argv)
     // here than their speed gives.
     if (!getenv("JSC_useJIT"))
         g_setenv("JSC_useJIT", "0", TRUE);
+    // Sites that offer sizes give one the CPU keeps up with, tall or wide.
+    g_setenv("WEBKIT_GST_MAX_AVC1_RESOLUTION", "480P", FALSE);
+    g_setenv("WEBKIT_GST_VIDEO_DECODING_LIMIT", "854x854@30", FALSE);
 
     // What a page leaves behind is for this user alone.
     umask(077);

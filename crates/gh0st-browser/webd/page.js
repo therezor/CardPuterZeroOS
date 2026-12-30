@@ -353,6 +353,47 @@
     addEventListener('input', () => { if (!mine) setTimeout(tell, 0); }, true);
     addEventListener('keyup', e => { if (e.isTrusted) setTimeout(tell, 30); }, true);
 
+    // Sound and video.
+
+    const clips = () => all(document, 'video,audio', []);
+    const plays = e => !e.paused && !e.ended;
+
+    // How much of it is on the screen.
+    function shown(e) {
+        const r = e.getBoundingClientRect();
+        return Math.max(0, Math.min(r.right, innerWidth) - Math.max(r.left, 0)) *
+            Math.max(0, Math.min(r.bottom, innerHeight) - Math.max(r.top, 0));
+    }
+
+    // What the keys act on: the one that plays, or fills the most.
+    function clip() {
+        const by = e => (plays(e) ? 1e9 : 0) + shown(e);
+        return clips().sort((a, b) => by(b) - by(a))[0];
+    }
+
+    // Does it, and says where the clip's file is.
+    function media(verb, n) {
+        const e = clip();
+        if (!e) return '';
+        if (verb === 'play' && plays(e)) e.pause();
+        else if (verb === 'play') e.play().catch(() => { });
+        else if (verb === 'seek' && Number.isFinite(e.duration))
+            e.currentTime = Math.min(Math.max(e.currentTime + n, 0), e.duration);
+        else if (verb === 'full' && document.fullscreenElement) document.exitFullscreen();
+        else if (verb === 'full' && e.tagName === 'VIDEO') e.requestFullscreen().catch(() => { });
+        const src = e.currentSrc || e.src || e.querySelector('source')?.src || '';
+        return /^https?:/.test(src) ? src : '';
+    }
+
+    let heard = '';
+    function count() {
+        const c = clips(), s = [c.length > 0, c.some(e => plays(e) && e.tagName === 'VIDEO')].join(' ');
+        if (s !== heard && (heard || c.length)) post({ t: 'media', s: heard = s });
+    }
+    for (const t of ['play', 'playing', 'pause', 'ended', 'emptied', 'loadedmetadata'])
+        document.addEventListener(t, () => setTimeout(count, 0), true);
+    addEventListener('load', count);
+
     // Where the page is, once a frame at most.
     if (window === window.top) {
         let due = false, said = '';
@@ -377,7 +418,8 @@
         addEventListener('load', () => at(null));
         addEventListener('DOMContentLoaded', () => at(null));
         addEventListener('resize', () => at(null));
+        document.addEventListener('fullscreenchange', () => post({ t: 'full', on: !!document.fullscreenElement }), true);
     }
 
-    globalThis.gh0st = { jump, link, marked };
+    globalThis.gh0st = { jump, link, marked, media };
 })();

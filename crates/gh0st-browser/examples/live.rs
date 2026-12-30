@@ -4,7 +4,9 @@
 //! Prints each step, and exits 1 at the first that fails.
 
 use gh0st_browser::helper::{Helper, Profile, Source};
-use gh0st_browser::proto::{AskKind, Cmd, Dir, Event, FieldKind, Got, Look, Place, Sites, Spot};
+use gh0st_browser::proto::{
+    AskKind, Cmd, Dir, Event, FieldKind, Got, Look, Media, Place, Sites, Spot,
+};
 use std::path::Path;
 use std::time::{Duration, Instant};
 
@@ -126,6 +128,19 @@ impl Live {
     }
 
     /// What comes within `ms`, frames aside.
+    /// How many frames come in so long.
+    fn frames(&mut self, ms: u64) -> usize {
+        let end = Instant::now() + Duration::from_millis(ms);
+        let mut n = 0;
+        while Instant::now() < end {
+            match self.helper.recv() {
+                Some(e) => n += usize::from(matches!(e, Event::Frame { .. })),
+                None => std::thread::sleep(Duration::from_millis(10)),
+            }
+        }
+        n
+    }
+
     fn quiet(&mut self, ms: u64) -> Vec<Event> {
         let end = Instant::now() + Duration::from_millis(ms);
         let mut out = Vec::new();
@@ -445,7 +460,8 @@ fn tabs(mut l: Live, dir: &Path) {
 /// What the page at `path` made the server send, by name.
 fn asked_for(l: &mut Live, what: &str, path: &str, want: &str) {
     l.open(&format!("http://localhost:8000/{path}"));
-    l.send(Cmd::Open("http://localhost:8000/asked".into()));
+    let of = if path == "clip.html" { "?media" } else { "" };
+    l.send(Cmd::Open(format!("http://localhost:8000/asked{of}")));
     let got = l.wait("the server says what was asked", |e| match e {
         Event::Title(t) => t.strip_prefix("asked").map(|t| t.trim().to_string()),
         _ => None,
@@ -563,6 +579,50 @@ fn save(l: &mut Live) {
     l.at("and comes back where it was", 700);
 }
 
+/// A video: still until it is played, then with keys of its own.
+fn media(l: &mut Live) {
+    let clip = |has, plays| Event::Media { has, plays };
+    asked_for(l, "nothing of it loads by itself", "clip.html", "");
+    l.send(Cmd::Open("http://localhost:8000/clip.html".into()));
+    l.wait("a page with a video says so", |e| {
+        (*e == clip(true, false)).then_some(())
+    });
+    l.quiet(800);
+    l.send(Cmd::Media(Media::Play));
+    l.wait("it plays when told", |e| {
+        (*e == clip(true, true)).then_some(())
+    });
+    let n = l.frames(1500);
+    l.check("and moves", n > 5, n);
+    l.send(Cmd::Media(Media::Full));
+    l.wait("fills the screen", |e| {
+        (*e == Event::Full(true)).then_some(())
+    });
+    l.send(Cmd::Media(Media::Full));
+    l.wait("and no longer", |e| {
+        (*e == Event::Full(false)).then_some(())
+    });
+    l.send(Cmd::Media(Media::Play));
+    l.wait("it waits", |e| (*e == clip(true, false)).then_some(()));
+    // The page's own controls fade first.
+    l.quiet(1000);
+    let n = l.frames(1000);
+    l.check("and draws no more", n == 0, n);
+    l.send(Cmd::Media(Media::Seek(-10)));
+    l.title("goes back to its start", "at 0");
+    l.send(Cmd::Media(Media::Seek(2)));
+    l.title("and on", "at 2");
+    l.send(Cmd::Media(Media::File));
+    let url = l.wait("its file has an address", |e| match e {
+        Event::Clip(u) => Some(u.clone()),
+        _ => None,
+    });
+    l.send(Cmd::Save(url));
+    let (id, name, _) = l.asked("which can be saved", AskKind::Save);
+    l.check("by its name", name == "clip.mp4", &name);
+    l.answer(id, false, "", "");
+}
+
 fn main() {
     let dir = std::env::temp_dir().join(format!("gh0st-live-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
@@ -571,6 +631,7 @@ fn main() {
         Some("asks") => asks(&mut l, &dir),
         Some("tabs") => tabs(l, &dir),
         Some("save") => save(&mut l),
+        Some("media") => media(&mut l),
         _ => pages(&mut l),
     }
     let _ = std::fs::remove_dir_all(&dir);

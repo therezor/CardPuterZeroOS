@@ -88,6 +88,20 @@ pub struct Look {
     pub colours: [String; 4],
 }
 
+/// What the page's sound or video is to do: the one that plays, or the
+/// one that shows the most.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Media {
+    /// Plays, or stops for a while.
+    Play,
+    /// So many seconds on, or back.
+    Seek(i32),
+    /// Fills the screen, or no longer.
+    Full,
+    /// Says where its file is, in an [`Event::Clip`].
+    File,
+}
+
 /// What the app asks for. Places are in screen pixels.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Cmd {
@@ -173,6 +187,9 @@ pub enum Cmd {
     Sites(Sites, Vec<String>),
     /// The page's article alone, or the page again.
     Reader(Option<Look>),
+    Media(Media),
+    /// Saves what is at an address: `Ask`s where to.
+    Save(String),
     Quit,
 }
 
@@ -290,6 +307,13 @@ impl Cmd {
                 v.extend(h.iter().map(|h| esc(h)));
                 one(v)
             }
+            Cmd::Media(m) => one(match m {
+                Media::Play => vec![s("media"), s("play")],
+                Media::Seek(n) => vec![s("media"), s("seek"), n.to_string()],
+                Media::Full => vec![s("media"), s("full")],
+                Media::File => vec![s("media"), s("file")],
+            }),
+            Cmd::Save(u) => one(vec![s("save"), esc(u)]),
             Cmd::Reader(None) => one(vec![s("reader"), on(false)]),
             Cmd::Reader(Some(l)) => {
                 let mut v = vec![s("reader"), on(true), on(l.dark)];
@@ -371,6 +395,13 @@ impl Cmd {
                     .find(|l| Some(l.word()) == f.get(1).map(String::as_str))?,
                 f[2..].iter().map(|h| unesc(h)).collect(),
             ),
+            "media" => Cmd::Media(match f.get(1)?.as_str() {
+                "play" => Media::Play,
+                "seek" => Media::Seek(int(2)?),
+                "full" => Media::Full,
+                _ => Media::File,
+            }),
+            "save" => Cmd::Save(unesc(f.get(1)?)),
             "reader" => Cmd::Reader(match yes(1) {
                 true => Some(Look {
                     dark: yes(2),
@@ -689,6 +720,16 @@ pub enum Event {
     /// The page is its article alone, or all of it. None: it has no
     /// article.
     Reader(Option<bool>),
+    /// The page has sound or video, and a video plays.
+    Media {
+        has: bool,
+        plays: bool,
+    },
+    /// The page fills the screen, or no longer.
+    Full(bool),
+    /// The answer to [`Media::File`]: an address, or empty when the clip
+    /// has no file of its own.
+    Clip(String),
 }
 
 impl Event {
@@ -789,6 +830,9 @@ impl Event {
             Event::Other(w) => vec![s("other"), esc(w)],
             Event::Desktop(b) => vec![s("desktop"), on(*b)],
             Event::Reader(r) => vec![s("reader"), r.map_or(s("none"), on)],
+            Event::Media { has, plays } => vec![s("media"), on(*has), on(*plays)],
+            Event::Full(b) => vec![s("full"), on(*b)],
+            Event::Clip(u) => vec![s("clip"), esc(u)],
         }
     }
 
@@ -892,6 +936,12 @@ impl Event {
             "link" => Event::Link(text(1)?),
             "other" => Event::Other(text(1)?),
             "desktop" => Event::Desktop(yes(1)),
+            "media" => Event::Media {
+                has: yes(1),
+                plays: yes(2),
+            },
+            "full" => Event::Full(yes(1)),
+            "clip" => Event::Clip(text(1)?),
             "reader" => Event::Reader((f.get(1)? != "none").then(|| yes(1))),
             _ => return None,
         })
@@ -994,6 +1044,12 @@ mod tests {
             Event::Link(String::new()),
             Event::Other("mailto".into()),
             Event::Desktop(true),
+            Event::Media {
+                has: true,
+                plays: false,
+            },
+            Event::Full(true),
+            Event::Clip("https://a.org/v.mp4".into()),
             Event::Reader(None),
             Event::Reader(Some(true)),
             Event::Reader(Some(false)),
@@ -1066,6 +1122,11 @@ mod tests {
             Cmd::Sleep(2),
             Cmd::Shut(2),
             Cmd::Sites(Sites::Desktop, vec!["a.org".into()]),
+            Cmd::Media(Media::Play),
+            Cmd::Media(Media::Seek(-10)),
+            Cmd::Media(Media::Full),
+            Cmd::Media(Media::File),
+            Cmd::Save("https://a.org/v.mp4".into()),
             Cmd::Reader(Some(Look {
                 dark: true,
                 colours: ["#000000", "#ffffff", "#808080", "#40a0ff"].map(String::from),

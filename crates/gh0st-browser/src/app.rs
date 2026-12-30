@@ -4,7 +4,9 @@
 use crate::address::{self, Engine};
 use crate::cursor::{self, Cursor};
 use crate::helper::{Helper, Profile, Source};
-use crate::proto::{Cmd, Dir, Event, Fail, Field, FieldKind, Look, Place, Sites, Spot, VERSION};
+use crate::proto::{
+    Cmd, Dir, Event, Fail, Field, FieldKind, Look, Media, Place, Sites, Spot, VERSION,
+};
 use crate::store::{Hit, Store, list_site};
 use crate::tabs::Tabs;
 use gh0st_app::Pick;
@@ -56,9 +58,14 @@ const PICKED: u32 = 28;
 const READER: u32 = 29;
 const LITE: u32 = 30;
 const BLOCK: u32 = 31;
+const PLAY: u32 = 32;
+const FULL: u32 = 33;
+const IN_MEDIA: u32 = 34;
 
 /// The dialog that asks what to find.
 const FIND_TEXT: u32 = 1;
+/// Left and Right on a video that fills the screen, in seconds.
+const SEEK: i32 = 10;
 /// The folder downloads go to, in the user's home.
 const DOWNLOADS: &str = "Downloads";
 
@@ -109,6 +116,10 @@ struct Doc {
     asleep: bool,
     /// Its article alone shows.
     reader: bool,
+    /// It has sound or video.
+    media: bool,
+    /// A video on it fills the screen.
+    full: bool,
 }
 
 /// A field of the page, open for typing.
@@ -433,6 +444,8 @@ impl Browser {
         if self.helper.take().is_none() {
             return;
         }
+        self.doc.full = false;
+        cx.keep_awake(false);
         self.typing = None;
         self.asks = Asks::default();
         self.finding = None;
@@ -484,6 +497,8 @@ impl Browser {
             cx.unwatch(w);
         }
         self.helper = None;
+        self.doc.full = false;
+        cx.keep_awake(false);
         self.typing = None;
         self.asks = Asks::default();
         self.finding = None;
@@ -638,7 +653,7 @@ impl Browser {
     /// How far down the page is drawn: at its top the bar is above it, not
     /// over it, and scrolling takes it under.
     fn drop(&self, t: &Theme) -> i32 {
-        if self.bars && self.typing.is_none() {
+        if self.bars && !self.doc.full && self.typing.is_none() {
             (t.m.bar_h - self.doc.y).max(0)
         } else {
             0
@@ -810,6 +825,8 @@ impl Browser {
                 self.finding = None;
                 self.doc.fail = None;
                 self.doc.crashed = None;
+                (self.doc.media, self.doc.full) = (false, false);
+                cx.keep_awake(false);
                 self.typing = None;
                 self.spot = None;
                 self.forget_jumps();
@@ -934,9 +951,31 @@ impl Browser {
             }
             Event::Reader(Some(on)) => self.doc.reader = on,
             Event::Reader(None) => cx.toast("No article on this page"),
+            Event::Media { has, plays } => {
+                self.doc.media = has;
+                cx.keep_awake(plays);
+            }
+            Event::Full(on) => {
+                self.doc.full = on;
+                if on {
+                    cx.toast("Esc leaves full screen");
+                }
+                self.spot = None;
+                self.halt(cx);
+            }
+            Event::Clip(u) => {
+                if u.is_empty() {
+                    cx.toast("This one plays only here");
+                } else {
+                    self.asks.for_media = true;
+                    self.send(Cmd::Save(u));
+                }
+            }
             Event::Crashed { memory } => {
                 self.asks.forget();
                 self.finding = None;
+                self.doc.full = false;
+                cx.keep_awake(false);
                 self.doc.crashed = Some(memory);
                 self.doc.load = None;
                 self.typing = None;
@@ -1055,6 +1094,7 @@ impl Browser {
         self.px.draw(c, page);
         match typing {
             Some(f) => self.draw_sheet(ui, &t, f),
+            None if self.doc.full => {}
             None => {
                 self.draw_cursor(c, &t);
                 self.draw_marks(c, &t);
@@ -1232,6 +1272,9 @@ impl Page for Browser {
     }
 
     fn about(&self) -> &str {
+        if self.doc.full {
+            return "Left and Right go ten seconds back and on. Esc leaves full screen.";
+        }
         "Tap an arrow to jump to the next link that way. Hold it to move the \
          pointer, and past an edge the page scrolls. Enter opens what is \
          under it. Enter on a field lets you type into it."
@@ -1275,7 +1318,7 @@ impl Page for Browser {
                 .chip(6, Chip::new("eye-off", "").runs(PRIVATE_TAB).disabled(full))
                 .chip(7, Chip::new("x", "").runs(CLOSE_TAB));
         }
-        if self.keys {
+        if self.keys || self.doc.full {
             return Bars::top().float().hidden(true);
         }
         if self.finding.is_some() && self.typing.is_none() {
@@ -1350,6 +1393,11 @@ impl Page for Browser {
             );
             return;
         }
+        if self.doc.full {
+            c.add(Command::action(PLAY, "Play or pause").keys("Enter Space k"));
+            c.add(Command::action(FULL, "Leave full screen").keys("f"));
+            return;
+        }
         let click = if self.finding.is_some() {
             "Next match"
         } else {
@@ -1394,6 +1442,12 @@ impl Page for Browser {
                 .enabled(self.doc.forward),
         );
         c.add(Command::toggle(BOOKMARK, "Bookmark", self.store.is_marked(&self.doc.url)).keys("b"));
+        if self.doc.media {
+            c.group("Sound and video");
+            c.add(Command::action(PLAY, "Play or pause").keys("k"));
+            c.add(Command::action(FULL, "Full screen").keys("f"));
+            c.add(Command::action(IN_MEDIA, "Save and open in Media").keys("m"));
+        }
         c.group("Tabs");
         c.add(Command::action(TABS, "Tabs").keys("t"));
         c.add(Command::action(OPEN_NEW, "Open link in a new tab").keys("o"));
@@ -1515,6 +1569,15 @@ impl Page for Browser {
                     "Ads are blocked"
                 };
                 cx.toast(says);
+            }
+            PLAY => {
+                self.send(Cmd::Media(Media::Play));
+            }
+            FULL => {
+                self.send(Cmd::Media(Media::Full));
+            }
+            IN_MEDIA => {
+                self.send(Cmd::Media(Media::File));
             }
             READER => {
                 let look = (!self.doc.reader).then(|| Browser::look_of(cx.theme()));
@@ -1641,6 +1704,15 @@ impl Page for Browser {
         if self.typing.is_some() {
             return self.typing_key(key, cx);
         }
+        if self.doc.full {
+            let by = match key {
+                Key::Left => -SEEK,
+                Key::Right => SEEK,
+                _ => return,
+            };
+            self.send(Cmd::Media(Media::Seek(by)));
+            return;
+        }
         if let Some(d) = dir(key)
             && self.shows()
         {
@@ -1658,7 +1730,7 @@ impl Page for Browser {
         {
             cx.cancel(t);
         }
-        if !tap || self.typing() || self.view != View::Web || !self.shows() {
+        if !tap || self.doc.full || self.typing() || self.view != View::Web || !self.shows() {
             return;
         }
         if self.jumps.len() < JUMPS {
@@ -1715,6 +1787,10 @@ impl Page for Browser {
         }
         if self.finding.is_some() {
             self.end_find();
+            return false;
+        }
+        if self.doc.full {
+            self.send(Cmd::Media(Media::Full));
             return false;
         }
         if self.typing.is_some() {

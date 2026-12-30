@@ -482,6 +482,11 @@ void Web::heard(JSCValue *m, WebKitScriptMessageReply *r)
             g_source_remove(std::exchange(spotDue, 0));
             land(prop(m, "s").c_str());
         }
+    } else if (t == "full") {
+        say({"full", prop(m, "on") == "true" ? "1" : "0"});
+    } else if (t == "media") {
+        std::string s = prop(m, "s");
+        say({"media", s.rfind("true", 0) == 0 ? "1" : "0", s == "true true" ? "1" : "0"});
     } else if (t == "at") {
         int y = 0, max = 0;
         if (sscanf(prop(m, "at").c_str(), "%d %d", &y, &max) == 2) {
@@ -546,24 +551,29 @@ void Web::fail(GError *e)
     say({"fail", word, gh0st::pathField(e->message)});
 }
 
-// WebKit's features by name: drawing is on the CPU, and what the device
-// has no use for stays off.
+// WebKit's features by name: drawing is on the CPU, what the device has no
+// use for stays off, and nothing of a video loads before it is played.
 static void features(WebKitSettings *s)
 {
     static const char *OFF[] = {"HardwareAcceleration", "AcceleratedCompositing",
-                                "CanvasUsesAcceleratedDrawing", "AcceleratedDrawing"};
+                                "CanvasUsesAcceleratedDrawing", "AcceleratedDrawing",
+                                "MediaDataLoadsAutomatically", "MediaPreloading"};
+    static const char *ON[] = {"RequiresUserGestureForMediaPlayback", "RequiresUserGestureForVideoPlayback",
+                               "RequiresUserGestureToLoadVideo"};
     WebKitFeatureList *all = webkit_settings_get_all_features();
     for (gsize i = 0; i < webkit_feature_list_get_length(all); i++) {
         WebKitFeature *f = webkit_feature_list_get(all, i);
         for (const char *off : OFF)
             if (!strcmp(webkit_feature_get_identifier(f), off))
                 webkit_settings_set_feature_enabled(s, f, FALSE);
+        for (const char *on : ON)
+            if (!strcmp(webkit_feature_get_identifier(f), on))
+                webkit_settings_set_feature_enabled(s, f, TRUE);
     }
     webkit_feature_list_unref(all);
     webkit_settings_set_enable_page_cache(s, FALSE);
     webkit_settings_set_enable_webgl(s, FALSE);
     webkit_settings_set_enable_webaudio(s, FALSE);
-    webkit_settings_set_enable_media(s, FALSE);
     webkit_settings_set_enable_webrtc(s, FALSE);
     webkit_settings_set_enable_smooth_scrolling(s, FALSE);
     webkit_settings_set_enable_developer_extras(s, FALSE);
@@ -779,7 +789,8 @@ gboolean Web::decide(WebKitPolicyDecision *d, WebKitPolicyDecisionType t)
     if (!isWeb(u) || !sites[WIDE_SITES].count(hostOf(u)))
         return FALSE;
     WebKitWebsitePolicies *p =
-        webkit_website_policies_new_with_policies("custom-user-agent", COMPUTER, nullptr);
+        webkit_website_policies_new_with_policies("custom-user-agent", COMPUTER, "autoplay",
+                                                  WEBKIT_AUTOPLAY_DENY, nullptr);
     webkit_policy_decision_use_with_policies(d, p);
     g_object_unref(p);
     return TRUE;
@@ -816,7 +827,19 @@ void Web::run(const Fields &f)
         webkit_web_view_reload(web);
     } else if (c == "reader")
         read(f);
-    else if (c == "stop")
+    else if (c == "media") {
+        std::string verb = str(f, 1);
+        if (verb != "play" && verb != "seek" && verb != "full")
+            verb = "file";
+        eval("gh0st.media('" + verb + "'," + std::to_string(num(f, 2)) + ")", [this, verb](const char *s) {
+            if (verb == "file")
+                say({"clip", gh0st::pathField(cut(s, 4000))});
+        });
+    } else if (c == "save") {
+        std::string u = str(f, 1);
+        if (isWeb(u.c_str()))
+            g_object_unref(webkit_web_view_download_uri(web, u.c_str()));
+    } else if (c == "stop")
         webkit_web_view_stop_loading(web);
     else if (c == "move")
         pointer(num(f, 1), num(f, 2));

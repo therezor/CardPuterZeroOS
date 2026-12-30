@@ -30,9 +30,14 @@ struct Choice {
     now: Option<usize>,
 }
 
+/// The app that plays files.
+const MEDIA: &str = "media.desktop";
+
 struct Save {
     id: u32,
     path: PathBuf,
+    /// Media opens it once it is here.
+    media: bool,
 }
 
 #[derive(Default)]
@@ -47,6 +52,8 @@ pub(super) struct Asks {
     /// Being copied to where the helper sees them.
     copying: Option<(u32, Job, Vec<PathBuf>)>,
     saves: Vec<Save>,
+    /// The next file asked about is one Media is to open.
+    pub for_media: bool,
     /// How far the newest one is, for the top bar.
     part: String,
 }
@@ -203,12 +210,17 @@ impl Browser {
         if login {
             (text, secret) = (self.asks.user.clone(), text);
         }
+        let media = a.kind == AskKind::Save && std::mem::take(&mut self.asks.for_media);
         if a.kind == AskKind::Save && yes {
             let dir = self.downloads();
             let _ = std::fs::create_dir_all(&dir);
             let to = free_path(&dir, &a.text);
             text = to.to_string_lossy().into_owned();
-            self.asks.saves.push(Save { id: ask, path: to });
+            self.asks.saves.push(Save {
+                id: ask,
+                path: to,
+                media,
+            });
             self.asks.part = "0%".into();
             self.show_bars(true);
         }
@@ -334,6 +346,10 @@ impl Browser {
             return;
         }
         let s = self.asks.saves.remove(i);
+        if s.media && got == Got::Done && cx.in_front() {
+            cx.open_with(MEDIA, &s.path);
+            return;
+        }
         let name = s.path.file_name().unwrap_or_default().to_string_lossy();
         let (tone, text) = if got == Got::Done {
             (Tone::Ok, format!("Saved {name}"))
