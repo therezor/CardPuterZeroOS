@@ -60,6 +60,19 @@ double number(JSCValue *o, const char *name)
     return std::isfinite(d) ? std::clamp(d, -1e6, 1e6) : 0;
 }
 
+// How many processes the kernel has killed for want of memory.
+long kills()
+{
+    long n = 0;
+    if (FILE *f = fopen("/proc/vmstat", "r")) {
+        char line[80];
+        while (fgets(line, sizeof line, f) && sscanf(line, "oom_kill %ld", &n) != 1)
+            continue;
+        fclose(f);
+    }
+    return n;
+}
+
 // One colour all over.
 bool blank(const Frame &f)
 {
@@ -558,8 +571,9 @@ static void features(WebKitSettings *s)
     webkit_settings_set_user_agent(s, PHONE);
 }
 
-bool Web::start(const char *data, const char *cache)
+bool Web::start(const char *data, const char *cache, const char *libDir)
 {
+    lib = libDir;
     WPEDisplay *d = screen = display([this](const Frame &f) { frame(f); }, FPS);
     if (!d)
         return false;
@@ -578,6 +592,7 @@ bool Web::start(const char *data, const char *cache)
         g_object_new(WEBKIT_TYPE_WEB_CONTEXT, "memory-pressure-settings", mp, nullptr));
     webkit_memory_pressure_settings_free(mp);
     webkit_web_context_set_cache_model(ctx, WEBKIT_CACHE_MODEL_DOCUMENT_VIEWER);
+    blocker();
 
     if (data && *data && cache && *cache) {
         dir = data;
@@ -646,13 +661,16 @@ void Web::watch()
                      this);
     g_signal_connect(web, "load-changed", G_CALLBACK(+[](WebKitWebView *v, WebKitLoadEvent e, gpointer p) {
                          auto *self = static_cast<Web *>(p);
-                         if (e == WEBKIT_LOAD_COMMITTED) {
+                         if (e == WEBKIT_LOAD_STARTED)
+                             self->reader = std::exchange(self->readerNext, false);
+                         if (e == WEBKIT_LOAD_COMMITTED && !self->arrived()) {
+                             self->killed = kills();
                              self->endField(true);
                              self->fresh = true;
                              self->close = false;
                              self->panX = self->panY = 0;
                              const char *u = webkit_web_view_get_uri(v);
-                             bool wide = self->wide.count(hostOf(u));
+                             bool wide = !self->reader && self->sites[WIDE_SITES].count(hostOf(u));
                              if (wide != self->desktop) {
                                  self->desktop = wide;
                                  self->size();
@@ -662,6 +680,7 @@ void Web::watch()
                              bool ok = webkit_web_view_get_tls_info(v, nullptr, &bad) && !bad;
                              bool https = u && g_str_has_prefix(u, "https:");
                              self->say({"secure", ok && https ? "1" : "0"});
+                             self->say({"reader", self->reader ? "1" : "0"});
                              self->nav();
                          }
                          if (e == WEBKIT_LOAD_FINISHED) {
@@ -702,7 +721,9 @@ void Web::watch()
                          auto *self = static_cast<Web *>(p);
                          self->endField(false);
                          self->dropAsks();
-                         self->say({"crashed", r == WEBKIT_WEB_PROCESS_EXCEEDED_MEMORY_LIMIT ? "1" : "0"});
+                         self->diedAt = self->pageY;
+                         bool memory = r == WEBKIT_WEB_PROCESS_EXCEEDED_MEMORY_LIMIT || kills() > self->killed;
+                         self->say({"crashed", memory ? "1" : "0"});
                      }),
                      this);
     g_signal_connect(web, "decide-policy",
@@ -751,7 +772,11 @@ gboolean Web::decide(WebKitPolicyDecision *d, WebKitPolicyDecisionType t)
         webkit_policy_decision_ignore(d);
         return TRUE;
     }
-    if (!isWeb(u) || !wide.count(hostOf(u)))
+    g_set_object(&going, to);
+    // Reader's page has no frames: it is the page that goes.
+    if (reader && !readerNext)
+        leave(u);
+    if (!isWeb(u) || !sites[WIDE_SITES].count(hostOf(u)))
         return FALSE;
     WebKitWebsitePolicies *p =
         webkit_website_policies_new_with_policies("custom-user-agent", COMPUTER, nullptr);
@@ -772,14 +797,25 @@ void Web::run(const Fields &f)
     else if (c == "open") {
         std::string u = str(f, 1);
         // Only the web: never a file the helper could read.
-        if (isWeb(u.c_str()))
+        if (isWeb(u.c_str())) {
+            leave(u.c_str());
             webkit_web_view_load_uri(web, u.c_str());
-    } else if (c == "back")
-        webkit_web_view_go_back(web);
-    else if (c == "forward")
-        webkit_web_view_go_forward(web);
-    else if (c == "reload")
+        }
+    } else if (c == "back" || c == "forward") {
+        WebKitBackForwardList *l = webkit_web_view_get_back_forward_list(web);
+        auto *i = c == "back" ? webkit_back_forward_list_get_back_item(l)
+                              : webkit_back_forward_list_get_forward_item(l);
+        if (i) {
+            leave(webkit_back_forward_list_item_get_uri(i));
+            webkit_web_view_go_to_back_forward_list_item(web, i);
+        }
+    } else if (c == "reload") {
+        leave(webkit_web_view_get_uri(web));
+        // After its process died it goes back to its place.
+        backTo = std::exchange(diedAt, 0);
         webkit_web_view_reload(web);
+    } else if (c == "reader")
+        read(f);
     else if (c == "stop")
         webkit_web_view_stop_loading(web);
     else if (c == "move")
@@ -805,9 +841,7 @@ void Web::run(const Fields &f)
     else if (c == "textsize")
         webkit_web_view_set_zoom_level(web, textSize = std::clamp(num(f, 1), 50, 300) / 100.0);
     else if (c == "sites") {
-        wide.clear();
-        for (size_t i = 1; i < f.size(); i++)
-            wide.insert(str(f, i));
+        setSites(f);
     } else if (c == "look" && desktop && f.size() > 1) {
         bool in = f[1] == "in";
         if (in && !close) {

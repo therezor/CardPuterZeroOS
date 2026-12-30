@@ -4,8 +4,8 @@
 use crate::address::{self, Engine};
 use crate::cursor::{self, Cursor};
 use crate::helper::{Helper, Profile, Source};
-use crate::proto::{Cmd, Dir, Event, Fail, Field, FieldKind, Place, Spot, VERSION};
-use crate::store::{Hit, Store};
+use crate::proto::{Cmd, Dir, Event, Fail, Field, FieldKind, Look, Place, Sites, Spot, VERSION};
+use crate::store::{Hit, Store, list_site};
 use crate::tabs::Tabs;
 use gh0st_app::Pick;
 use gh0st_app::frames::SCREEN_PX;
@@ -53,6 +53,9 @@ const SAVED: u32 = 26;
 const STOP_SAVING: u32 = 27;
 /// An option from a page's own list.
 const PICKED: u32 = 28;
+const READER: u32 = 29;
+const LITE: u32 = 30;
+const BLOCK: u32 = 31;
 
 /// The dialog that asks what to find.
 const FIND_TEXT: u32 = 1;
@@ -104,6 +107,8 @@ struct Doc {
     drawn: bool,
     /// The helper doesn't have it: it loads when it is looked at.
     asleep: bool,
+    /// Its article alone shows.
+    reader: bool,
 }
 
 /// A field of the page, open for typing.
@@ -225,8 +230,8 @@ pub struct Browser {
     copying: bool,
     /// Every key goes to the page.
     keys: bool,
-    /// Sites private tabs show as on a computer. Never written down.
-    wide_private: Vec<String>,
+    /// The lists of sites private tabs add to. Never written down.
+    private_sites: [Vec<String>; 3],
     desktop: bool,
     /// A desktop page fills the screen's width; Enter looks closer.
     overview: bool,
@@ -290,7 +295,7 @@ impl Browser {
             find_text: String::new(),
             copying: false,
             keys: false,
-            wide_private: Vec::new(),
+            private_sites: Default::default(),
             desktop: false,
             overview: false,
             engine: address::ENGINES[0],
@@ -342,7 +347,9 @@ impl Browser {
                 if self.size != SIZE_100 {
                     self.send(Cmd::TextSize(SIZES[self.size]));
                 }
-                self.send_sites();
+                for l in Sites::ALL {
+                    self.send_sites(l);
+                }
                 (self.desktop, self.overview) = (false, false);
                 // It starts with an empty page, and no tab.
                 self.from = Some(0);
@@ -359,10 +366,56 @@ impl Browser {
         d.join("web")
     }
 
-    fn send_sites(&self) {
-        let mut all = self.store.wide().to_vec();
-        all.extend(self.wide_private.iter().cloned());
-        self.send(Cmd::Sites(all));
+    fn send_sites(&self, l: Sites) {
+        let mut all = self.store.sites(l).to_vec();
+        all.extend(self.private_sites[l as usize].iter().cloned());
+        self.send(Cmd::Sites(l, all));
+    }
+
+    /// The site in front is in this list.
+    fn listed(&self, l: Sites) -> bool {
+        let site = address::host(&self.doc.url);
+        let has = |all: &[String]| all.iter().any(|s| s == site);
+        has(self.store.sites(l)) || has(&self.private_sites[l as usize])
+    }
+
+    /// Puts the site in front in a list, or takes it out, and loads its
+    /// page again.
+    fn list(&mut self, l: Sites, on: bool, cx: &mut Cx) {
+        let site = address::host(&self.doc.url).to_string();
+        let private = self.tabs.now().private;
+        if private {
+            list_site(&mut self.private_sites[l as usize], &site, on);
+        }
+        // Nothing of a private tab is written: it can only take away what
+        // another tab wrote.
+        if !private || (!on && self.store.sites(l).contains(&site)) {
+            self.store.set_site(l, &site, on);
+        }
+        self.spot = None;
+        self.send_sites(l);
+        self.load_again(cx);
+    }
+
+    fn load_again(&mut self, cx: &mut Cx) {
+        if self.helper.is_none() {
+            let u = self.doc.url.clone();
+            return self.open(&u, cx);
+        }
+        self.doc.crashed = None;
+        self.doc.load = self.send(Cmd::Reload).then_some(0);
+    }
+
+    /// The theme as Reader's page takes it.
+    fn look_of(t: &Theme) -> Look {
+        let name = |c| {
+            let [r, g, b] = gh0st_ui::color::to_rgb8(c);
+            format!("#{r:02x}{g:02x}{b:02x}")
+        };
+        Look {
+            dark: gh0st_ui::color::luminance(t.c.bg) < 0.5,
+            colours: [t.c.bg, t.c.fg, t.c.muted, t.c.accent].map(name),
+        }
     }
 
     /// For the next run. With recent things off, there is nothing to find.
@@ -879,6 +932,8 @@ impl Browser {
                 self.overview = on;
                 self.spot = None;
             }
+            Event::Reader(Some(on)) => self.doc.reader = on,
+            Event::Reader(None) => cx.toast("No article on this page"),
             Event::Crashed { memory } => {
                 self.asks.forget();
                 self.finding = None;
@@ -900,11 +955,11 @@ impl Browser {
             self.send(Cmd::Stop);
         } else if self.doc.asleep {
             self.show_page(cx);
-        } else if self.helper.is_none() || self.doc.crashed.is_some() || self.doc.fail.is_some() {
+        } else if self.helper.is_none() || self.doc.fail.is_some() {
             let u = self.doc.url.clone();
             self.open(&u, cx);
         } else {
-            self.send(Cmd::Reload);
+            self.load_again(cx);
         }
     }
 
@@ -1016,6 +1071,7 @@ impl Browser {
         ui.canvas().clear(a, t.c.bg);
         let bad = Some(Tone::Warning);
         let again = [("r", "try again"), ("Esc", "back")];
+        let lite = [("Enter", "open in Lite"), ("r", "try again")];
         ui.region(r, |ui| {
             if self.missing {
                 ui.notice(
@@ -1031,7 +1087,12 @@ impl Browser {
                 } else {
                     ("The page stopped", "Something on it went wrong.")
                 };
-                ui.notice("triangle-alert", bad, why, note, &again);
+                let keys = if self.listed(Sites::Lite) {
+                    again
+                } else {
+                    lite
+                };
+                ui.notice("triangle-alert", bad, why, note, &keys);
             } else if let Some(f) = self.doc.fail {
                 let icon = match f {
                     Fail::Offline => "wifi-off",
@@ -1164,6 +1225,7 @@ impl Page for Browser {
 
     fn icon(&self) -> &str {
         match self.view {
+            View::Web if self.doc.reader && self.shows() => "file-text",
             View::Web if self.doc.secure && self.shows() => "lock",
             _ => "globe",
         }
@@ -1346,7 +1408,14 @@ impl Page for Browser {
         }
         c.add(Command::action(SAVED, "Open Downloads"));
         c.group("View");
+        c.add(Command::toggle(READER, "Reader", self.doc.reader).keys("v"));
+        c.add(Command::toggle(LITE, "Lite", self.listed(Sites::Lite)).keys("l"));
         c.add(Command::toggle(DESKTOP, "Desktop site", self.desktop).keys("d"));
+        c.add(Command::toggle(
+            BLOCK,
+            "Block ads",
+            !self.listed(Sites::Ads),
+        ));
         c.group("Search");
         c.add(engine);
     }
@@ -1401,6 +1470,11 @@ impl Page for Browser {
             STOP_SAVING => self.stop_saving(),
             OUT => self.zoom(false, cx),
             IN => self.zoom(true, cx),
+            CLICK if self.doc.crashed.is_some() => {
+                if !self.listed(Sites::Lite) {
+                    self.list(Sites::Lite, true, cx);
+                }
+            }
             CLICK => self.click(cx),
             PAGE_DOWN => self.scroll(0, h - h / 6),
             PAGE_UP => self.scroll(0, h / 6 - h),
@@ -1420,18 +1494,32 @@ impl Page for Browser {
             DESKTOP => {
                 self.desktop = !self.desktop;
                 self.overview = self.desktop;
-                self.spot = None;
-                let site = address::host(&self.doc.url).to_string();
-                if self.tabs.now().private {
-                    self.wide_private.retain(|s| *s != site);
-                    if self.desktop {
-                        self.wide_private.push(site);
-                    }
+                self.list(Sites::Desktop, self.desktop, cx);
+            }
+            LITE => {
+                let on = !self.listed(Sites::Lite);
+                self.list(Sites::Lite, on, cx);
+                let says = if on {
+                    "Lite: no pictures or scripts"
                 } else {
-                    self.store.set_wide(&site, self.desktop);
-                }
-                self.send_sites();
-                self.send(Cmd::Reload);
+                    "Lite is off for this site"
+                };
+                cx.toast(says);
+            }
+            BLOCK => {
+                let ads = !self.listed(Sites::Ads);
+                self.list(Sites::Ads, ads, cx);
+                let says = if ads {
+                    "Ads load on this site"
+                } else {
+                    "Ads are blocked"
+                };
+                cx.toast(says);
+            }
+            READER => {
+                let look = (!self.doc.reader).then(|| Browser::look_of(cx.theme()));
+                self.spot = None;
+                self.send(Cmd::Reader(look));
             }
             ENGINE => {
                 let n = address::ENGINES.len();

@@ -1,13 +1,15 @@
 //! A stand-in for `gh0st-webd`: the real protocol and ring over pages it
 //! makes up. Tests, mockups and `--sim` runs use it, so a host needs no
 //! WebKit. What an address shows comes from its host: `form` has fields,
-//! `offline`, `nowhere` and `unsafe` fail, `heavy` runs out of memory,
+//! `offline`, `nowhere` and `unsafe` fail, `heavy` needs Lite to fit,
 //! `slow` never finishes, `crash` ends the helper, and `asks` has a button
 //! for everything a page can ask.
 
 use crate::address::host;
 use crate::helper::SLOTS;
-use crate::proto::{AskKind, Cmd, Dir, Event, Fail, Field, FieldKind, Got, Place, Spot, VERSION};
+use crate::proto::{
+    AskKind, Cmd, Dir, Event, Fail, Field, FieldKind, Got, Look, Place, Sites, Spot, VERSION,
+};
 use gh0st_app::frames::Ring;
 use gh0st_app::sidecar::Link;
 use gh0st_core::rt;
@@ -55,7 +57,9 @@ struct Fake {
     parts: String,
     /// Tabs not in front: where each was.
     kept: HashMap<u32, (Vec<String>, usize, i32)>,
-    sites: Vec<String>,
+    sites: [Vec<String>; 3],
+    /// The article alone shows, in these colours.
+    reader: Option<Look>,
     found: usize,
     theme: Theme,
 }
@@ -182,7 +186,8 @@ pub fn serve(link: Link, ring: Ring) {
         ids: 0,
         parts: String::new(),
         kept: HashMap::new(),
-        sites: Vec::new(),
+        sites: Default::default(),
+        reader: None,
         found: 0,
         theme: Theme::default(),
     };
@@ -269,7 +274,9 @@ impl Fake {
         if h.starts_with("crash") {
             return false;
         }
-        let wide = self.sites.contains(&h);
+        let listed = |l: Sites| self.sites[l as usize].contains(&h);
+        let wide = listed(Sites::Desktop) && self.reader.is_none();
+        let lite = listed(Sites::Lite);
         if wide != self.desktop {
             self.desktop = wide;
             self.look = None;
@@ -291,13 +298,18 @@ impl Fake {
             self.say(Event::Fail(f, s(f.word())));
             return true;
         }
-        if h.starts_with("heavy") {
+        if h.starts_with("heavy") && !lite {
             self.say(Event::Crashed { memory: true });
             return true;
         }
         self.say(Event::Load(Some(40)));
         let (title, page) = page_of(&url);
         self.page = page;
+        if self.reader.is_some() {
+            self.page
+                .retain(|b| matches!(b, Block::Head(_) | Block::Text(_) | Block::Link(..)));
+        }
+        self.say(Event::Reader(Some(self.reader.is_some())));
         self.y = 0;
         self.say(Event::Title(title));
         self.say(Event::At {
@@ -317,6 +329,7 @@ impl Fake {
         }
         self.trail.push(url);
         self.at = self.trail.len() - 1;
+        self.reader = None;
         self.open()
     }
 
@@ -350,8 +363,11 @@ impl Fake {
     }
 
     fn paint(&self, c: &mut Canvas) {
-        let (ink, blue, soft) = (hex("#202124"), hex("#1a56c4"), hex("#80868b"));
-        let (paper, well) = (hex("#ffffff"), hex("#eef1f4"));
+        let (mut ink, mut blue, soft) = (hex("#202124"), hex("#1a56c4"), hex("#80868b"));
+        let (mut paper, well) = (hex("#ffffff"), hex("#eef1f4"));
+        if let Some(l) = &self.reader {
+            [paper, ink, _, blue] = [0, 1, 2, 3].map(|i| hex(&l.colours[i]));
+        }
         c.fill(c.bounds(), paper);
         let (f, line) = self.font();
         let head = self.theme.f.title;
@@ -613,6 +629,7 @@ impl Fake {
             }
             Cmd::Open(u) => return self.visit(u),
             Cmd::Back if self.at > 0 => {
+                self.reader = None;
                 self.at -= 1;
                 return self.open();
             }
@@ -620,7 +637,18 @@ impl Fake {
                 self.at += 1;
                 return self.open();
             }
-            Cmd::Reload => return self.open(),
+            Cmd::Reload => {
+                self.reader = None;
+                return self.open();
+            }
+            Cmd::Reader(l) => {
+                if l.is_some() && self.page.iter().any(|b| matches!(b, Block::Field(..))) {
+                    self.say(Event::Reader(None));
+                } else {
+                    self.reader = l;
+                    return self.open();
+                }
+            }
             Cmd::Stop => self.say(Event::Load(None)),
             Cmd::Click(x, y) => return self.click(x, y),
             Cmd::Scroll(_, dy) => self.scroll_to(self.y + dy),
@@ -745,7 +773,7 @@ impl Fake {
             Cmd::Shut(id) => {
                 self.kept.remove(&id);
             }
-            Cmd::Sites(h) => self.sites = h,
+            Cmd::Sites(l, h) => self.sites[l as usize] = h,
             Cmd::Sleep(_) => return false,
             Cmd::Quit => return false,
             _ => {}

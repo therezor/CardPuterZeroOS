@@ -1,6 +1,6 @@
 // The page, and everything it says and hears. web.cpp paints it, points
 // at it and types into it, asks.cpp answers what it asks, and tabs.cpp
-// keeps the pages that are not in front.
+// keeps the pages that are not in front, and sites.cpp has what a site is given.
 #pragma once
 
 #include "link.h"
@@ -47,7 +47,8 @@ public:
     }
 
     // Pages keep their files in `data` and `cache`; with none, nowhere.
-    bool start(const char *data, const char *cache);
+    // `lib` holds what this program ships with.
+    bool start(const char *data, const char *cache, const char *lib);
     // False once the app is gone or said quit.
     bool hear();
 
@@ -93,6 +94,15 @@ private:
     void found(guint n);
     bool runAsk(const Fields &f);
     void dropAsks();
+
+    // sites.cpp
+    void blocker();
+    GVariant *blocking();
+    void setSites(const Fields &f);
+    bool dress(const char *url);
+    void leave(const char *url);
+    bool arrived();
+    void read(const Fields &f);
 
     // tabs.cpp
     void show(bool isPrivate);
@@ -140,8 +150,20 @@ private:
     WebKitScriptMessageReply *poll = nullptr;
     std::string typed;
 
-    // Sites laid out as on a computer.
-    std::set<std::string> wide;
+    // Sites laid out as on a computer, ones without pictures and scripts,
+    // and ones whose ads aren't blocked.
+    enum { WIDE_SITES, LITE, OPEN, LIST_COUNT };
+    static const char *const LISTS[];
+    std::set<std::string> sites[LIST_COUNT];
+    std::string lib;
+    // The page is an article on its own, or the next one will be.
+    bool reader = false, readerNext = false;
+    // The last request that asked to go somewhere, a page's or a frame's.
+    WebKitURIRequest *going = nullptr;
+    // How far down a page was when its process died.
+    int diedAt = 0;
+    // Processes the kernel had killed for memory when the page started.
+    long killed = 0;
 
     unsigned askId = 0;
     // Dialogs since the last click or key: a page can't keep them coming.

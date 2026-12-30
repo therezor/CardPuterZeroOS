@@ -4,7 +4,7 @@
 //! Prints each step, and exits 1 at the first that fails.
 
 use gh0st_browser::helper::{Helper, Profile, Source};
-use gh0st_browser::proto::{AskKind, Cmd, Dir, Event, FieldKind, Got, Place, Spot};
+use gh0st_browser::proto::{AskKind, Cmd, Dir, Event, FieldKind, Got, Look, Place, Sites, Spot};
 use std::path::Path;
 use std::time::{Duration, Instant};
 
@@ -442,6 +442,127 @@ fn tabs(mut l: Live, dir: &Path) {
     l.check("with its file, and no private one", kept == ["3"], &kept);
 }
 
+/// What the page at `path` made the server send, by name.
+fn asked_for(l: &mut Live, what: &str, path: &str, want: &str) {
+    l.open(&format!("http://localhost:8000/{path}"));
+    l.send(Cmd::Open("http://localhost:8000/asked".into()));
+    let got = l.wait("the server says what was asked", |e| match e {
+        Event::Title(t) => t.strip_prefix("asked").map(|t| t.trim().to_string()),
+        _ => None,
+    });
+    l.quiet(200);
+    l.check(what, got == want, &got);
+}
+
+fn reader(l: &mut Live, what: &str, on: bool, want: Option<bool>) {
+    let look = Look {
+        dark: true,
+        colours: ["#101418", "#e8eaed", "#9aa0a6", "#8ab4f8"].map(String::from),
+    };
+    l.send(Cmd::Reader(on.then_some(look)));
+    l.wait(what, |e| match e {
+        Event::Reader(r) if *r == want => Some(()),
+        _ => None,
+    });
+}
+
+/// The processes pages run in: one, and on a computer with memory to
+/// spare, ones WebKit keeps for later.
+fn page_processes(l: &Live) -> Vec<i32> {
+    let top = l.helper.pid().unwrap();
+    let all: Vec<_> = gh0st_core::procfs::processes().collect();
+    let under = |mut p: i32| {
+        while p > 1 {
+            if p == top {
+                return true;
+            }
+            p = all.iter().find(|s| s.pid == p).map_or(0, |s| s.ppid);
+        }
+        false
+    };
+    let web = |p: i32| {
+        let exe = std::fs::read(format!("/proc/{p}/cmdline")).unwrap_or_default();
+        exe.split(|b| *b == 0)
+            .next()
+            .is_some_and(|a| a.ends_with(b"WPEWebProcess"))
+    };
+    let found = all.iter().map(|s| s.pid);
+    found.filter(|p| web(*p) && under(*p)).collect()
+}
+
+/// The blocker, Lite, Reader, and a page whose process dies.
+fn save(l: &mut Live) {
+    let ours = "f.woff2 own.js own.png";
+    let blocked = "f.woff2 five.js own.js own.png three.js two.js";
+    asked_for(l, "ads stay out, exceptions don't", "ads.html", blocked);
+    l.send(Cmd::Sites(Sites::Ads, vec!["localhost".into()]));
+    let all = "f.woff2 five.js four.js frame one.js own.js own.png pic.png three.js two.js";
+    asked_for(l, "unless the site may have them", "ads.html", all);
+    l.send(Cmd::Sites(Sites::Ads, vec![]));
+    asked_for(l, "and out again", "ads.html", blocked);
+
+    l.send(Cmd::Sites(Sites::Lite, vec!["localhost".into()]));
+    asked_for(l, "Lite asks for the page alone", "ads.html", "");
+    l.open("http://127.0.0.1:8000/ads.html");
+    l.send(Cmd::Open("http://127.0.0.1:8000/asked".into()));
+    l.wait("another site has it all", |e| match e {
+        Event::Title(t) => ours.split(' ').all(|w| t.contains(w)).then_some(()),
+        _ => None,
+    });
+    l.send(Cmd::Open("http://127.0.0.1:8000/hop.html".into()));
+    l.wait("a page that goes to another site", |e| match e {
+        Event::Title(t) => (t == "Hop").then_some(()),
+        _ => None,
+    });
+    l.send(Cmd::Key("Return".into()));
+    l.shows("a Lite one, by itself", "No scripts");
+    l.send(Cmd::Back);
+    l.shows("and back, with scripts", "Hop");
+    l.send(Cmd::Sites(Sites::Lite, vec![]));
+
+    let article = format!("{BASE}/article.html");
+    l.send(Cmd::Open(article.clone()));
+    // Its script adds the last word, each time it runs.
+    let titled = "Frogs | The Pond, live";
+    l.shows("the whole page", titled);
+    l.quiet(300);
+    reader(l, "its article alone", true, Some(true));
+    l.shows("runs none of its scripts", titled);
+    l.quiet(300);
+    for (word, n) in [("tadpoles", 2), ("zebra", 0), ("Newts", 0)] {
+        l.send(Cmd::Find(word.into()));
+        l.wait(&format!("{word}: {n}"), |e| {
+            matches!(e, Event::Found(m) if *m == n).then_some(())
+        });
+    }
+    l.send(Cmd::Find(String::new()));
+    reader(l, "the page again", false, Some(false));
+    l.shows("with its scripts", titled);
+    l.quiet(300);
+    reader(l, "the article once more", true, Some(true));
+    l.shows("as before", titled);
+    l.open(&format!("{BASE}/two.html"));
+    l.send(Cmd::Back);
+    l.shows("back is the whole page", titled);
+    l.open(&format!("{BASE}/two.html"));
+    reader(l, "a page with no article says so", true, None);
+
+    l.open(&format!("{BASE}/kept.html"));
+    l.send(Cmd::Scroll(0, 700));
+    l.at("a page scrolled down", 700);
+    let run = page_processes(l);
+    println!("     {} processes for pages", run.len());
+    for p in run {
+        // SAFETY: a process this check started.
+        unsafe { libc::kill(p, libc::SIGKILL) };
+    }
+    l.wait("dies, and the helper says so", |e| {
+        matches!(e, Event::Crashed { memory: false }).then_some(())
+    });
+    l.send(Cmd::Reload);
+    l.at("and comes back where it was", 700);
+}
+
 fn main() {
     let dir = std::env::temp_dir().join(format!("gh0st-live-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
@@ -449,6 +570,7 @@ fn main() {
     match std::env::args().nth(1).as_deref() {
         Some("asks") => asks(&mut l, &dir),
         Some("tabs") => tabs(l, &dir),
+        Some("save") => save(&mut l),
         _ => pages(&mut l),
     }
     let _ = std::fs::remove_dir_all(&dir);
@@ -588,7 +710,7 @@ fn pages(l: &mut Live) {
     // It writes to the page around it.
     l.title("and takes text", "frame=4 2");
     l.open(&page);
-    l.send(Cmd::Sites(vec!["127.0.0.1".into()]));
+    l.send(Cmd::Sites(Sites::Desktop, vec!["127.0.0.1".into()]));
     l.send(Cmd::Reload);
     l.wait("a site's layout is known", |e| {
         matches!(e, Event::Desktop(true)).then_some(())
@@ -609,7 +731,7 @@ fn pages(l: &mut Live) {
     l.wait("close up", |e| {
         matches!(e, Event::Frame { .. }).then_some(())
     });
-    l.send(Cmd::Sites(vec![]));
+    l.send(Cmd::Sites(Sites::Desktop, vec![]));
     l.send(Cmd::Reload);
     l.wait("a phone page again", |e| {
         matches!(e, Event::Load(None)).then_some(())

@@ -4,6 +4,7 @@
 use gh0st_app::testing::Driver;
 use gh0st_browser::app::Browser;
 use gh0st_browser::helper::Source;
+use gh0st_browser::proto::Sites;
 use gh0st_browser::store::Store;
 use std::path::PathBuf;
 
@@ -334,7 +335,10 @@ fn a_site_stays_as_on_a_computer() {
     d.pump(120).keys("d").pump(60).wait(2500);
     let wide = picture(&mut d);
     drop(d);
-    assert_eq!(Store::load(dir.clone()).wide(), ["news.test"]);
+    assert_eq!(
+        Store::load(dir.clone()).sites(Sites::Desktop),
+        ["news.test"]
+    );
     let mut d = Driver::new(run());
     d.pump(120).wait(2500);
     assert!(wide == picture(&mut d));
@@ -351,4 +355,52 @@ fn short_of_memory_behind_the_page_goes_and_comes_back() {
     assert_eq!(d.title(), "news.test");
     d.keys("x").pump(60).keys("6").pump(30);
     assert_eq!(d.title(), "Browser");
+}
+
+#[test]
+fn a_page_too_big_opens_in_lite_and_stays_so() {
+    let dir = data("lite");
+    let open = Some("https://heavy.test/");
+    let mut d = Driver::new(Browser::with(Source::Fake, Some(dir.clone()), open));
+    d.pump(120);
+    let dead = picture(&mut d);
+    d.keys("enter").pump(120);
+    assert!(dead != picture(&mut d), "it shows");
+    assert_eq!(Store::load(dir.clone()).sites(Sites::Lite), ["heavy.test"]);
+    // Off again, it dies again.
+    d.keys("l").pump(120);
+    assert!(Store::load(dir).sites(Sites::Lite).is_empty());
+}
+
+#[test]
+fn reader_shows_the_article_until_the_next_page() {
+    let mut d = on("reader", "https://news.test/");
+    let whole = picture(&mut d);
+    d.keys("v").pump(120);
+    let alone = picture(&mut d);
+    assert!(whole != alone, "in the theme's colours");
+    d.keys("v").pump(120);
+    d.wait(3000);
+    assert!(alone != picture(&mut d));
+    let mut d = on("noreader", "https://form.test/");
+    d.keys("v").pump(120);
+    assert_eq!(d.toast(), Some("No article on this page"));
+}
+
+#[test]
+fn a_private_tab_writes_no_site_down() {
+    let dir = data("private-lite");
+    let mut d = Driver::new(Browser::with(Source::Fake, Some(dir.clone()), None));
+    d.pump(60);
+    d.keys("8\ndown\nenter");
+    d.keys("esc").pump(30);
+    d.keys("type news.test\nenter").pump(120);
+    d.keys("t\np")
+        .pump(30)
+        .keys("type secret.test\nenter")
+        .pump(120)
+        .keys("l")
+        .pump(120);
+    let s = Store::load(dir);
+    assert!(s.sites(Sites::Lite).is_empty());
 }

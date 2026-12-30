@@ -57,6 +57,37 @@ impl Dir {
     }
 }
 
+/// What a site is given that others aren't: the app keeps a list of each.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Sites {
+    /// Laid out as on a computer.
+    Desktop,
+    /// No pictures, web fonts or scripts.
+    Lite,
+    /// Its ads and trackers load.
+    Ads,
+}
+
+impl Sites {
+    pub const ALL: [Sites; 3] = [Sites::Desktop, Sites::Lite, Sites::Ads];
+
+    pub fn word(self) -> &'static str {
+        match self {
+            Sites::Desktop => "wide",
+            Sites::Lite => "lite",
+            Sites::Ads => "open",
+        }
+    }
+}
+
+/// The colours Reader draws in: `#rrggbb` for the background, the text,
+/// faint text and links.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Look {
+    pub dark: bool,
+    pub colours: [String; 4],
+}
+
 /// What the app asks for. Places are in screen pixels.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Cmd {
@@ -138,8 +169,10 @@ pub enum Cmd {
     Sleep(u32),
     /// A tab was closed.
     Shut(u32),
-    /// The sites laid out as on a computer, from their next load.
-    Sites(Vec<String>),
+    /// All of one list of sites, for their next load.
+    Sites(Sites, Vec<String>),
+    /// The page's article alone, or the page again.
+    Reader(Option<Look>),
     Quit,
 }
 
@@ -252,9 +285,15 @@ impl Cmd {
             ]),
             Cmd::Sleep(id) => one(vec![s("sleep"), id.to_string()]),
             Cmd::Shut(id) => one(vec![s("shut"), id.to_string()]),
-            Cmd::Sites(h) => {
-                let mut v = vec![s("sites")];
+            Cmd::Sites(l, h) => {
+                let mut v = vec![s("sites"), s(l.word())];
                 v.extend(h.iter().map(|h| esc(h)));
+                one(v)
+            }
+            Cmd::Reader(None) => one(vec![s("reader"), on(false)]),
+            Cmd::Reader(Some(l)) => {
+                let mut v = vec![s("reader"), on(true), on(l.dark)];
+                v.extend(l.colours.iter().cloned());
                 one(v)
             }
             Cmd::Quit => one(vec![s("quit")]),
@@ -326,7 +365,19 @@ impl Cmd {
             },
             "sleep" => Cmd::Sleep(id(1)?),
             "shut" => Cmd::Shut(id(1)?),
-            "sites" => Cmd::Sites(f[1..].iter().map(|h| unesc(h)).collect()),
+            "sites" => Cmd::Sites(
+                Sites::ALL
+                    .into_iter()
+                    .find(|l| Some(l.word()) == f.get(1).map(String::as_str))?,
+                f[2..].iter().map(|h| unesc(h)).collect(),
+            ),
+            "reader" => Cmd::Reader(match yes(1) {
+                true => Some(Look {
+                    dark: yes(2),
+                    colours: [f.get(3)?, f.get(4)?, f.get(5)?, f.get(6)?].map(|c| c.clone()),
+                }),
+                false => None,
+            }),
             "quit" => Cmd::Quit,
             _ => return None,
         };
@@ -635,6 +686,9 @@ pub enum Event {
     /// The page is laid out as on a computer, or for a phone: its site's
     /// choice.
     Desktop(bool),
+    /// The page is its article alone, or all of it. None: it has no
+    /// article.
+    Reader(Option<bool>),
 }
 
 impl Event {
@@ -734,6 +788,7 @@ impl Event {
             Event::Link(u) => vec![s("link"), esc(u)],
             Event::Other(w) => vec![s("other"), esc(w)],
             Event::Desktop(b) => vec![s("desktop"), on(*b)],
+            Event::Reader(r) => vec![s("reader"), r.map_or(s("none"), on)],
         }
     }
 
@@ -837,6 +892,7 @@ impl Event {
             "link" => Event::Link(text(1)?),
             "other" => Event::Other(text(1)?),
             "desktop" => Event::Desktop(yes(1)),
+            "reader" => Event::Reader((f.get(1)? != "none").then(|| yes(1))),
             _ => return None,
         })
     }
@@ -938,6 +994,9 @@ mod tests {
             Event::Link(String::new()),
             Event::Other("mailto".into()),
             Event::Desktop(true),
+            Event::Reader(None),
+            Event::Reader(Some(true)),
+            Event::Reader(Some(false)),
         ] {
             assert_eq!(Event::parse(&e.fields()), Some(e));
         }
@@ -1006,8 +1065,13 @@ mod tests {
             },
             Cmd::Sleep(2),
             Cmd::Shut(2),
-            Cmd::Sites(vec!["a.org".into()]),
-            Cmd::Sites(vec![]),
+            Cmd::Sites(Sites::Desktop, vec!["a.org".into()]),
+            Cmd::Reader(Some(Look {
+                dark: true,
+                colours: ["#000000", "#ffffff", "#808080", "#40a0ff"].map(String::from),
+            })),
+            Cmd::Reader(None),
+            Cmd::Sites(Sites::Ads, vec![]),
             Cmd::Quit,
         ] {
             let p = c.packets();

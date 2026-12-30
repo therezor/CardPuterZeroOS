@@ -1,6 +1,7 @@
 """Serves tests/pages for examples/live.rs, on 8000 and, as another site,
 8001. /members asks for a login (me, pw), /report is a file to save, and
-/slow one that takes its time."""
+/slow one that takes its time. /asked is titled with what was asked for
+under the places in COUNTED since the last time."""
 import base64
 import functools
 import http.server
@@ -9,6 +10,10 @@ import threading
 import time
 
 PAGES = pathlib.Path(__file__).parent / "pages"
+COUNTED = ("/ads/", "/adsish/", "/font/", "/pic/")
+PICTURE = base64.b64decode(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==")
+asked = set()
 LOGIN = "Basic " + base64.b64encode(b"me:pw").decode()
 
 
@@ -23,6 +28,15 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self.say(200, b"x" * 5000, ("Content-Disposition", 'attachment; filename="a report.txt"'))
         if path == "/unknown":
             return self.say(200, b"\0\1\2", ("Content-Type", "application/x-gh0st"))
+        if path == "/asked":
+            names = " ".join(sorted(asked))
+            asked.clear()
+            return self.say(200, f"<title>asked {names}</title>".encode(), ("Content-Type", "text/html"))
+        if path.startswith(COUNTED):
+            asked.add(path.rsplit("/", 1)[1])
+            kind = {"js": "text/javascript", "png": "image/png"}.get(path.rpartition(".")[2], "text/html")
+            return self.say(200, PICTURE if kind == "image/png" else b"", ("Content-Type", kind),
+                            ("Cache-Control", "no-store"))
         if path == "/slow":
             self.send_response(200)
             self.send_header("Content-Type", "application/x-gh0st")

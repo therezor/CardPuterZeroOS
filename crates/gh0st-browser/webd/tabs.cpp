@@ -129,6 +129,7 @@ void Web::turn(unsigned from, unsigned to, bool isPrivate, const std::string &ur
         show(isPrivate);
     }
     tab = to;
+    leave(url.c_str());
     if (isPrivate)
         privates.insert(to);
     if (!url.empty() && !restore(to, url) && isWeb(url.c_str()))

@@ -3,7 +3,7 @@
 //! alone.
 
 use crate::address::{host, is_web, short};
-use crate::proto::{esc, unesc};
+use crate::proto::{Sites, esc, unesc};
 use crate::tabs::Tab;
 use std::io::Write;
 use std::os::unix::fs::OpenOptionsExt;
@@ -13,7 +13,7 @@ const VISITS_MAX: usize = 500;
 const TITLE_MAX: usize = 200;
 /// Longer addresses are data, not places.
 const URL_MAX: usize = 2000;
-/// Sites kept as on a computer: the list goes to the helper in one packet.
+/// Sites in a list: it goes to the helper in one packet.
 const SITES_MAX: usize = 60;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -43,8 +43,26 @@ pub struct Store {
     /// Newest first.
     visits: Vec<Visit>,
     marks: Vec<Mark>,
-    /// Sites laid out as on a computer.
-    wide: Vec<String>,
+    /// A list for each of [`Sites::ALL`].
+    sites: [Vec<String>; 3],
+}
+
+/// The file a list of sites is in.
+fn sites_file(l: Sites) -> &'static str {
+    match l {
+        Sites::Desktop => "sites",
+        Sites::Lite => "sites-lite",
+        Sites::Ads => "sites-ads",
+    }
+}
+
+/// Puts a site in a list, or takes it out.
+pub fn list_site(all: &mut Vec<String>, site: &str, on: bool) {
+    all.retain(|s| s != site);
+    if on && !site.is_empty() {
+        all.insert(0, site.to_string());
+        all.truncate(SITES_MAX);
+    }
 }
 
 fn cut(s: &str, max: usize) -> String {
@@ -98,12 +116,15 @@ impl Store {
             })
             .filter(|m| is_web(&m.url))
             .collect();
-        let wide = read("sites").lines().map(unesc).take(SITES_MAX).collect();
+        let sites = Sites::ALL.map(|l| {
+            let all = read(sites_file(l));
+            all.lines().map(unesc).take(SITES_MAX).collect()
+        });
         Store {
             dir: Some(dir),
             visits,
             marks,
-            wide,
+            sites,
         }
     }
 
@@ -142,20 +163,16 @@ impl Store {
         }
     }
 
-    pub fn wide(&self) -> &[String] {
-        &self.wide
+    pub fn sites(&self, l: Sites) -> &[String] {
+        &self.sites[l as usize]
     }
 
-    /// A site's layout: as on a computer, or for a phone.
-    pub fn set_wide(&mut self, site: &str, on: bool) {
-        self.wide.retain(|s| s != site);
-        if on && !site.is_empty() {
-            self.wide.insert(0, site.to_string());
-            self.wide.truncate(SITES_MAX);
-        }
+    pub fn set_site(&mut self, l: Sites, site: &str, on: bool) {
+        let all = &mut self.sites[l as usize];
+        list_site(all, site, on);
         if let Some(d) = &self.dir {
-            let text: String = self.wide.iter().map(|s| esc(s) + "\n").collect();
-            write(&d.join("sites"), &text);
+            let text: String = all.iter().map(|s| esc(s) + "\n").collect();
+            write(&d.join(sites_file(l)), &text);
         }
     }
 
@@ -346,12 +363,15 @@ mod tests {
             tab(2, "https://secret.org/", true),
             tab(3, "", false),
         ]);
-        s.set_wide("b.org", true);
-        s.set_wide("a.org", true);
-        s.set_wide("b.org", false);
+        s.set_site(Sites::Desktop, "b.org", true);
+        s.set_site(Sites::Desktop, "a.org", true);
+        s.set_site(Sites::Desktop, "b.org", false);
+        s.set_site(Sites::Lite, "b.org", true);
         let s = Store::load(d.clone());
         assert_eq!(s.tabs(), [tab(1, "https://a.org/", false)]);
-        assert_eq!(s.wide(), ["a.org"]);
+        assert_eq!(s.sites(Sites::Desktop), ["a.org"]);
+        assert_eq!(s.sites(Sites::Lite), ["b.org"]);
+        assert!(s.sites(Sites::Ads).is_empty());
         let raw = std::fs::read_to_string(d.join("tabs")).unwrap();
         assert!(!raw.contains("secret"));
     }

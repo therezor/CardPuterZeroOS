@@ -41,8 +41,15 @@ int main(int argc, char **argv)
 
     // What a page leaves behind is for this user alone.
     umask(077);
+    // Short of memory, the kernel takes a page before anything else.
+    if (FILE *f = fopen("/proc/self/oom_score_adj", "w")) {
+        fputs("800", f);
+        fclose(f);
+    }
     webd::Web web(link, ring);
-    if (!web.start(argc > 2 ? argv[1] : nullptr, argc > 2 ? argv[2] : nullptr)) {
+    const char *lib = getenv("GH0ST_WEB_LIB");
+    if (!web.start(argc > 2 ? argv[1] : nullptr, argc > 2 ? argv[2] : nullptr,
+                   lib && *lib ? lib : "/usr/lib/gh0st-browser")) {
         fprintf(stderr, "gh0st-webd: no display\n");
         return 1;
     }
