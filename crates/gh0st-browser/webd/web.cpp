@@ -719,9 +719,11 @@ void Web::styles()
     // The app draws where the page is. WebKit's bars fade for seconds, a
     // frame at a time.
     std::string s = "*{scrollbar-width:none!important}";
+    // Columns of it would each be a screen wide too. Laying those out is a
+    // quarter of the work on a long page.
     if (wrap)
         s += "@media(min-width:" + std::to_string(w * WIDE - 1) +
-             "px){p,li,dt,dd,blockquote,figcaption,h1,h2,h3,h4,h5,h6{max-width:" +
+             "px){*{columns:auto!important}p,li,dt,dd,blockquote,figcaption,h1,h2,h3,h4,h5,h6{max-width:" +
              std::to_string(w - SIDES) + "px!important}}";
     webkit_user_content_manager_remove_all_style_sheets(content);
     WebKitUserStyleSheet *css = webkit_user_style_sheet_new(
