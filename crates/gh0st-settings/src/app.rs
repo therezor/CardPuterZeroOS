@@ -490,6 +490,12 @@ impl Settings {
                         .unwrap_or("")
                         .to_string(),
                     background: apps::runs_behind(&config, &a.file, a.entry.background),
+                    autostart: apps::autostart(
+                        &config,
+                        &a.file,
+                        a.entry.background,
+                        a.entry.autostart,
+                    ),
                     pinned: pins.contains(&a.file),
                     folder: apps::folder(&config, &a.file),
                     file: a.file,
@@ -897,6 +903,16 @@ impl Settings {
                 cx.settings().set_bool(&apps::background_key(file), on);
                 if on {
                     cx.toast("Runs on when you leave it; it may draw over the screen");
+                }
+            }
+            Setting::AppAutostart(file) => {
+                if !self.app(file).is_some_and(|a| a.background) {
+                    return;
+                }
+                let on = !self.app(file).is_some_and(|a| a.autostart);
+                cx.settings().set_bool(&apps::autostart_key(file), on);
+                if on {
+                    cx.toast("Starts behind home at boot and when installed");
                 }
             }
             // Root's list, behind the password: no program of the user can

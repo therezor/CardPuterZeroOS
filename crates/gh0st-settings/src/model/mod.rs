@@ -90,6 +90,7 @@ pub enum Setting {
     AppShown(String),
     AppIcon(String),
     AppBackground(String),
+    AppAutostart(String),
     AppPinned(String),
     /// The app's sandbox, and what it may reach there.
     AppIsolate(String),

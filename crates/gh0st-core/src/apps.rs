@@ -351,6 +351,23 @@ pub fn background_key(file: &str) -> String {
     app_key(file, "background")
 }
 
+/// Whether the shell starts the app behind home at boot and when installed:
+/// only an app allowed to run behind can. The user's choice in Settings >
+/// Apps, else what the app declares (`X-Gh0st-Autostart`).
+pub fn autostart(
+    c: &crate::config::Config,
+    file: &str,
+    declared_background: bool,
+    declared: bool,
+) -> bool {
+    runs_behind(c, file, declared_background)
+        && c.get_bool(&autostart_key(file)).unwrap_or(declared)
+}
+
+pub fn autostart_key(file: &str) -> String {
+    app_key(file, "autostart")
+}
+
 /// The home folder the user put the app in (Settings > Apps). Empty: none.
 pub fn folder(c: &crate::config::Config, file: &str) -> String {
     c.get_str(&folder_key(file))
@@ -956,6 +973,21 @@ mod tests {
             app_key("music.desktop", "icon"),
             "gh0st.app.music_desktop.icon"
         );
+    }
+
+    #[test]
+    fn autostart_needs_background_and_the_user_wins() {
+        let mut c = Config::default();
+        assert!(!autostart(&c, "a.desktop", false, true));
+        assert!(autostart(&c, "a.desktop", true, true));
+        assert!(!autostart(&c, "a.desktop", true, false));
+        c.set_bool(&background_key("a.desktop"), true);
+        assert!(autostart(&c, "a.desktop", false, true));
+        c.set_bool(&autostart_key("a.desktop"), false);
+        assert!(!autostart(&c, "a.desktop", true, true));
+        c.set_bool(&background_key("a.desktop"), false);
+        c.set_bool(&autostart_key("a.desktop"), true);
+        assert!(!autostart(&c, "a.desktop", true, true));
     }
 
     #[test]

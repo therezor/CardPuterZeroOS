@@ -57,7 +57,7 @@ use gh0st_ui::toast::Toast;
 use gh0st_ui::wallpaper;
 use gh0st_ui::widgets::{self, BarSpot, Battery, Status, Visual};
 use gh0st_ui::{Canvas, Rect, snapshot};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::os::fd::{AsRawFd, RawFd};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -557,6 +557,11 @@ struct Shell {
     /// The power dialog over home.
     power: Option<Power>,
     rescan_at: Option<u64>,
+    /// Apps closed since this shell started: autostart waits for the next
+    /// start rather than bringing them back at once.
+    autostart_closed: HashSet<String>,
+    /// Check autostart apps after the first frame or an app list change.
+    autostart_due: bool,
     sampler: Sampler,
     /// Next read of the switcher's figures.
     stats_at: Option<u64>,
@@ -843,6 +848,8 @@ impl Shell {
             esc_hold: HeldKey::default(),
             power: None,
             rescan_at: None,
+            autostart_closed: HashSet::new(),
+            autostart_due: true,
             sampler: Sampler::default(),
             stats_at: None,
             debug: std::env::var("GH0ST_LOG").is_ok_and(|v| v == "debug"),
@@ -2235,6 +2242,9 @@ impl Shell {
             })
             .collect();
         self.apps = apps;
+        let files: HashSet<String> = self.apps.iter().map(|a| a.file.clone()).collect();
+        self.autostart_closed.retain(|id| files.contains(id));
+        self.autostart_due = true;
         let live: std::collections::HashSet<&PathBuf> = self
             .apps
             .iter()
@@ -2367,6 +2377,10 @@ impl Shell {
             let now = rt::now_ms();
             self.sync_cursor(now);
             self.sync_swipe(now, false);
+            if self.autostart_due && !self.first_frame {
+                self.autostart_due = false;
+                self.autostart_apps();
+            }
             let app = self.app_front();
             // Not while an app is about to come back: it would flash. The
             // unlock's slide draws the app's own last frame, so it may.
@@ -2721,6 +2735,11 @@ impl Shell {
         for t in &gone {
             if self.debug {
                 eprintln!("gh0st shell: {} closed at {}", t.name, now - self.t0);
+            }
+            if self.apps.iter().find(|a| a.file == t.id).is_some_and(|a| {
+                apps::autostart(&self.config, &a.file, a.entry.background, a.entry.autostart)
+            }) {
+                self.autostart_closed.insert(t.id.clone());
             }
             if let Some(c) = &self.cgroups {
                 c.remove(t.id.strip_suffix(".desktop").unwrap_or(&t.id));
@@ -3823,6 +3842,7 @@ impl Shell {
                     continue;
                 }
                 match m.first().map(String::as_str) {
+                    Some("paused") => t.quiet = true,
                     Some("hello") => {
                         t.linked = true;
                         // Its word wins over its `.desktop` file's.
@@ -6310,6 +6330,16 @@ impl Shell {
     /// Starts `app` in front. The shell lets go of the panel and keyboard
     /// until the app is paused or gone.
     fn launch(&mut self, app: &App, files: &[PathBuf]) {
+        self.launch_inner(app, files, false);
+    }
+
+    /// Starts `app` behind the shell for autostart, paused on the link so
+    /// it keeps working without drawing over home.
+    fn launch_background(&mut self, app: &App) {
+        self.launch_inner(app, &[], true);
+    }
+
+    fn launch_inner(&mut self, app: &App, files: &[PathBuf], hidden: bool) {
         // Built on an SDK newer than this shell: it would expect a link
         // this shell can't speak.
         let Some(speaks) = link::for_sdk(app.entry.sdk) else {
@@ -6319,13 +6349,17 @@ impl Shell {
                 app.entry.sdk.unwrap_or_default(),
                 link::SDK
             );
-            self.sound(Sound::Error);
-            self.toast(format!("{} needs a newer Gh0st OS", app.entry.name));
+            if !hidden {
+                self.sound(Sound::Error);
+                self.toast(format!("{} needs a newer Gh0st OS", app.entry.name));
+            }
             return;
         };
-        self.power = None;
-        self.esc_hold.cancel();
-        self.tab_down = None;
+        if !hidden {
+            self.power = None;
+            self.esc_hold.cancel();
+            self.tab_down = None;
+        }
         let argv = child::argv(app, &self.terminal, files);
         let stem = app.id().to_string();
         // Read now, not from the copy the shell keeps: a grant changed by
@@ -6335,7 +6369,11 @@ impl Shell {
         // What it declares and the user hasn't answered: ask, and open it
         // after. Outside a sandbox there is nothing to give.
         let once = self.grant_once.take_if(|f| *f == app.file).is_some();
-        if iso.sandbox && !once && !apps::to_ask(&fresh, app).is_empty() {
+        let needs = apps::to_ask(&fresh, app);
+        if hidden && !needs.is_empty() {
+            return;
+        }
+        if iso.sandbox && !once && !needs.is_empty() {
             let origin = Origin::Launch(app.file.clone());
             if !self.prompts.has(&origin) {
                 self.asking_launch = Some((app.clone(), files.to_vec()));
@@ -6379,8 +6417,10 @@ impl Shell {
                     }
                     Err(e) => {
                         eprintln!("gh0st shell: app keyboard: {e}");
-                        self.sound(Sound::Error);
-                        self.toast(format!("Couldn't open {}: no keyboard", app.entry.name));
+                        if !hidden {
+                            self.sound(Sound::Error);
+                            self.toast(format!("Couldn't open {}: no keyboard", app.entry.name));
+                        }
                         return;
                     }
                 }
@@ -6402,8 +6442,11 @@ impl Shell {
             {
                 Some(a) => a,
                 None => {
-                    self.sound(Sound::Error);
-                    self.toast(format!("Couldn't open {}: no sandbox", app.entry.name));
+                    eprintln!("gh0st shell: {}: no sandbox", app.entry.name);
+                    if !hidden {
+                        self.sound(Sound::Error);
+                        self.toast(format!("Couldn't open {}: no sandbox", app.entry.name));
+                    }
                     return;
                 }
             }
@@ -6418,6 +6461,9 @@ impl Shell {
         // Pulse reports the pid inside a sandbox; `gh0st audio` finds the
         // app's streams by this instead.
         let mut env = vec![("PULSE_PROP", format!("gh0st.app={stem}"))];
+        if hidden {
+            env.push(("GH0ST_START_PAUSED", "1".to_string()));
+        }
         // Outside a sandbox an input method's bridge comes as inside one:
         // only to an app granted it.
         if !sandboxed && iso.grants.input {
@@ -6453,8 +6499,10 @@ impl Shell {
         // An app with a keyboard of its own never sees the device's: the
         // shell keeps it. Any other may read it until its `hello` says it
         // takes keys from the shell.
-        self.input.grab(keyboard.is_some());
-        self.display.suspend();
+        if !hidden {
+            self.input.grab(keyboard.is_some());
+            self.display.suspend();
+        }
         let (link, app_end) = match Link::pair() {
             Ok((l, a)) => (Some(l), Some(a)),
             Err(_) => (None, None),
@@ -6471,10 +6519,17 @@ impl Shell {
         if let Some(l) = &link {
             let m = self.hello(speaks);
             l.send(&m.iter().map(String::as_str).collect::<Vec<_>>());
+            if hidden {
+                l.send(&["pause"]);
+            }
         }
         let pgid = match spawned {
             Ok(p) => p,
             Err(e) => {
+                if hidden {
+                    eprintln!("gh0st shell: couldn't start {}: {e}", app.entry.name);
+                    return;
+                }
                 self.display.resume();
                 self.full_flush = true;
                 self.sync_grab();
@@ -6497,7 +6552,11 @@ impl Shell {
             icon,
             pgid,
             cgroup: cgroup.clone(),
-            state: tasks::State::Front,
+            state: if hidden {
+                tasks::State::Background
+            } else {
+                tasks::State::Front
+            },
             leader_done: false,
             pixels: None,
             used: now,
@@ -6506,9 +6565,9 @@ impl Shell {
             linked: false,
             link_v: 0,
             sdk: app.entry.sdk,
-            background: app.entry.background,
+            background: app.entry.background || hidden,
             quiet: false,
-            told_pause: false,
+            told_pause: hidden,
             awake: false,
             inhibited: false,
             keeps_on: false,
@@ -6523,8 +6582,30 @@ impl Shell {
             takes_keys: false,
             keyboard,
         });
-        self.esc = EscHold::default();
-        self.toast = None;
+        if !hidden {
+            self.esc = EscHold::default();
+            self.toast = None;
+        }
+    }
+
+    /// Starts every enabled autostart app that is not running and was not
+    /// closed since this shell started. Only apps allowed to run behind.
+    fn autostart_apps(&mut self) {
+        let apps: Vec<App> = self
+            .apps
+            .iter()
+            .filter(|a| {
+                apps::autostart(&self.config, &a.file, a.entry.background, a.entry.autostart)
+                    && self.tasks.get(&a.file).is_none()
+                    && !self.autostart_closed.contains(&a.file)
+            })
+            .cloned()
+            .collect();
+        for app in apps {
+            if self.tasks.get(&app.file).is_none() {
+                self.launch_background(&app);
+            }
+        }
     }
 
     /// The app in front asked to step back (`leave`): it is parked as Fn+Tab

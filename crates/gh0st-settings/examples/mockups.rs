@@ -87,6 +87,7 @@ fn sample_state() -> State {
         shown,
         icon: String::new(),
         background: file == "music.desktop",
+        autostart: file == "music.desktop",
         pinned: matches!(file, "files.desktop" | "camera.desktop"),
         folder: if file == "music.desktop" {
             "Media".into()

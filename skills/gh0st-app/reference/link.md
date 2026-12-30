@@ -109,6 +109,11 @@ An app with `X-Gh0st-Background=true` that answers `hello` keeps running
 behind. It must then really stop drawing on `pause`, or it draws over the
 app in front.
 
+A background app with `X-Gh0st-Autostart=true` starts behind home at boot and
+when installed, paused on the link, until the user opens or closes it. The
+shell sets `GH0ST_START_PAUSED=1` for SDK apps; a raw app gets `pause` right
+after `hello`.
+
 ## Advanced, for apps that need them
 
 - **`keys`**: answer `hello 5 keys` and the shell sends each key as
