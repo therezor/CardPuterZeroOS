@@ -85,9 +85,10 @@ pub enum Cmd {
     Desktop(bool),
     /// The whole width of a desktop page, or one to one around a place.
     Look(Option<(i32, i32)>),
-    /// An open field's whole text.
+    /// An open field's whole text, and how many times it has been sent.
     Set {
         id: u32,
+        rev: u32,
         text: String,
     },
     /// Enter in the open field.
@@ -152,12 +153,20 @@ impl Cmd {
             Cmd::Desktop(d) => one(vec![s("desktop"), on(*d)]),
             Cmd::Look(None) => one(vec![s("look"), s("all")]),
             Cmd::Look(Some((x, y))) => one(vec![s("look"), s("in"), x.to_string(), y.to_string()]),
-            Cmd::Set { id, text } => {
+            Cmd::Set { id, rev, text } => {
                 let p = parts(text);
                 let last = p.len() - 1;
                 p.iter()
                     .enumerate()
-                    .map(|(i, t)| vec![s("set"), id.to_string(), on(i < last), esc(t)])
+                    .map(|(i, t)| {
+                        vec![
+                            s("set"),
+                            id.to_string(),
+                            rev.to_string(),
+                            on(i < last),
+                            esc(t),
+                        ]
+                    })
                     .collect()
             }
             Cmd::Go(id) => one(vec![s("go"), id.to_string()]),
@@ -201,7 +210,8 @@ impl Cmd {
             }),
             "set" => Cmd::Set {
                 id: id(1)?,
-                text: unesc(f.get(3)?),
+                rev: id(2)?,
+                text: unesc(f.get(4)?),
             },
             "go" => Cmd::Go(id(1)?),
             "next" => Cmd::Next(id(1)?),
@@ -212,7 +222,7 @@ impl Cmd {
             "quit" => Cmd::Quit,
             _ => return None,
         };
-        let more = matches!(c, Cmd::Set { .. }) && yes(2);
+        let more = matches!(c, Cmd::Set { .. }) && yes(3);
         Some((c, more))
     }
 }
@@ -381,9 +391,11 @@ pub enum Event {
     /// The answer to `Jump`: what is there, or nothing that way.
     Spot(Option<(Spot, Place)>),
     Field(Field),
-    /// A field's text, as the page has it. `more` parts follow.
+    /// A field's text as the page has it, after the app's `rev`th. `more`
+    /// parts follow.
     Value {
         id: u32,
+        rev: u32,
         more: bool,
         text: String,
     },
@@ -436,9 +448,18 @@ impl Event {
                 v.push(esc(&f.hint));
                 v
             }
-            Event::Value { id, more, text } => {
-                vec![s("value"), id.to_string(), on(*more), esc(text)]
-            }
+            Event::Value {
+                id,
+                rev,
+                more,
+                text,
+            } => vec![
+                s("value"),
+                id.to_string(),
+                rev.to_string(),
+                on(*more),
+                esc(text),
+            ],
             Event::Gone(id) => vec![s("gone"), id.to_string()],
             Event::Secure(b) => vec![s("secure"), on(*b)],
             Event::Crashed { memory } => vec![s("crashed"), on(*memory)],
@@ -502,8 +523,9 @@ impl Event {
             }),
             "value" => Event::Value {
                 id: id(1)?,
-                more: yes(2),
-                text: text(3).unwrap_or_default(),
+                rev: id(2)?,
+                more: yes(3),
+                text: text(4).unwrap_or_default(),
             },
             "gone" => Event::Gone(id(1)?),
             "secure" => Event::Secure(yes(1)),
@@ -513,13 +535,14 @@ impl Event {
     }
 
     /// The packets that carry a field's text: the fake helper's side.
-    pub fn values(id: u32, text: &str) -> Vec<Event> {
+    pub fn values(id: u32, rev: u32, text: &str) -> Vec<Event> {
         let p = parts(text);
         let last = p.len() - 1;
         p.iter()
             .enumerate()
             .map(|(i, t)| Event::Value {
                 id,
+                rev,
                 more: i < last,
                 text: t.to_string(),
             })
@@ -566,6 +589,12 @@ mod tests {
                 more: true,
                 at,
             }),
+            Event::Value {
+                id: 3,
+                rev: 2,
+                more: false,
+                text: "4 5".into(),
+            },
             Event::Gone(3),
             Event::Secure(true),
             Event::Crashed { memory: true },
@@ -598,6 +627,7 @@ mod tests {
             Cmd::Look(Some((9, 8))),
             Cmd::Set {
                 id: 2,
+                rev: 5,
                 text: "a\tb".into(),
             },
             Cmd::Go(2),
@@ -647,6 +677,7 @@ mod tests {
         let text = "caf\u{e9}\t\n%".repeat(400);
         let cmd = Cmd::Set {
             id: 7,
+            rev: 1,
             text: text.clone(),
         };
         let p = cmd.packets();
@@ -654,9 +685,9 @@ mod tests {
         for f in &p {
             assert!(f.join("\t").len() <= gh0st_core::link::MAX);
         }
-        let back: String = p.iter().map(|f| unesc(&f[3])).collect();
+        let back: String = p.iter().map(|f| unesc(&f[4])).collect();
         assert_eq!(back, text);
-        assert!(p[..p.len() - 1].iter().all(|f| f[2] == "1"));
-        assert_eq!(p[p.len() - 1][2], "0");
+        assert!(p[..p.len() - 1].iter().all(|f| f[3] == "1"));
+        assert_eq!(p[p.len() - 1][3], "0");
     }
 }

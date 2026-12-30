@@ -1,0 +1,6 @@
+<!doctype html><meta name=viewport content="width=device-width"><title>Framed</title>
+<body style="margin:0"><iframe id=other width=318 height=120></iframe><p style="height:400px">Tall</p>
+<script>
+document.getElementById('other').src = `http://127.0.0.1:${+location.port + 1}/frame.html`;
+onmessage = e => { document.title = e.data; };
+</script>

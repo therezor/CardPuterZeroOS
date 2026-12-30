@@ -83,6 +83,8 @@ struct Typing {
     long: TextArea,
     /// A text still coming in parts.
     parts: String,
+    /// How many times the text went to the page.
+    rev: u32,
 }
 
 impl Typing {
@@ -98,6 +100,7 @@ impl Typing {
             line,
             long: TextArea::new(),
             parts: String::new(),
+            rev: 0,
         }
     }
 
@@ -110,6 +113,16 @@ impl Typing {
             self.long.text()
         } else {
             self.line.text()
+        }
+    }
+
+    /// The text for the page, counted.
+    fn sent(&mut self) -> Cmd {
+        self.rev += 1;
+        Cmd::Set {
+            id: self.field.id,
+            rev: self.rev,
+            text: self.text().to_string(),
         }
     }
 
@@ -150,6 +163,8 @@ pub struct Browser {
     doc: Doc,
     px: Picture,
     cursor: Cursor,
+    /// A mouse points, and the system draws its pointer.
+    mouse: bool,
     /// The link or field a jump landed on, drawn with a ring.
     spot: Option<(Spot, Place)>,
     /// Jumps the page hasn't answered.
@@ -200,6 +215,7 @@ impl Browser {
             doc: Doc::default(),
             px: Picture::default(),
             cursor: Cursor::new(320, 170),
+            mouse: false,
             spot: None,
             jumps: VecDeque::new(),
             bars: true,
@@ -366,8 +382,8 @@ impl Browser {
         }
         if t.is_long() {
             if t.long.key(key) == Some(Edit::Changed) {
-                let text = t.long.text().to_string();
-                self.send(Cmd::Set { id, text });
+                let set = t.sent();
+                self.send(set);
             }
             return;
         }
@@ -390,8 +406,8 @@ impl Browser {
             }
             _ => match t.line.key(key) {
                 Some(Edit::Changed) => {
-                    let text = t.line.text().to_string();
-                    self.send(Cmd::Set { id, text });
+                    let set = t.sent();
+                    self.send(set);
                 }
                 Some(Edit::Submit) => {
                     self.send(Cmd::Go(id));
@@ -447,6 +463,16 @@ impl Browser {
     fn on_page(&self, cx: &Cx) -> (i32, i32) {
         let (x, y) = self.cursor.at();
         (x, (y - self.drop(cx.theme())).max(0))
+    }
+
+    /// A new page: the cursor waits at its top, so the first tap down
+    /// finds the first link.
+    fn arrive(&mut self, cx: &Cx) {
+        self.spot = None;
+        if !self.mouse && !self.cursor.any() {
+            let y = cx.theme().m.bar_h + cx.theme().m.margin_v;
+            self.cursor.put(self.screen.0 / 2, y);
+        }
     }
 
     /// The pointer to the middle of a place on the page.
@@ -506,6 +532,7 @@ impl Browser {
     }
 
     fn arrow(&mut self, d: Dir, cx: &mut Cx) {
+        self.mouse = false;
         if !self.cursor.press(d) || self.cursor.gliding() {
             return;
         }
@@ -618,14 +645,21 @@ impl Browser {
                 self.spot = None;
                 self.typing = Some(Typing::new(f));
             }
-            Event::Value { id, more, text } => {
+            Event::Value {
+                id,
+                rev,
+                more,
+                text,
+            } => {
                 if let Some(t) = &mut self.typing
                     && t.field.id == id
                 {
                     t.parts.push_str(&text);
                     if !more {
                         let s = std::mem::take(&mut t.parts);
-                        if !t.ready || t.text() != s {
+                        // An answer to an older text: a newer one is on
+                        // its way there.
+                        if !t.ready || (rev == t.rev && t.text() != s) {
                             t.set(&s);
                         }
                         t.ready = true;
@@ -637,7 +671,10 @@ impl Browser {
                     self.typing = None;
                 }
             }
-            Event::Secure(s) => self.doc.secure = s,
+            Event::Secure(s) => {
+                self.doc.secure = s;
+                self.arrive(cx);
+            }
             Event::Crashed { memory } => {
                 self.doc.crashed = Some(memory);
                 self.doc.load = None;
@@ -765,6 +802,9 @@ impl Browser {
             c.stroke_round_rect(r, t.m.radius_small + 1, t.c.accent);
             let r = Rect::new(r.x - 1, r.y - 1, r.w + 2, r.h + 2);
             c.stroke_round_rect(r, t.m.radius_small + 2, t.c.bg);
+            return;
+        }
+        if self.mouse && !self.overview {
             return;
         }
         let (x, y) = self.cursor.at();
@@ -1073,6 +1113,15 @@ impl Page for Browser {
         }
     }
 
+    /// Addresses the app was started with, or handed while it runs.
+    fn opened(&mut self, paths: &[PathBuf], cx: &mut Cx) {
+        let mut web = paths.iter().filter_map(|p| p.to_str());
+        if let Some(u) = web.rfind(|u| address::is_web(u)) {
+            let u = u.to_string();
+            self.open(&u, cx);
+        }
+    }
+
     fn key(&mut self, key: Key, cx: &mut Cx) {
         if self.view == View::Go {
             return self.go_key(key, cx);
@@ -1193,7 +1242,14 @@ impl Page for Browser {
         if self.view != View::Web || self.typing.is_some() || !self.shows() || e.target.is_some() {
             return false;
         }
+        self.mouse = true;
         match e.kind {
+            PointerKind::Move => {
+                self.cursor.put(e.x, e.y);
+                if self.overview {
+                    cx.redraw();
+                }
+            }
             PointerKind::Press => {
                 self.spot = None;
                 self.cursor.put(e.x, e.y);

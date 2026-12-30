@@ -457,7 +457,7 @@ impl Fake {
             more,
             at: self.place(r),
         }));
-        for e in Event::values(id, value) {
+        for e in Event::values(id, 0, value) {
             self.say(e);
         }
         self.field = Some((id, i));
@@ -541,7 +541,7 @@ impl Fake {
                 });
                 self.frame();
             }
-            Cmd::Set { id, text } => {
+            Cmd::Set { id, text, .. } => {
                 self.parts.push_str(&text);
                 if !more {
                     let text = std::mem::take(&mut self.parts);

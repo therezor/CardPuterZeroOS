@@ -1,0 +1,50 @@
+<!doctype html>
+<meta name=viewport content="width=device-width">
+<title>Check page</title>
+<style>
+body{margin:8px;font:16px sans-serif} header{position:sticky;top:0;background:#dde;height:24px}
+.over{position:relative}.over i{position:absolute;inset:0;background:#fcc8}
+input,textarea{display:block;width:280px;font:16px sans-serif;margin:4px 0}
+</style>
+<header>Sticky <a href="#menu">menu</a></header>
+<p>Text before a <a href="two.html">first link</a> and a <a href="#b">second</a>.</p>
+<p class=over><a href="#covered">covered link</a><i></i></p>
+<p><button onclick="say('button')">Button</button> <a href="#c" style="visibility:hidden">hidden</a>
+<x-shadow></x-shadow></p>
+<label>Name <input id=name placeholder="Your name"></label>
+<label for=mail>Mail</label><input id=mail type=email>
+<label for=pin>Card number</label><input id=pin inputmode=numeric>
+<form onsubmit="say('sent '+q.value);return false"><input id=q name=q aria-label="Search here"></form>
+<div id=pick hidden></div>
+<label for=long>Comment</label><textarea id=long rows=3>one
+two</textarea>
+<div id=rich contenteditable=true aria-label="Rich text">rich</div>
+<iframe id=other width=300 height=90></iframe>
+<p id=log>log:</p>
+<p style="height:500px">Tall</p>
+<p><a href="#end">last link</a></p>
+<script>
+const say = s => { document.title = s; log.textContent += ' ' + s; };
+customElements.define('x-shadow', class extends HTMLElement {
+    constructor() { super(); this.attachShadow({mode: 'open'}).innerHTML = '<a href="#shadow">in shadow</a>'; }
+});
+document.getElementById('other').src = `http://127.0.0.1:${+location.port + 1}/frame.html`;
+// As React does: the page's own setter hides writes that skip it.
+const own = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+let seen = '';
+Object.defineProperty(document.getElementById('name'), 'value', {
+    get() { return own.get.call(this); },
+    set(v) { seen = v; own.set.call(this, v); },
+});
+document.getElementById('name').addEventListener('input', e => {
+    const v = own.get.call(e.target);
+    if (v !== seen) { seen = v; say('name=' + v + (e.isTrusted ? '' : ' untrusted')); }
+});
+// A card number gets its spaces as it is typed.
+pin.addEventListener('input', () => { pin.value = pin.value.replace(/\D/g, '').replace(/(.{4})(?=.)/g, '$1 '); });
+long.addEventListener('input', () => say('long=' + JSON.stringify(long.value)));
+rich.addEventListener('input', () => say('rich=' + JSON.stringify(rich.innerText)));
+mail.addEventListener('input', () => say('mail=' + mail.value));
+// The page takes the focus by itself: nothing may open.
+setTimeout(() => q.focus(), 300);
+</script>
