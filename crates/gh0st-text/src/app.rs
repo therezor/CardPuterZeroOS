@@ -3202,7 +3202,8 @@ impl Page for Editor {
                                 Glyph::Control(_) => "\u{b7}",
                             };
                             if !s.is_empty() {
-                                font.draw(c, x, y + look.base, s, color);
+                                let cell = Rect::new(x, y, w, look.ch);
+                                look.draw_in(c, font, cell, s, color);
                             }
                         }
                     }

@@ -1,9 +1,11 @@
 //! Text. The faces are baked by `build.rs` into 4-bit coverage tables. A glyph
-//! the tables lack (CJK and emoji) is drawn from an outline font loaded the
-//! first time one appears, with a small bounded cache.
+//! the tables lack (CJK, mostly) is drawn from an outline font loaded the first
+//! time one appears, with a small bounded cache. Emoji are pictures
+//! (`emoji.rs`).
 
 use crate::canvas::{Canvas, Mask4};
 use crate::color::Color;
+use crate::emoji::{self, Part, Picture, Unit, units};
 use crate::geom::Rect;
 
 #[derive(Clone, Copy, Debug)]
@@ -49,12 +51,8 @@ pub type Font = &'static BakedFont;
 
 const ELLIPSIS: char = '\u{2026}';
 
-fn ignorable(ch: char) -> bool {
-    matches!(
-        ch,
-        '\u{200b}' | '\u{200c}' | '\u{200d}' | '\u{2060}' | '\u{fe0e}' | '\u{fe0f}'
-    )
-}
+/// An emoji's side to the em: a little over the capitals, as phones set it.
+const EMOJI_EM: f32 = 1.08;
 
 impl BakedFont {
     fn find(&self, cp: u32) -> Option<&Glyph> {
@@ -76,26 +74,64 @@ impl BakedFont {
         self.find(ch as u32).is_some()
     }
 
-    /// Whether all of `s` draws as text, not as boxes: baked, or from the
-    /// CJK font when the device has one. Checking may load that font.
+    /// Whether all of `s` draws, with no boxes: baked, from the CJK font or
+    /// an emoji's picture, when the device has them. Checking may load both.
     pub fn drawable(&self, s: &str) -> bool {
-        s.chars().all(|c| {
+        let char = |c: char| {
             c.is_whitespace()
-                || ignorable(c)
+                || emoji::unseen(c)
                 || self.has(c)
                 || fallback::advance(c, self.em).is_some()
+                || emoji::picture_of(c).is_some()
+        };
+        units(s).all(|(_, u)| match u {
+            Unit::Char(c) => char(c),
+            Unit::Emoji(seq) => {
+                let mut all = true;
+                emoji::parts(seq, |p| {
+                    all &= match p {
+                        Part::Picture(_) => true,
+                        Part::Char(c) => char(c),
+                    }
+                });
+                all
+            }
         })
     }
 
-    /// Advance of one char in 1/64 px.
-    pub(crate) fn advance(&self, ch: char) -> u32 {
-        if ignorable(ch) {
+    /// Advance of one unit in 1/64 px.
+    pub(crate) fn advance(&self, u: Unit) -> u32 {
+        match u {
+            Unit::Char(ch) => self.char_advance(ch),
+            Unit::Emoji(seq) => {
+                let mut adv = 0;
+                emoji::parts(seq, |p| {
+                    adv += match p {
+                        Part::Picture(_) => picture_advance(self.picture_size()),
+                        Part::Char(ch) => self.char_advance(ch),
+                    }
+                });
+                adv
+            }
+        }
+    }
+
+    fn char_advance(&self, ch: char) -> u32 {
+        if let Some(g) = self.find(ch as u32) {
+            return g.adv as u32;
+        }
+        if emoji::unseen(ch) {
             return 0;
         }
-        match self.find(ch as u32) {
-            Some(g) => g.adv as u32,
-            None => fallback::advance(ch, self.em).unwrap_or(self.tofu_advance()),
-        }
+        fallback::advance(ch, self.em)
+            .or_else(|| emoji::picture_of(ch).map(|_| picture_advance(self.picture_size())))
+            .unwrap_or(self.tofu_advance())
+    }
+
+    /// An emoji's side in px: never taller than the line.
+    pub(crate) fn picture_size(&self) -> i32 {
+        let side = (self.em * EMOJI_EM).round() as i32;
+        side.min(self.ascent - self.descent).max(1)
     }
 
     fn tofu_advance(&self) -> u32 {
@@ -103,7 +139,7 @@ impl BakedFont {
     }
 
     pub fn measure(&self, s: &str) -> i32 {
-        let sum: u32 = s.chars().map(|c| self.advance(c)).sum();
+        let sum: u32 = units(s).map(|(_, u)| self.advance(u)).sum();
         ((sum + 32) >> 6) as i32
     }
 
@@ -128,19 +164,59 @@ impl BakedFont {
 
     /// Draws `s` with its baseline at `y`. Returns the x where the text ends.
     pub fn draw(&self, c: &mut Canvas, x: i32, y: i32, s: &str, color: Color) -> i32 {
-        crate::lint::drawn(self, y, s);
-        let mut pen: u32 = 0;
-        for ch in s.chars() {
-            let px = x + ((pen + 32) >> 6) as i32;
-            pen += self.draw_char(c, px, y, ch, color);
-        }
-        x + ((pen + 32) >> 6) as i32
+        self.draw_sized(c, x, y, s, self.picture_size(), color)
     }
 
-    fn draw_char(&self, c: &mut Canvas, x: i32, y: i32, ch: char, color: Color) -> u32 {
-        if ignorable(ch) {
-            return 0;
+    /// [`draw`](BakedFont::draw), with emoji `side` px wide.
+    pub(crate) fn draw_sized(
+        &self,
+        c: &mut Canvas,
+        x: i32,
+        y: i32,
+        s: &str,
+        side: i32,
+        color: Color,
+    ) -> i32 {
+        crate::lint::drawn(self, y, s);
+        let mut pen: u32 = 0;
+        let at = |pen: u32| x + ((pen + 32) >> 6) as i32;
+        for (_, u) in units(s) {
+            match u {
+                Unit::Char(ch) => pen += self.draw_char(c, at(pen), y, ch, side, color),
+                Unit::Emoji(seq) => emoji::parts(seq, |p| {
+                    pen += match p {
+                        Part::Picture(p) => self.draw_picture(c, at(pen), y, p, side, color),
+                        Part::Char(ch) => self.draw_char(c, at(pen), y, ch, side, color),
+                    }
+                }),
+            }
         }
+        at(pen)
+    }
+
+    /// Centred on the capitals, inside the line.
+    fn draw_picture(
+        &self,
+        c: &mut Canvas,
+        x: i32,
+        y: i32,
+        p: Picture,
+        side: i32,
+        color: Color,
+    ) -> u32 {
+        if let Some(img) = p.at(side) {
+            let lowest = -self.descent - side;
+            let top = y + (-(self.cap() + side) / 2).min(lowest).max(-self.ascent);
+            if p.sign {
+                c.mask8(x, top, img.w, img.h, &img.alpha, color);
+            } else {
+                c.image(x, top, &img);
+            }
+        }
+        picture_advance(side)
+    }
+
+    fn draw_char(&self, c: &mut Canvas, x: i32, y: i32, ch: char, side: i32, color: Color) -> u32 {
         if let Some(g) = self.find(ch as u32) {
             if g.w > 0 {
                 let m = Mask4 {
@@ -153,8 +229,14 @@ impl BakedFont {
             }
             return g.adv as u32;
         }
+        if emoji::unseen(ch) {
+            return 0;
+        }
         if let Some(adv) = fallback::draw(c, x, y, ch, self.em, color) {
             return adv;
+        }
+        if let Some(p) = emoji::picture_of(ch) {
+            return self.draw_picture(c, x, y, p, side, color);
         }
         let w = ((self.tofu_advance() >> 6) as i32 - 2).max(3);
         let h = self.cap();
@@ -191,13 +273,16 @@ impl BakedFont {
         let max = (w.max(0) as u32) << 6;
         let mut lines = Vec::new();
         let (mut line, mut pen) = (String::new(), 0);
-        for ch in s.chars() {
-            let a = self.advance(ch);
+        for (_, u) in units(s) {
+            let a = self.advance(u);
             if pen + a > max && !line.is_empty() {
                 lines.push(std::mem::take(&mut line));
                 pen = 0;
             }
-            line.push(ch);
+            match u {
+                Unit::Char(ch) => line.push(ch),
+                Unit::Emoji(seq) => line.push_str(seq),
+            }
             pen += a;
         }
         lines.push(line);
@@ -241,24 +326,29 @@ impl BakedFont {
         if self.measure(s) <= max {
             return self.draw(c, x, y, s, color);
         }
-        let limit = ((max.max(0) as u32) << 6).saturating_sub(self.advance(ELLIPSIS));
+        let limit = ((max.max(0) as u32) << 6).saturating_sub(self.char_advance(ELLIPSIS));
         let mut pen = 0;
         let mut end = 0;
-        for (i, ch) in s.char_indices() {
-            let a = self.advance(ch);
+        for (i, u) in units(s) {
+            let a = self.advance(u);
             if pen + a > limit {
                 break;
             }
             pen += a;
-            end = i + ch.len_utf8();
+            end = i + u.len();
         }
         let x = self.draw(c, x, y, s[..end].trim_end(), color);
         self.draw(c, x, y, "\u{2026}", color)
     }
 }
 
+/// One px clear after it.
+fn picture_advance(side: i32) -> u32 {
+    (side as u32 + 1) * 64
+}
+
 #[cfg(feature = "cjk")]
-mod fallback {
+pub(crate) mod fallback {
     use super::*;
     use ab_glyph::{Font as _, FontRef, PxScale, ScaleFont, point};
     use std::cell::RefCell;
@@ -266,13 +356,7 @@ mod fallback {
     use std::rc::Rc;
 
     const CACHE_MAX: usize = 256;
-    const PACK_MAGIC: &[u8; 8] = b"GH0STEMJ";
-    const PACK_CANDIDATES: &[&str] = &["/usr/share/APPLaunch/share/emoji/twemoji.pack"];
-    const EMOJI_CANDIDATES: &[&str] = &[
-        "/usr/share/APPLaunch/share/font/NotoEmoji.ttf",
-        "/usr/share/fonts/truetype/gh0st/NotoEmoji.ttf",
-    ];
-    const CJK_CANDIDATES: &[&str] = &[
+    const CANDIDATES: &[&str] = &[
         "/usr/share/APPLaunch/share/font/NotoSansCJK-Regular.ttc",
         "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
     ];
@@ -289,22 +373,12 @@ mod fallback {
     #[derive(Default)]
     struct State {
         tried: bool,
-        fonts: Vec<FontRef<'static>>,
-        pack: Option<&'static [u8]>,
+        font: Option<FontRef<'static>>,
         cache: HashMap<(char, u32), Rc<Outline>>,
-        color_cache: HashMap<(u32, u32), Option<Rc<crate::image::Image>>>,
     }
 
     thread_local! {
         static STATE: RefCell<State> = RefCell::default();
-    }
-
-    fn ensure_loaded(s: &mut State) {
-        if !s.tried {
-            s.tried = true;
-            s.fonts = load();
-            s.pack = load_pack();
-        }
     }
 
     fn glyph(ch: char, em: f32) -> Option<Rc<Outline>> {
@@ -314,47 +388,44 @@ mod fallback {
             if let Some(o) = s.cache.get(&key) {
                 return Some(o.clone());
             }
-            ensure_loaded(&mut s);
-            let mut made = None;
-            for font in &s.fonts {
-                let id = font.glyph_id(ch);
-                if id.0 == 0 {
-                    continue;
-                }
-                let upem = font.units_per_em().unwrap_or(1000.0);
-                let scale = PxScale::from(em * font.height_unscaled() / upem);
-                let adv = (font.as_scaled(scale).h_advance(id) * 64.0).round() as u32;
-                let o = match font.outline_glyph(id.with_scale_and_position(scale, point(0.0, 0.0)))
-                {
-                    Some(ol) => {
-                        let b = ol.px_bounds();
-                        let (w, h) = (b.width() as i32, b.height() as i32);
-                        let mut alpha = vec![0u8; (w * h) as usize];
-                        ol.draw(|x, y, c| {
-                            alpha[(y as i32 * w + x as i32) as usize] = (c.min(1.0) * 255.0) as u8
-                        });
-                        Outline {
-                            w,
-                            h,
-                            left: b.min.x as i32,
-                            top: b.min.y as i32,
-                            adv,
-                            alpha,
-                        }
-                    }
-                    None => Outline {
-                        w: 0,
-                        h: 0,
-                        left: 0,
-                        top: 0,
-                        adv,
-                        alpha: Vec::new(),
-                    },
-                };
-                made = Some(o);
-                break;
+            if !s.tried {
+                s.tried = true;
+                s.font = load();
             }
-            let o = made?;
+            let font = s.font.as_ref()?;
+            let id = font.glyph_id(ch);
+            if id.0 == 0 {
+                return None;
+            }
+            let upem = font.units_per_em().unwrap_or(1000.0);
+            let scale = PxScale::from(em * font.height_unscaled() / upem);
+            let adv = (font.as_scaled(scale).h_advance(id) * 64.0).round() as u32;
+            let o = match font.outline_glyph(id.with_scale_and_position(scale, point(0.0, 0.0))) {
+                Some(ol) => {
+                    let b = ol.px_bounds();
+                    let (w, h) = (b.width() as i32, b.height() as i32);
+                    let mut alpha = vec![0u8; (w * h) as usize];
+                    ol.draw(|x, y, c| {
+                        alpha[(y as i32 * w + x as i32) as usize] = (c.min(1.0) * 255.0) as u8
+                    });
+                    Outline {
+                        w,
+                        h,
+                        left: b.min.x as i32,
+                        top: b.min.y as i32,
+                        adv,
+                        alpha,
+                    }
+                }
+                None => Outline {
+                    w: 0,
+                    h: 0,
+                    left: 0,
+                    top: 0,
+                    adv,
+                    alpha: Vec::new(),
+                },
+            };
             if s.cache.len() >= CACHE_MAX {
                 s.cache.clear();
             }
@@ -364,118 +435,20 @@ mod fallback {
         })
     }
 
-    /// Maps the font files rather than reading them: a CJK face is 19 MB, and
-    /// only the pages for the glyphs in use are ever read.
-    fn load() -> Vec<FontRef<'static>> {
-        let mut paths = Vec::new();
-        if let Ok(p) = std::env::var("GH0ST_EMOJI_FONT") {
-            paths.push(p);
-        }
-        paths.extend(EMOJI_CANDIDATES.iter().map(|p| (*p).to_string()));
-        #[cfg(debug_assertions)]
-        paths.push(
-            concat!(
-                env!("CARGO_MANIFEST_DIR"),
-                "/../../assets/fonts/NotoEmoji.ttf"
-            )
-            .to_string(),
-        );
-        if let Ok(p) = std::env::var("GH0ST_CJK_FONT") {
-            paths.push(p);
-        }
-        paths.extend(CJK_CANDIDATES.iter().map(|p| (*p).to_string()));
-        let mut out = Vec::new();
-        let mut seen = Vec::new();
-        for path in paths {
-            if seen.contains(&path) {
-                continue;
-            }
-            seen.push(path.clone());
-            let Some(data) = map(&path) else {
-                continue;
-            };
-            if let Ok(font) = FontRef::try_from_slice_and_index(data, 0) {
-                out.push(font);
-            }
-        }
-        out
+    /// Maps the font file rather than reading it: a CJK face is 19 MB, and only
+    /// the pages for the glyphs in use are ever read.
+    fn load() -> Option<FontRef<'static>> {
+        let env = std::env::var("GH0ST_CJK_FONT").ok();
+        let path = env
+            .iter()
+            .map(String::as_str)
+            .chain(CANDIDATES.iter().copied())
+            .find(|p| std::path::Path::new(p).exists())?;
+        let data = map(path)?;
+        FontRef::try_from_slice_and_index(data, 0).ok()
     }
 
-    fn load_pack() -> Option<&'static [u8]> {
-        let mut paths = Vec::new();
-        if let Ok(p) = std::env::var("GH0ST_EMOJI_PACK") {
-            paths.push(p);
-        }
-        paths.extend(PACK_CANDIDATES.iter().map(|p| (*p).to_string()));
-        #[cfg(debug_assertions)]
-        paths.push(
-            concat!(
-                env!("CARGO_MANIFEST_DIR"),
-                "/../../assets/emoji/twemoji.pack"
-            )
-            .to_string(),
-        );
-        for path in paths {
-            let Some(data) = map(&path) else {
-                continue;
-            };
-            if data.get(..8) != Some(PACK_MAGIC) || data.len() < 12 {
-                continue;
-            }
-            let count = u32::from_le_bytes(data.get(8..12)?.try_into().ok()?) as usize;
-            if count > 100_000 || 12 + count * 12 > data.len() {
-                continue;
-            }
-            return Some(data);
-        }
-        None
-    }
-
-    fn pack_png(pack: &'static [u8], cp: u32) -> Option<&'static [u8]> {
-        let count = u32::from_le_bytes(pack.get(8..12)?.try_into().ok()?) as usize;
-        let table = pack.get(12..12 + count * 12)?;
-        let (mut lo, mut hi) = (0usize, count);
-        while lo < hi {
-            let mid = (lo + hi) / 2;
-            let row = table.get(mid * 12..mid * 12 + 12)?;
-            let key = u32::from_le_bytes(row.get(0..4)?.try_into().ok()?);
-            if key == cp {
-                let off = u32::from_le_bytes(row.get(4..8)?.try_into().ok()?) as usize;
-                let len = u32::from_le_bytes(row.get(8..12)?.try_into().ok()?) as usize;
-                return pack.get(off..off.checked_add(len)?);
-            }
-            if key < cp {
-                lo = mid + 1;
-            } else {
-                hi = mid;
-            }
-        }
-        None
-    }
-
-    fn color_glyph(ch: char, em: f32) -> Option<Rc<crate::image::Image>> {
-        let size = (em * 1.08).round().clamp(10.0, 64.0) as u32;
-        STATE.with(|s| {
-            let mut s = s.borrow_mut();
-            let key = (ch as u32, size);
-            if let Some(got) = s.color_cache.get(&key) {
-                return got.clone();
-            }
-            ensure_loaded(&mut s);
-            let made = s
-                .pack
-                .and_then(|pack| pack_png(pack, ch as u32))
-                .and_then(|png| crate::image::Image::from_png(png, size).ok())
-                .map(Rc::new);
-            if s.color_cache.len() >= CACHE_MAX {
-                s.color_cache.clear();
-            }
-            s.color_cache.insert(key, made.clone());
-            made
-        })
-    }
-
-    fn map(path: &str) -> Option<&'static [u8]> {
+    pub(crate) fn map(path: &str) -> Option<&'static [u8]> {
         use std::os::fd::AsRawFd;
         let f = std::fs::File::open(path).ok()?;
         let len = f.metadata().ok()?.len() as usize;
@@ -498,18 +471,10 @@ mod fallback {
     }
 
     pub fn advance(ch: char, em: f32) -> Option<u32> {
-        if let Some(img) = color_glyph(ch, em) {
-            return Some((img.w as u32 + 1) * 64);
-        }
         glyph(ch, em).map(|o| o.adv)
     }
 
     pub fn draw(c: &mut Canvas, x: i32, y: i32, ch: char, em: f32, color: Color) -> Option<u32> {
-        if let Some(img) = color_glyph(ch, em) {
-            let top = 1 - img.h;
-            c.image(x, y + top, &img);
-            return Some((img.w as u32 + 1) * 64);
-        }
         let o = glyph(ch, em)?;
         if o.w > 0 {
             c.mask8(x + o.left, y + o.top, o.w, o.h, &o.alpha, color);
@@ -560,13 +525,58 @@ mod tests {
         assert_eq!(MONO_12.wrap_chars("", 28), [""]);
     }
 
+    /// The colours `s` leaves on a black canvas when drawn in `ink`.
+    #[cfg(feature = "cjk")]
+    fn colours(s: &str, ink: Color) -> std::collections::BTreeSet<Color> {
+        let mut c = Canvas::new(80, 30);
+        SANS_17.draw(&mut c, 4, 20, s, ink);
+        c.pixels().iter().copied().filter(|p| *p != 0).collect()
+    }
+
     #[cfg(feature = "cjk")]
     #[test]
-    fn emoji_comes_from_the_color_pack() {
+    fn an_emoji_is_a_picture_and_a_sign_takes_the_text_colour() {
+        const RED: Color = 0xf800;
+        const BLUE: Color = 0x001f;
+        assert!(SANS_17.drawable("\u{1f600} \u{1f44d}\u{1f3fd}"));
+        let smile = colours("\u{1f600}", RED);
+        assert!(!smile.is_empty());
+        assert_eq!(smile, colours("\u{1f600}", BLUE), "its own colours");
+        // A tick, asked for as a picture: every pixel is a shade of the text.
+        let tick = colours("\u{2714}\u{fe0f}", RED);
+        assert!(
+            !tick.is_empty() && tick.iter().all(|p| p & !RED == 0),
+            "{tick:x?}"
+        );
+    }
+
+    #[cfg(feature = "cjk")]
+    #[test]
+    fn an_emoji_is_as_wide_as_one_and_never_cut() {
         let f = &SANS_15;
-        assert!(f.drawable("😀"));
-        assert!(f.measure("😀") > 0);
-        assert_eq!(f.advance('\u{fe0f}'), 0);
+        let one = f.measure("\u{1f600}");
+        let flag = "\u{1f1fa}\u{1f1e6}";
+        for s in [
+            flag,
+            "\u{1f44d}\u{1f3fd}",
+            "\u{1f468}\u{200d}\u{1f469}\u{200d}\u{1f467}",
+        ] {
+            assert_eq!(f.measure(s), one, "{s}");
+        }
+        let flags = flag.repeat(6);
+        assert!(
+            f.wrap_chars(&flags, 3 * one)
+                .iter()
+                .all(|l| l.chars().count() % 2 == 0)
+        );
+        for w in 20..120 {
+            let lines = crate::text::fold(f, &flags, w);
+            assert_eq!(lines.concat(), flags);
+            assert!(
+                lines.iter().all(|l| l.chars().count() % 2 == 0),
+                "{lines:?}"
+            );
+        }
     }
 
     #[test]

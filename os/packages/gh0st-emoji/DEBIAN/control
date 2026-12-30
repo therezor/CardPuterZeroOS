@@ -1,0 +1,10 @@
+Package: gh0st-emoji
+Version: @EMOJI_VERSION@
+Architecture: all
+Maintainer: Gh0st OS <15324879+therezor@users.noreply.github.com>
+Section: fonts
+Priority: optional
+Description: emoji pictures for Gh0st OS
+ Twemoji's pictures in one file, which the shell and every app on the SDK
+ draw emoji from. Its own package, so an update of the shell doesn't
+ download them again.

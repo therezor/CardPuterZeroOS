@@ -248,7 +248,9 @@ the SIL Open Font License, and the Lucide icons under ISC. The mark is the
 Tabler "components" icon, MIT. The terminal's icons are a subset of Symbols
 Nerd Font, MIT, whose icon sets keep their own licences: CC BY 4.0, MIT,
 Apache-2.0, OFL and the Unlicense
-([assets/fonts/nerd/README.md](assets/fonts/nerd/README.md)).
+([assets/fonts/nerd/README.md](assets/fonts/nerd/README.md)). The emoji are
+[Twemoji](https://github.com/jdecked/twemoji)'s, CC BY 4.0
+([assets/emoji/README.md](assets/emoji/README.md)).
 
 An app built on the SDK may have any licence. It ships
 [crates/gh0st-app/NOTICES.txt](crates/gh0st-app/NOTICES.txt), the

@@ -62,6 +62,11 @@ The first versioned SDK. What lands on `sdk-v1` only adds to it.
   120. For drawing of your own: `Metrics::tight_h`.
 - 2026-12-27: Help lists the chips a page puts on `Bars::none()`, and 8.
   They aren't drawn, but their keys work.
+- 2026-12-30: text draws emoji as colour pictures, on Gh0st OS with its
+  `gh0st-emoji` package. A flag, a skin tone or a joined emoji measures as
+  one and is never cut in two. For cells of your own: `CellGrid::draw_in`.
+- 2026-12-30: icons `mail`, `message-circle`, `paperclip`, `user-plus` and
+  `users`.
 
 Other languages, through `libgh0st_app` (`crates/gh0st-app-c`):
 

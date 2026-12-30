@@ -321,6 +321,7 @@ image: Store apps depend on it.
   - The kernel set: `os/kernel`, its packages, the firmware pins in
     `lock.json` and the M5 commit.
   - gh0st-wifi: its folder and the firmware packages it takes files from.
+  - gh0st-emoji: its folder and `assets/emoji`.
   - wpasupplicant: its folder and Debian's source in `lock.json`.
 - **CI.** `.github/workflows/apt.yml` builds the debs, restores the pool from
   the Actions cache (falling back to the live site), publishes, builds the

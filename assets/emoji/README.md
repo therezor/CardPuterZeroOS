@@ -1,19 +1,26 @@
-# Color emoji pack
+# Emoji pictures
 
-`twemoji.pack` holds 1427 single-codepoint emoji pictures from
+`twemoji.pack` holds the 4008 emoji of
 [Twemoji](https://github.com/jdecked/twemoji), commit
-`b6b55fef1e8636b540a6d016a4729ca8cdf2e60b`, as 72x72 PNGs packed into one
-file. gh0st-ui scales each picture when drawing it.
+`b6b55fef1e8636b540a6d016a4729ca8cdf2e60b`, as the 72x72 PNGs it publishes.
+Flags, skin tones and joined emoji are in it, each a picture of its own.
+`crates/gh0st-ui/src/emoji.rs` maps the file and scales a picture when it
+first shows. The `gh0st-emoji` package installs it.
 
-Format: the 8 bytes `GH0STEMJ`, a little-endian `u32` count, then for each
-entry sorted by codepoint a little-endian `u32` codepoint, `u32` file offset
-and `u32` length, followed by the PNG bytes. Offsets are from the start of
-the file.
+All numbers are little-endian `u32`:
 
-The pictures are licensed CC-BY 4.0, see `Twemoji-LICENSE-GRAPHICS.txt`;
-Twemoji's code is MIT, see `Twemoji-LICENSE.txt`.
+1. `GH0STEMJ`, then how many emoji.
+2. A row for each, sorted by key: the key's offset and length, then the
+   PNG's. Offsets are from the start of the file.
+3. The keys: the emoji in UTF-8, without U+FE0F.
+4. The PNGs.
 
-Regenerate from a Twemoji checkout with Python 3:
+Apps carry the reader, so a new layout needs a new first word and a new
+file name.
+
+The pictures are CC BY 4.0, `Twemoji-LICENSE-GRAPHICS.txt`.
+
+To make it again from a Twemoji checkout:
 
 ```sh
 python3 scripts/build-emoji-pack.py path/to/twemoji/assets/72x72 assets/emoji/twemoji.pack

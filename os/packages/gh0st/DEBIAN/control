@@ -7,7 +7,7 @@ Priority: optional
 Depends: gh0st-panel-modules, xdg-user-dirs, network-manager, wireplumber, pulseaudio-utils,
  bluez, rfkill, pkexec, polkitd, libpam-modules-bin, raspi-utils-core, passwd, apt,
  iw, dnsmasq-base, nftables, curl, libarchive-tools, openssh-client, bubblewrap,
- gh0st-base (>= @BASE_VERSION@)
+ gh0st-base (>= @BASE_VERSION@), gh0st-emoji
 Provides: applaunch (= 0.6.111)
 Conflicts: applaunch
 Replaces: applaunch
@@ -26,7 +26,7 @@ Description: the Gh0st OS shell and Settings
  The Store's engine fetches with curl.
  Files opens archives with bsdtar (libarchive-tools) and reaches servers
  with ssh (openssh-client). Apps run sandboxed in bwrap (bubblewrap), under
- gh0st-base's bus policy and audio rules.
+ gh0st-base's bus policy and audio rules. Emoji are gh0st-emoji's pictures.
  .
  The shell is the launcher stock apps name as applaunch: it keeps the
  stock launcher's app contract, so it provides that name in its place.

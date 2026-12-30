@@ -2,6 +2,8 @@
 //! terminal's. One metric for both, so a cell is the same size, its
 //! baseline in the same place, and a point maps to the same cell.
 
+use crate::canvas::Canvas;
+use crate::color::Color;
 use crate::font::Font;
 use crate::geom::Rect;
 use crate::theme::{TERM_TERMINUS, TermFace};
@@ -47,6 +49,16 @@ impl CellGrid {
         self.bold.unwrap_or(self.font)
     }
 
+    /// Draws `s`, what `cell` holds, in `font`: this grid's regular or bold.
+    /// `cell` is one cell or a wide char's two. Nothing leaves it, and an
+    /// emoji is scaled to fit.
+    pub fn draw_in(&self, c: &mut Canvas, font: Font, cell: Rect, s: &str, color: Color) {
+        let old = c.set_clip(c.clip().intersect(&cell));
+        let side = font.picture_size().min(cell.w);
+        font.draw_sized(c, cell.x, cell.y + self.base, s, side, color);
+        c.set_clip(old);
+    }
+
     /// Whole cells across `w` px and down `h` px, at least one each.
     pub fn fit(&self, w: i32, h: i32) -> (usize, usize) {
         ((w / self.cw).max(1) as usize, (h / self.ch).max(1) as usize)
@@ -89,5 +101,29 @@ mod tests {
         assert_eq!(g.at(10, 20, r.right() - 1, r.bottom() - 1), (4, 2));
         assert_eq!(g.at(10, 20, 0, 0), (0, 0));
         assert!(CellGrid::sized(99).cw >= g.cw);
+    }
+
+    #[cfg(feature = "cjk")]
+    #[test]
+    fn an_emoji_fits_its_cells_whole_at_every_size() {
+        for i in 0..TERM_TERMINUS.len() {
+            let g = CellGrid::sized(i);
+            for (s, w) in [("\u{1f600}", 2 * g.cw), ("\u{2764}\u{fe0f}", g.cw)] {
+                let cell = Rect::new(40, 40, w, g.ch);
+                let ink = |clipped: bool| {
+                    let mut c = Canvas::new(120, 120);
+                    if clipped {
+                        g.draw_in(&mut c, g.font, cell, s, 0xffff);
+                    } else {
+                        let side = g.font.picture_size().min(w);
+                        g.font
+                            .draw_sized(&mut c, cell.x, cell.y + g.base, s, side, 0xffff);
+                    }
+                    c.pixels().iter().filter(|p| **p != 0).count()
+                };
+                assert!(ink(true) > 0);
+                assert_eq!(ink(true), ink(false), "{s} cut at size {i}");
+            }
+        }
     }
 }
