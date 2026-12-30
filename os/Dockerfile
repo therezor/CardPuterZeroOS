@@ -37,4 +37,8 @@ RUN curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal \
         --target aarch64-unknown-linux-musl \
     && chmod -R a+rX /opt/rustup /opt/cargo
 
+# The browser's helper: what WebKit's headers name.
+RUN apt-get update && apt-get install -y --no-install-recommends libsoup-3.0-dev libxkbcommon-dev \
+    && rm -rf /var/lib/apt/lists/*
+
 WORKDIR /work

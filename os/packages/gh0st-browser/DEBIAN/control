@@ -1,0 +1,14 @@
+Package: gh0st-browser
+Version: @GH0ST_VERSION@
+Architecture: arm64
+Maintainer: Gh0st OS <15324879+therezor@users.noreply.github.com>
+Section: web
+Priority: optional
+Depends: gh0st (>= @GH0ST_VERSION@), gh0st-webkit (>= @WEBKIT_VERSION@), libc6, libgcc-s1,
+ libglib2.0-0t64, libsoup-3.0-0, libstdc++6, bubblewrap, gstreamer1.0-plugins-base,
+ gstreamer1.0-plugins-good, gstreamer1.0-libav
+Description: the Gh0st OS web browser
+ Browser shows the web on a small screen, with a pointer the arrows move,
+ text that lays out again at the size you pick, and a field to type in
+ that fills the width. gh0st-webd, its helper, runs WebKit in a sandbox of
+ its own. Ads and trackers stay out, by EasyList and EasyPrivacy.
