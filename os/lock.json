@@ -315,11 +315,11 @@
     },
     {
       "name": "gh0st-webkit",
-      "version": "2.54.6-1",
+      "version": "2.54.6-2",
       "files": [
         {
-          "url": "https://github.com/therezor/CardPuterZeroOS/releases/download/webkit-2.54.6-1/gh0st-webkit-2.54.6-arm64.tar.xz",
-          "sha256": "0ffba4abcd2c84434934cbd207e8043f5c2405a0d2df94b9b372a05ff6124b2b"
+          "url": "https://github.com/therezor/CardPuterZeroOS/releases/download/webkit-2.54.6-2/gh0st-webkit-2.54.6-arm64.tar.xz",
+          "sha256": "0587d97a2422a93b05c15d114797dd30414aaf24dba1f841d741759d0b2d7eee"
         }
       ]
     },
@@ -397,6 +397,10 @@
   "webkit": {
     "version": "2.54.6",
     "url": "https://wpewebkit.org/releases/wpewebkit-2.54.6.tar.xz",
-    "sha256": "4f13364740c9fb2d406fb838f5d0369cfc7e9e8037fee5f42b3c7283ac36ffcb"
+    "sha256": "4f13364740c9fb2d406fb838f5d0369cfc7e9e8037fee5f42b3c7283ac36ffcb",
+    "profile": {
+      "url": "https://github.com/therezor/CardPuterZeroOS/releases/download/webkit-2.54.6-2/webkit.profdata.xz",
+      "sha256": "849348fb546129f56894d22435c3f611afb3c532444d8ccf5dcad739d13c00e5"
+    }
   }
 }
