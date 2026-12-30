@@ -62,6 +62,9 @@ The first versioned SDK. What lands on `sdk-v1` only adds to it.
   120. For drawing of your own: `Metrics::tight_h`.
 - 2026-12-27: Help lists the chips a page puts on `Bars::none()`, and 8.
   They aren't drawn, but their keys work.
+- 2026-12-31: an autostart launch sets `GH0ST_START_PAUSED=1`. The SDK waits
+  for `resume` without drawing its first frame. Timers, jobs and watched
+  fds run while paused.
 
 Other languages, through `libgh0st_app` (`crates/gh0st-app-c`):
 

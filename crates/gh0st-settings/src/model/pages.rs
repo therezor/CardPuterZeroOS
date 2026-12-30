@@ -146,6 +146,8 @@ pub struct AppRow {
     pub icon: String,
     /// Keeps running when sent to the background instead of pausing.
     pub background: bool,
+    /// Starts behind home at boot and when installed, only while background.
+    pub autostart: bool,
     pub pinned: bool,
     /// The folder it sits in on home. Empty: none.
     pub folder: String,
@@ -676,10 +678,11 @@ pub fn build(id: &PageId, s: &State) -> Page {
                             Value::None
                         } else {
                             Value::TextChevron(
-                                match (a.shown, a.background) {
-                                    (false, _) => "Hidden",
-                                    (true, true) => "Runs in background",
-                                    (true, false) => "",
+                                match (a.shown, a.autostart, a.background) {
+                                    (false, _, _) => "Hidden",
+                                    (true, true, _) => "Starts at boot",
+                                    (true, false, true) => "Runs in background",
+                                    (true, false, false) => "",
                                 }
                                 .into(),
                             )
@@ -709,51 +712,54 @@ pub fn build(id: &PageId, s: &State) -> Page {
                 .cloned()
                 .unwrap_or_default();
             let f = || a.file.clone();
-            (
-                "App",
-                Body::List(
-                    vec![
-                        Item::new(
-                            "layout-grid",
-                            "Show on home",
-                            Value::Toggle(a.shown),
-                            Act::Set(Setting::AppShown(f())),
-                        ),
-                        Item::new(
-                            "palette",
-                            "Icon",
-                            Value::Choice(icon_label(&a.icon)),
-                            Act::Set(Setting::AppIcon(f())),
-                        ),
-                        Item::new(
-                            "arrow-left-right",
-                            "Run in background",
-                            Value::Toggle(a.background),
-                            Act::Set(Setting::AppBackground(f())),
-                        ),
-                        Item::new(
-                            "pin",
-                            "Pinned",
-                            Value::Toggle(a.pinned),
-                            Act::Set(Setting::AppPinned(f())),
-                        ),
-                        Item::new(
-                            "folder",
-                            "Folder",
-                            Value::TextChevron(if a.folder.is_empty() {
-                                "None".into()
-                            } else {
-                                a.folder.clone()
-                            }),
-                            Act::Open(PageId::AppFolder(f())),
-                        ),
-                    ]
-                    .into_iter()
-                    .chain(isolation_rows(&a))
-                    .collect(),
+            let mut rows = vec![
+                Item::new(
+                    "layout-grid",
+                    "Show on home",
+                    Value::Toggle(a.shown),
+                    Act::Set(Setting::AppShown(f())),
                 ),
-                vec![],
-            )
+                Item::new(
+                    "palette",
+                    "Icon",
+                    Value::Choice(icon_label(&a.icon)),
+                    Act::Set(Setting::AppIcon(f())),
+                ),
+                Item::new(
+                    "arrow-left-right",
+                    "Run in background",
+                    Value::Toggle(a.background),
+                    Act::Set(Setting::AppBackground(f())),
+                ),
+            ];
+            if a.background {
+                rows.push(Item::new(
+                    "play",
+                    "Start automatically",
+                    Value::Toggle(a.autostart),
+                    Act::Set(Setting::AppAutostart(f())),
+                ));
+            }
+            rows.extend([
+                Item::new(
+                    "pin",
+                    "Pinned",
+                    Value::Toggle(a.pinned),
+                    Act::Set(Setting::AppPinned(f())),
+                ),
+                Item::new(
+                    "folder",
+                    "Folder",
+                    Value::TextChevron(if a.folder.is_empty() {
+                        "None".into()
+                    } else {
+                        a.folder.clone()
+                    }),
+                    Act::Open(PageId::AppFolder(f())),
+                ),
+            ]);
+            rows.extend(isolation_rows(&a));
+            ("App", Body::List(rows), vec![])
         }
         PageId::Wifi => (
             "Wi-Fi",
@@ -2305,6 +2311,44 @@ mod tests {
         assert_eq!(p.item(1).unwrap().icon, Some("arrow-up-down"));
         assert_eq!(p.item(1).unwrap().act, Act::None);
         assert_eq!(p.keys[1], ("Enter", "done"));
+    }
+
+    #[test]
+    fn start_automatically_shows_only_for_a_background_app() {
+        let mut s = state();
+        s.apps = vec![AppRow {
+            file: "sync.desktop".into(),
+            name: "Sync".into(),
+            background: false,
+            autostart: false,
+            shown: true,
+            ..AppRow::default()
+        }];
+        let id = PageId::App("sync.desktop".into());
+        let labels = |s: &State| {
+            let p = build(&id, s);
+            (0..p.len())
+                .map(|i| p.item(i).unwrap().label.clone())
+                .collect::<Vec<_>>()
+        };
+        assert!(!labels(&s).iter().any(|l| l == "Start automatically"));
+        s.apps[0].background = true;
+        let all = labels(&s);
+        let at = all
+            .iter()
+            .position(|l| l == "Start automatically")
+            .expect("shown for a background app");
+        let p = build(&id, &s);
+        assert_eq!(
+            p.item(at).unwrap().act,
+            Act::Set(Setting::AppAutostart("sync.desktop".into()))
+        );
+        s.apps[0].autostart = true;
+        let list = build(&PageId::Apps, &s);
+        assert_eq!(
+            list.item(0).unwrap().value,
+            Value::TextChevron("Starts at boot".into())
+        );
     }
 
     #[test]

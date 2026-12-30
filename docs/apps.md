@@ -17,9 +17,9 @@ launcher ships.
   (stock and Store installs) and `/usr/share/gh0st/applications` (ours).
 - It reads these keys: `Name`, `Exec`, `Icon`, `Comment`, `TryExec`,
   `Terminal`, `Sysplause`, `Hidden`, `NoDisplay`, `MimeType`, `Type` (which
-  must be `Application`), and our own `X-Gh0st-Background` (see Pausing)
-  and `X-Gh0st-Sandbox`, which only our own apps
-  may use (`isolation.md`, Leaving).
+  must be `Application`), and our own `X-Gh0st-Background` (see Pausing),
+  `X-Gh0st-Autostart` (see Pausing) and `X-Gh0st-Sandbox`, which only our
+  own apps may use (`isolation.md`, Leaving).
 - `X-Gh0st-Permissions` names what the app needs from its sandbox. A
   request only: the shell asks the user about what is off by default
   before the first open (`isolation.md`, What an app asks for).
@@ -451,6 +451,12 @@ for it, as Fn+Tab parks it, and gets `pause` and `resume` on its link.
 - An app allowed to run in the background (Settings > Apps) is not stopped.
   `X-Gh0st-Background=true` in its `.desktop` file makes that the default for
   an app that answered `hello`.
+- A background app can start behind home at boot and when it is installed.
+  `X-Gh0st-Autostart=true` makes that the default; Settings > Apps > Start
+  automatically changes it for the user. Only an app allowed to run in the
+  background shows the switch. The shell starts it paused on the link, with
+  `GH0ST_START_PAUSED=1`, so it works without drawing over home. Closing it
+  holds until the shell starts again.
 - An app on the link gets `pause` when it leaves the front, whether it may run
   behind or not. The shell waits up to 100 ms for `paused`. The app then draws
   nothing and reads no keys. One that may run behind goes on, and the shell

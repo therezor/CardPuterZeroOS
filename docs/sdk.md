@@ -1506,6 +1506,13 @@ Every page hears `Page::front(false)` when the app leaves the front, and
 right after, so `front(false)` is where it lets go of a device, such as a
 camera, and finishes a file it was writing.
 
+A background app can also start behind home at boot and when it is
+installed: `X-Gh0st-Autostart=true` in its `.desktop` file defaults the
+Start automatically switch in Settings > Apps. The shell sets
+`GH0ST_START_PAUSED=1` and sends `pause`, so the SDK starts paused without
+drawing its first frame. Timers, jobs and watched fds go on until the user
+opens the app. Closing it holds until the shell starts again.
+
 ### The clipboard
 
 `cx.copy(bytes)` puts text on the clipboard every app shares, through

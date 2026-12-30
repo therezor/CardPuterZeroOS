@@ -23,6 +23,9 @@ pub struct DesktopEntry {
     /// `X-Gh0st-Background`: the app runs on behind other apps unless the
     /// user says otherwise. Honoured only for an app on the shell link.
     pub background: bool,
+    /// `X-Gh0st-Autostart`: the shell starts the app behind home at boot
+    /// and when installed, for an app allowed to run behind.
+    pub autostart: bool,
     /// `MimeType=`: the file types the app opens.
     pub mime_types: Vec<String>,
     /// `NoDisplay`: not on home or in Settings > Apps, but it may still
@@ -152,6 +155,7 @@ pub fn parse(contents: &str) -> Option<DesktopEntry> {
             "Terminal" => e.terminal = truthy(&v),
             "Sysplause" => e.sysplause = truthy(&v),
             "X-Gh0st-Background" => e.background = truthy(&v),
+            "X-Gh0st-Autostart" => e.autostart = truthy(&v),
             "X-Gh0st-Sandbox" => e.no_sandbox = !truthy(&v),
             "X-Gh0st-Screen" => e.any_screen = v == "any",
             "X-Gh0st-SDK" => e.sdk = sdk_major(&v),
@@ -408,6 +412,15 @@ mod tests {
         assert_eq!(e.icon, "share/images/claw_100.png");
         assert!(!e.terminal);
         assert!(e.sysplause, "Sysplause defaults to true");
+    }
+
+    #[test]
+    fn autostart_is_declared_truthy() {
+        let yes = parse("[Desktop Entry]\nName=A\nExec=/bin/a\nX-Gh0st-Autostart=true\n").unwrap();
+        assert!(yes.autostart);
+        let no = parse("[Desktop Entry]\nName=A\nExec=/bin/a\nX-Gh0st-Autostart=no\n").unwrap();
+        assert!(!no.autostart);
+        assert!(!parse(STOCK_ZCLAW).unwrap().autostart);
     }
 
     #[test]
