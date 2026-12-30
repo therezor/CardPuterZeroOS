@@ -71,7 +71,8 @@ magic "GH0STKR1" | version 1 | argon2id m t p | salt[16]
   the unlock. Until something opens the vault, a search or lookup answers
   `IsLocked`, never "not found", so no app stores a second copy.
 - After Lock after in the dark, the vault closes then, not at the key that
-  wakes the lock screen.
+  wakes the lock screen. With Stay awake while charging on and the charger
+  connected, it stays open.
 
 ## Who is asking
 

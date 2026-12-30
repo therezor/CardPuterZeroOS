@@ -416,6 +416,9 @@ struct Shell {
     lock_media: bool,
     /// `gh0st.lock.after`, or None for only by hand.
     lock_after_ms: Option<u64>,
+    /// `gh0st.lock.skip_charging`: charging keeps the screen awake and
+    /// holds the automatic lock off.
+    lock_skip_charging: bool,
     /// Apps on link version 3 were told `lock 1`: at the lock screen, or
     /// once a dark outlasted Lock after.
     apps_locked: bool,
@@ -778,6 +781,7 @@ impl Shell {
             lock_password: config.lock_password(),
             lock_media: config.lock_media(),
             lock_after_ms: config.lock_after_ms(),
+            lock_skip_charging: config.lock_skip_charging(),
             apps_locked: false,
             account: None,
             probing: false,
@@ -804,9 +808,11 @@ impl Shell {
                 .then(|| Backlight::find(Path::new("/sys/class/backlight")))
                 .flatten(),
             saved_raw: None,
-            battery_dir: on_device
-                .then(|| battery::find(Path::new("/sys/class/power_supply")))
-                .flatten(),
+            battery_dir: if on_device {
+                battery::find(Path::new("/sys/class/power_supply"))
+            } else {
+                std::env::var_os("GH0ST_POWER_SUPPLY").and_then(|p| battery::find(Path::new(&p)))
+            },
             battery: None,
             low: LowBattery::default(),
             net: Net::None,
@@ -2161,6 +2167,7 @@ impl Shell {
         self.lock_password = self.config.lock_password();
         self.lock_media = self.config.lock_media();
         self.lock_after_ms = self.config.lock_after_ms();
+        self.lock_skip_charging = self.config.lock_skip_charging();
         self.dark_wifi_ms = self.config.dark_wifi_ms();
         self.set_animations();
         self.rebake();
@@ -2308,14 +2315,20 @@ impl Shell {
     }
 
     fn refresh_status(&mut self) {
+        let awake = self.charger_keeps_awake();
+        let now = rt::now_ms();
         let (clock, at) = rt::clock_text(self.config.clock_24h());
         self.clock = clock;
         self.clock_at = at;
         self.battery = self.battery_dir.as_deref().and_then(battery::sample);
+        if awake && !self.charger_keeps_awake() {
+            self.last_input = now;
+            self.undim();
+        }
         self.net = status::network();
         self.bluetooth = status::bluetooth();
         let before = self.low.warning();
-        let w = self.low.update(self.battery, rt::now_ms());
+        let w = self.low.update(self.battery, now);
         if w != before {
             if w != Warning::None {
                 self.sound(Sound::Warn);
@@ -2328,9 +2341,14 @@ impl Shell {
     /// The battery alone, on `POLL_MS`. A frame only if it changed.
     fn poll_battery(&mut self, now: u64) {
         self.battery_at = now + battery::POLL_MS;
+        let awake = self.charger_keeps_awake();
         let r = self.battery_dir.as_deref().and_then(battery::sample);
         if r != self.battery {
             self.battery = r;
+            if awake && !self.charger_keeps_awake() {
+                self.last_input = now;
+                self.undim();
+            }
             let before = self.low.warning();
             let w = self.low.update(r, now);
             if w != before && w != Warning::None {
@@ -2499,9 +2517,10 @@ impl Shell {
                         // How to send it: docs/apps.md, Config.
                         libc::SIGHUP => {
                             let dark = self.dark_ms;
+                            let awake = self.charger_keeps_awake();
                             self.reload_config();
                             // The full new timeout from here, not at once.
-                            if self.dark_ms != dark {
+                            if self.dark_ms != dark || (awake && !self.charger_keeps_awake()) {
                                 self.last_input = now;
                                 self.undim();
                             }
@@ -2815,6 +2834,18 @@ impl Shell {
         }
         if self.wifi_off_at().is_some_and(|t| now >= t) {
             self.wifi_sleep();
+        }
+        // A charger plugged in during the dark holds the lock off at the
+        // deadline too; read the gauge now, as nothing did since dark.
+        if self.lock_skip_charging
+            && self.screen == Screen::Off
+            && !self.charger_keeps_awake()
+            && self
+                .lock_from()
+                .zip(self.lock_after_ms)
+                .is_some_and(|(d, a)| now >= d + a)
+        {
+            self.battery = self.battery_dir.as_deref().and_then(battery::sample);
         }
         if self.apps_lock_at().is_some_and(|t| now >= t) {
             if self.debug {
@@ -3234,12 +3265,16 @@ impl Shell {
     }
 
     /// When the screen goes dark if no key comes first. Never while an
-    /// app in front asked to stay awake; sooner on the lock screen.
+    /// app in front asked to stay awake, or on the charger with the setting
+    /// on; sooner on the lock screen.
     fn dark_at(&self) -> Option<u64> {
         if self.screen == Screen::Off && !self.app_front() {
             return None;
         }
         if !self.held.is_empty() || self.press.is_some() {
+            return None;
+        }
+        if self.charger_keeps_awake() && self.screen != Screen::Locked {
             return None;
         }
         let d = self.dark_ms?;
@@ -3417,6 +3452,23 @@ impl Shell {
         self.sync_grab();
     }
 
+    /// The charger keeps the screen awake and holds the automatic lock
+    /// off: the setting is on and the battery says it is charging. Locking
+    /// by hand still locks.
+    fn charger_keeps_awake(&self) -> bool {
+        self.lock_skip_charging && self.battery.is_some_and(|r| r.charging)
+    }
+
+    /// Seconds dark before the automatic lock, or None when it does not
+    /// apply: only by hand, or the charger holds it off.
+    fn auto_lock_after(&self) -> Option<u64> {
+        if self.charger_keeps_awake() {
+            None
+        } else {
+            self.lock_after_ms
+        }
+    }
+
     /// When Wi-Fi goes off in this dark, if the user asked for that.
     /// The dark has lasted Lock after: the keyring closes now, not at the
     /// key that wakes the lock screen.
@@ -3424,7 +3476,7 @@ impl Shell {
         if !self.keyring_open || self.screen != Screen::Off {
             return None;
         }
-        Some(self.lock_from()? + self.lock_after_ms?)
+        Some(self.lock_from()? + self.auto_lock_after()?)
     }
 
     /// The dark has lasted Lock after: apps hear `lock 1` now, so the
@@ -3433,7 +3485,7 @@ impl Shell {
         if self.apps_locked || self.screen != Screen::Off {
             return None;
         }
-        Some(self.lock_from()? + self.lock_after_ms?)
+        Some(self.lock_from()? + self.auto_lock_after()?)
     }
 
     /// One of our apps says the user is at it away from the panel.
@@ -3487,10 +3539,15 @@ impl Shell {
         if self.debug {
             eprintln!("gh0st shell: lit");
         }
+        if self.lock_skip_charging {
+            // Nothing reads the gauge in the dark; a charger plugged in
+            // since must count before the lock is due.
+            self.battery = self.battery_dir.as_deref().and_then(battery::sample);
+        }
         let locked = lock_due(
             self.lock_secure || self.apps_locked,
             self.lock_from(),
-            self.lock_after_ms,
+            self.auto_lock_after(),
             now,
         );
         if locked {
@@ -3720,7 +3777,7 @@ impl Shell {
         asks_password(
             self.lock_secure || self.apps_locked,
             self.lock_from(),
-            self.lock_after_ms,
+            self.auto_lock_after(),
             now,
             self.lock_password,
             self.account,

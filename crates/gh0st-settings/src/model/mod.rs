@@ -124,6 +124,8 @@ pub enum Setting {
     LockPassword,
     /// How long dark before the lock asks for it.
     LockAfter,
+    /// Charging keeps the screen awake and holds the automatic lock off.
+    LockSkipCharging,
     /// How long dark before Wi-Fi goes off.
     DarkWifi,
     /// The built-in Ethernet chip may suspend.

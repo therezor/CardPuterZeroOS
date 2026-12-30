@@ -510,6 +510,7 @@ impl Settings {
         s.nm = sysconf::nm_privacy(&nm_files());
         s.lock_password = config.lock_password();
         s.lock_after = config.lock_after_secs();
+        s.lock_skip_charging = config.lock_skip_charging();
         s.dark_wifi = config.dark_wifi_secs();
         s.hotspot.on = gh0st_core::status::hotspot();
         let (y, mon, d, h, min) = rt::local_ymdhm();
@@ -1009,6 +1010,10 @@ impl Settings {
             Setting::LockPassword => {
                 let on = self.state.lock_password;
                 cx.settings().set_bool(key::LOCK_PASSWORD, !on);
+            }
+            Setting::LockSkipCharging => {
+                cx.settings()
+                    .set_bool(key::LOCK_SKIP_CHARGING, !self.state.lock_skip_charging);
             }
             Setting::DarkWifi => {
                 let i = DARK_WIFI

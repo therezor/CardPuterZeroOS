@@ -105,6 +105,129 @@ fn run_slow(name: &str, keys: &str, codes: &str, sleeps: &str, passwd_fails: boo
     Run { log, stderr }
 }
 
+/// Unlocks at start, waits out the dark, then presses `x` to wake. The
+/// fake battery says Charging or Discharging, and the setting is on or off.
+fn run_power(name: &str, keys: &str, status: &str, skip_charging: bool) -> Run {
+    let dir = std::env::temp_dir().join(format!("gh0st-lock-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let home = dir.join("home");
+    let config = home.join(".config/cardputerzero");
+    std::fs::create_dir_all(&config).unwrap();
+    std::fs::write(
+        config.join("config.json"),
+        format!(
+            "{{\"dark_time\": 1, \"gh0st.lock.password\": true, \
+             \"gh0st.lock.after\": 0, \"gh0st.lock.skip_charging\": {skip_charging}}}"
+        ),
+    )
+    .unwrap();
+    let power = dir.join("power/BAT0");
+    std::fs::create_dir_all(&power).unwrap();
+    std::fs::write(power.join("type"), "Battery\n").unwrap();
+    std::fs::write(power.join("capacity"), "80\n").unwrap();
+    std::fs::write(power.join("status"), format!("{status}\n")).unwrap();
+    for d in ["frames", "ours", "stock", "icons"] {
+        std::fs::create_dir_all(dir.join(d)).unwrap();
+    }
+    let chkpwd = script(&dir, "chkpwd", CHKPWD);
+    let passwd = script(&dir, "passwd", PASSWD);
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_gh0st"));
+    cmd.args(["shell", "--sim"])
+        .arg(dir.join("frames"))
+        .env("HOME", &home)
+        .env("GH0ST_APPS_OURS", dir.join("ours"))
+        .env("GH0ST_APPS_STOCK", dir.join("stock"))
+        .env("GH0ST_ICON_ROOT", dir.join("icons"))
+        .env("GH0ST_CHKPWD", &chkpwd)
+        .env("GH0ST_PASSWD", &passwd)
+        .env("GH0ST_POWER_SUPPLY", dir.join("power"))
+        .env("GH0ST_LOG", "debug")
+        .env("SIM_DIR", &dir)
+        .env("CODES", "0")
+        .env("SLEEPS", "")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped());
+    let mut child = cmd.spawn().unwrap();
+    {
+        use std::io::Write;
+        let mut stdin = child.stdin.take().unwrap();
+        stdin.write_all(keys.as_bytes()).unwrap();
+    }
+    let out = child.wait_with_output().unwrap();
+    let log = std::fs::read_to_string(dir.join("log")).unwrap_or_default();
+    let stderr = String::from_utf8_lossy(&out.stderr).into_owned();
+    let _ = std::fs::remove_dir_all(&dir);
+    Run { log, stderr }
+}
+
+/// After the unlock at start, waits past Screen off after, then presses `x`.
+const WOKEN: &str = "wait 300\ntab\nenter\nwait 100\ntype hunter22\nenter\nwait 600\n\
+                     wait 1200\nx\nwait 300\n";
+
+#[test]
+fn the_charger_keeps_the_screen_awake_only_when_the_setting_is_on() {
+    let charging_skip = run_power("charge-skip", WOKEN, "Charging", true);
+    let at = charging_skip
+        .stderr
+        .find("gh0st shell: unlocked")
+        .expect("the start unlock");
+    assert!(
+        charging_skip.stderr[..at].contains("gh0st shell: locked"),
+        "the start still locks: {}",
+        charging_skip.stderr
+    );
+    assert!(
+        !charging_skip.stderr[at..].contains("gh0st shell: dark"),
+        "the screen stays lit on the charger: {}",
+        charging_skip.stderr
+    );
+    assert!(
+        !charging_skip.stderr[at..].contains("gh0st shell: locked"),
+        "it stays unlocked on the charger: {}",
+        charging_skip.stderr
+    );
+    assert_eq!(charging_skip.checks(), 1, "{}", charging_skip.log);
+
+    for (name, status, skip) in [
+        ("charge-off", "Charging", false),
+        ("battery-on", "Discharging", true),
+    ] {
+        let r = run_power(name, WOKEN, status, skip);
+        let at = r
+            .stderr
+            .find("gh0st shell: unlocked")
+            .expect("the start unlock");
+        assert!(
+            r.stderr[at..].contains("gh0st shell: dark"),
+            "{name}: the screen still sleeps: {}",
+            r.stderr
+        );
+        assert!(
+            r.stderr[at..].contains("gh0st shell: locked"),
+            "{name}: the dark locks again: {}",
+            r.stderr
+        );
+        assert_eq!(r.checks(), 1, "{name}: {}", r.log);
+    }
+}
+
+#[test]
+fn locking_by_hand_still_locks_on_the_charger() {
+    let keys = "wait 300\ntab\nenter\nwait 100\ntype hunter22\nenter\nwait 600\n\
+                down tab\nwait 3200\nup tab\nwait 400\n";
+    let r = run_power("charge-hand", keys, "Charging", true);
+    let at = r
+        .stderr
+        .find("gh0st shell: unlocked")
+        .expect("the start unlock");
+    assert!(
+        r.stderr[at..].contains("gh0st shell: locked"),
+        "{}",
+        r.stderr
+    );
+}
+
 #[test]
 fn the_right_password_unlocks() {
     let r = run("right", UNLOCK, "0", false);
