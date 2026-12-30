@@ -169,6 +169,8 @@ pub struct Browser {
     spot: Option<(Spot, Place)>,
     /// Jumps the page hasn't answered.
     jumps: VecDeque<Dir>,
+    /// Answers to jumps no one waits for any more.
+    stale: usize,
     /// The bars are on the page.
     bars: bool,
     /// Scrolled this far down since the bars last came or went.
@@ -218,6 +220,7 @@ impl Browser {
             mouse: false,
             spot: None,
             jumps: VecDeque::new(),
+            stale: 0,
             bars: true,
             away: 0,
             glide: None,
@@ -291,6 +294,7 @@ impl Browser {
         }
         self.typing = None;
         self.jumps.clear();
+        self.stale = 0;
         self.spot = None;
         self.doc.load = None;
         self.halt(cx);
@@ -491,7 +495,17 @@ impl Browser {
         }
         if dx != 0 || dy != 0 {
             self.spot = None;
+            self.forget_jumps();
             self.send(Cmd::Scroll(dx, dy));
+        }
+    }
+
+    /// Something else moved the page: the answer on its way is for a place
+    /// that is gone.
+    fn forget_jumps(&mut self) {
+        if !self.jumps.is_empty() {
+            self.jumps.clear();
+            self.stale += 1;
         }
     }
 
@@ -505,6 +519,10 @@ impl Browser {
     }
 
     fn landed(&mut self, spot: Option<(Spot, Place)>, cx: &mut Cx) {
+        if self.stale > 0 {
+            self.stale -= 1;
+            return;
+        }
         let Some(d) = self.jumps.pop_front() else {
             return;
         };
@@ -515,8 +533,8 @@ impl Browser {
             }
             None => {
                 let (dx, dy) = d.unit();
-                self.scroll(dx * NUDGE, dy * NUDGE);
                 self.jumps.clear();
+                self.scroll(dx * NUDGE, dy * NUDGE);
             }
         }
         self.ask_jump(cx);
@@ -606,7 +624,7 @@ impl Browser {
                 self.doc.crashed = None;
                 self.typing = None;
                 self.spot = None;
-                self.jumps.clear();
+                self.forget_jumps();
                 self.show_bars(true);
             }
             Event::Title(t) => self.doc.title = t,
@@ -632,6 +650,7 @@ impl Browser {
                 self.doc.y = y;
                 self.doc.max = max;
                 if dy != 0 {
+                    self.spot = None;
                     self.scrolled(dy);
                     if let Some(t) = self.mark.take() {
                         cx.cancel(t);
@@ -679,7 +698,7 @@ impl Browser {
                 self.doc.crashed = Some(memory);
                 self.doc.load = None;
                 self.typing = None;
-                self.jumps.clear();
+                self.forget_jumps();
                 self.spot = None;
                 self.show_bars(true);
             }
@@ -804,7 +823,8 @@ impl Browser {
             c.stroke_round_rect(r, t.m.radius_small + 2, t.c.bg);
             return;
         }
-        if self.mouse && !self.overview {
+        // On its way to the next link, or a mouse has a pointer of its own.
+        if !self.overview && (self.mouse || !self.jumps.is_empty()) {
             return;
         }
         let (x, y) = self.cursor.at();
@@ -1052,6 +1072,7 @@ impl Page for Browser {
             PAGE_UP => self.scroll(0, h / 6 - h),
             TOP | END => {
                 self.spot = None;
+                self.forget_jumps();
                 self.send(Cmd::End(id == END));
             }
             RELOAD => self.reload(cx),

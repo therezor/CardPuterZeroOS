@@ -109,6 +109,7 @@ impl Live {
             if spot != Spot::Field {
                 continue;
             }
+            println!("     a field at {p:?}");
             self.send(Cmd::Click(at.0, at.1));
             let f = self.wait("a clicked field opens", |e| match e {
                 Event::Field(f) => Some(f.clone()),

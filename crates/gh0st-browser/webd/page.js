@@ -14,11 +14,23 @@
     // An edge this close hides a target: scroll it further in.
     const EDGE = 26;
 
+    // Open shadow roots under `root`. Looked for again only when the
+    // number of elements there changed.
+    const roots = new WeakMap(), live = document.getElementsByTagName('*');
+    function inner(root) {
+        const n = root === document ? live.length : root.querySelectorAll('*').length;
+        const was = roots.get(root);
+        if (was && was.n === n) return was.in;
+        const found = [];
+        for (const e of root.querySelectorAll('*')) if (e.shadowRoot) found.push(e.shadowRoot);
+        roots.set(root, { n, in: found });
+        return found;
+    }
+
     // Everything `sel` matches, inside open shadow roots too.
     function all(root, sel, out) {
-        for (const e of root.querySelectorAll(sel)) out.push(e);
-        for (const e of root.querySelectorAll('*'))
-            if (e.shadowRoot) all(e.shadowRoot, sel, out);
+        out.push(...root.querySelectorAll(sel));
+        for (const r of inner(root)) all(r, sel, out);
         return out;
     }
 
@@ -44,85 +56,107 @@
     }
 
     const usable = e => !e.disabled && e.checkVisibility({ opacityProperty: true, visibilityProperty: true });
+    // Asking where something is lays it out, and a long page leaves whole
+    // chapters without: this asks first whether it is laid out.
+    const laid = e => e.checkVisibility({ contentVisibilityAuto: true });
+    // A hit can be up to a pixel outside: boxes sit between pixels.
+    const holds = (r, x, y) => r.left - 1 <= x && x <= r.right + 1 && r.top - 1 <= y && y <= r.bottom + 1;
 
-    // Where a link shows: its first line, or the picture in it.
-    function box(e) {
-        let r = null;
-        for (const c of e.getClientRects())
-            if (c.width > 2 && c.height > 2) { r = c; break; }
-        if (!r && e.firstElementChild) {
-            const c = e.firstElementChild.getBoundingClientRect();
-            if (c.width > 2 && c.height > 2) r = c;
-        }
-        return r;
+    // The link, button or field that takes a click at (x, y).
+    function target(x, y) {
+        let e = deepAt(x, y);
+        while (e && !e.matches(LINKS)) e = parent(e);
+        // A label stands for its control only when that one is hidden.
+        while (e && (e.disabled || e.tagName === 'LABEL' && (!e.control || usable(e.control) && e.control.clientWidth > 2)))
+            for (e = parent(e); e && !e.matches(LINKS);) e = parent(e);
+        return e;
     }
 
-    // The point clicked in a box: its middle, inside the window.
-    function middle(r) {
-        const x0 = Math.max(r.left, 0), x1 = Math.min(r.right, innerWidth);
-        const y0 = Math.max(r.top, 0), y1 = Math.min(r.bottom, innerHeight);
-        return [(x0 + x1) / 2, (y0 + y1) / 2];
+    // The box of `e` around a place: one line of a link, or a picture in it.
+    function box(e, x, y) {
+        for (const r of e.getClientRects()) if (r.width > 2 && r.height > 2 && holds(r, x, y)) return r;
+        const r = deepAt(x, y).getBoundingClientRect();
+        return holds(r, x, y) ? r : new DOMRect(x - 8, y - 8, 16, 16);
     }
 
-    // What takes the click in the middle of `e` is `e`: nothing lies over
-    // it, and no smaller link in it takes it.
-    function takes(e, r) {
-        const [x, y] = middle(r);
-        if (x < 0 || y < 0 || x >= innerWidth || y >= innerHeight) return true;
-        let h = deepAt(x, y);
-        while (h && h !== e) {
-            if (h.matches(LINKS)) return h.tagName === 'LABEL' && h.control === e;
-            h = parent(h);
+    // The places looked at, nearest first: on ahead, and off to the side.
+    let grid = { of: '' };
+    function places(tall) {
+        const of = [tall, innerWidth, innerHeight].join();
+        if (grid.of === of) return grid.at;
+        const w = innerWidth / 27, h = innerHeight / 21, at = [];
+        for (let i = 1; i <= (tall ? 21 : 27); i++)
+            for (let k = tall ? -27 : -3; k <= (tall ? 27 : 3); k++)
+                at.push(tall ? [k * w, i * h, i * h + Math.abs(k * w)] : [i * w, k * h, i * w + 4 * Math.abs(k * h)]);
+        at.sort((a, b) => a[2] - b[2]);
+        grid = { of, at };
+        return at;
+    }
+
+    // Hit tests cost the same on any page; asking each of a long page's
+    // links where it is does not.
+    function near(dir, x, y) {
+        const tall = dir === 'up' || dir === 'down', on = dir === 'up' || dir === 'left' ? -1 : 1;
+        const seen = new Set([target(x, y)]);
+        for (const [dx, dy] of places(tall)) {
+            const px = x + (tall ? dx : dx * on), py = y + (tall ? dy * on : dy);
+            if (px < 0 || px >= innerWidth || py < 0 || py >= innerHeight) continue;
+            const e = target(px, py);
+            if (!e || seen.has(e)) continue;
+            seen.add(e);
+            if (usable(e)) return [e, box(e, px, py), px, py];
         }
-        return h === e;
+        return null;
     }
 
     function kind(e) {
-        if (fieldKind(e)) return 'field';
-        if (e.matches('a[href],area[href],[role=link]')) return 'link';
-        return e.matches('select') ? 'field' : 'button';
+        if (fieldKind(e) || e.matches('select')) return 'field';
+        return e.matches('a[href],area[href],[role=link]') ? 'link' : 'button';
     }
 
     // The nearest link, button or field from (x, y) that way, brought into
-    // view: "kind x y w h" and how far it scrolled, or "none".
+    // view: "kind x y w h", or "none". When the page had to scroll,
+    // "later", and the answer comes once that is painted.
     function jump(dir, x, y, reach) {
-        const dx = { left: -1, right: 1 }[dir] || 0, dy = { up: -1, down: 1 }[dir] || 0;
-        const top = dy < 0 ? -reach : 0, end = innerHeight + (dy > 0 ? reach : 0);
-        const found = [];
-        for (const e of all(document, LINKS, [])) {
-            const r = box(e);
-            if (!r || r.bottom <= top || r.top >= end || r.right <= 0 || r.left >= innerWidth) continue;
-            if (r.left <= x && x < r.right && r.top <= y && y < r.bottom && r.height < innerHeight / 2) continue;
-            const cx = (Math.max(r.left, 0) + Math.min(r.right, innerWidth)) / 2, cy = (r.top + r.bottom) / 2;
-            const ahead = dy ? (cy - y) * dy : (cx - x) * dx;
-            if (ahead <= 2) continue;
-            const off = dy ? Math.max(r.left - x, x - r.right, 0) : 4 * Math.max(r.top - y, y - r.bottom, 0);
-            found.push([ahead + off, e, r]);
+        const from = scrollY, dy = { up: -1, down: 1 }[dir] || 0;
+        let hit = near(dir, x, y);
+        if (!hit && dy) {
+            scrollBy({ top: dy * reach, behavior: 'instant' });
+            const by = scrollY - from;
+            if (by > 0) hit = near(dir, x, innerHeight - by);
+            if (by < 0) hit = near(dir, x, -by);
         }
-        found.sort((a, b) => a[0] - b[0]);
-        for (const [, e, r0] of found) {
-            if (!usable(e) || !takes(e, r0)) continue;
-            // A label stands for its control only when that one is hidden.
-            if (e.tagName === 'LABEL' && (!e.control || usable(e.control) && box(e.control))) continue;
-            let r = r0;
-            const from = scrollY;
-            const by = r.top < EDGE && dy <= 0 ? r.top - 2 * EDGE
-                : r.bottom > innerHeight - EDGE && dy >= 0 ? r.bottom + 2 * EDGE - innerHeight : 0;
-            if (by) {
-                scrollBy({ top: by, behavior: 'instant' });
-                r = box(e) || r;
-                if (Math.abs(r.top - r0.top) < 1 && (r.top < 0 || r.bottom > innerHeight)) {
-                    e.scrollIntoView({ block: 'center', behavior: 'instant' });
-                    r = box(e) || r;
-                }
-                if (!takes(e, r)) continue;
-            }
-            const x0 = Math.max(r.left, 0), y0 = Math.max(r.top, 0);
-            const w = Math.min(r.right, innerWidth) - x0, h = Math.min(r.bottom, innerHeight) - y0;
-            if (w < 1 || h < 1) continue;
-            return [kind(e), x0, y0, w, h, r.top - r0.top || scrollY - from].join(' ');
+        if (!hit) {
+            scrollTo({ top: from, behavior: 'instant' });
+            return 'none';
         }
-        return 'none';
+        let [e, r, px, py] = hit;
+        // Clear of the edge, and no further than that takes.
+        const by = r.top < EDGE && dy <= 0 ? r.top - 2 * EDGE
+            : r.bottom > innerHeight - EDGE && dy >= 0 ? r.bottom + 2 * EDGE - innerHeight
+            : scrollY > from ? Math.max(from - scrollY, r.bottom + 2 * EDGE - innerHeight)
+            : scrollY < from ? Math.min(from - scrollY, r.top - 2 * EDGE) : 0;
+        const y0 = scrollY;
+        if (by) scrollBy({ top: by, behavior: 'instant' });
+        py += y0 - scrollY;
+        if (scrollY === from) return place(e, px, py);
+        requestAnimationFrame(() => requestAnimationFrame(() => post({ t: 'spot', s: place(e, px, py) })));
+        return 'later';
+    }
+
+    // The part of a target in the window, its middle where a click takes.
+    function place(e, px, py) {
+        if (target(px, py) !== e) return 'none';
+        const r = box(e, px, py);
+        let x = Math.max(r.left, 0), y = Math.max(r.top, 0);
+        let w = Math.min(r.right, innerWidth) - x, h = Math.min(r.bottom, innerHeight) - y;
+        if (target(x + w / 2, y + h / 2) !== e) {
+            w = 2 * Math.min(px - x, x + w - px);
+            h = 2 * Math.min(py - y, y + h - py);
+            x = px - w / 2;
+            y = py - h / 2;
+        }
+        return [kind(e), x, y, Math.max(w, 1), Math.max(h, 1)].join(' ');
     }
 
     // Fields.
@@ -150,7 +184,7 @@
 
     // Fields a person can see, in the page's order.
     const fields = () => all(document, 'input,textarea,[contenteditable=""],[contenteditable=true]', [])
-        .filter(e => fieldKind(e) && usable(e) && box(e));
+        .filter(e => fieldKind(e) && usable(e) && laid(e) && e.getClientRects().length);
 
     function beside(e, on) {
         const f = fields(), i = f.indexOf(e);

@@ -37,8 +37,8 @@ const int FPS = 30;
 const int WIDE = 3;
 // How far past the screen a jump looks, in screen pixels.
 const int REACH = 90;
-// The longest a jump's answer waits for the picture it belongs to.
-const int SPOT_MS = 200;
+// The longest a jump waits for the page it scrolled to be painted.
+const int SPOT_MS = 600;
 const int BLANK_MS = 500;
 const size_t PART = 2000;
 const size_t VALUE_MAX = 200000;
@@ -128,7 +128,7 @@ private:
     void click(int x, int y);
     void key(const std::string &name);
     void jump(const std::string &dir, int x, int y);
-    void sendSpot();
+    void land(const char *s);
     void script(const std::string &js);
     void nav();
     void heard(JSCValue *m, WebKitScriptMessageReply *r);
@@ -158,8 +158,7 @@ private:
     double owedX = 0, owedY = 0;
     guint scrolling = 0;
     int at[2] = {0, 0};
-    // A jump's answer, waiting for the page's next picture.
-    std::vector<std::string> spot;
+    // A jump's answer is still to come from the page.
     guint spotDue = 0;
     // A new page has painted nothing yet: the one before stays.
     bool fresh = true;
@@ -232,7 +231,6 @@ void Web::frame(const webd::Frame &f)
     });
     if (seq)
         say({"frame", std::to_string(slot), std::to_string(seq)});
-    sendSpot();
 }
 
 void Web::size()
@@ -354,51 +352,52 @@ void Web::jump(const std::string &dir, int sx, int sy)
             auto *self = static_cast<Web *>(p);
             GError *e = nullptr;
             Js v(webkit_web_view_evaluate_javascript_finish(WEBKIT_WEB_VIEW(o), r, &e));
-            char kind[16];
-            double x, y, w, h, moved = 0;
             g_autofree char *s = v ? jsc_value_to_string(v.get()) : nullptr;
-            if (!s || sscanf(s, "%15s %lf %lf %lf %lf %lf", kind, &x, &y, &w, &h, &moved) < 5) {
-                g_clear_error(&e);
-                return self->say({"spot", "none"});
-            }
-            double z = self->zoom(), x1 = (x + w) * z, y1 = (y + h) * z;
-            x *= z;
-            y *= z;
-            if (self->desktop && self->close) {
-                // Bring it onto the part of the page on the screen.
-                double cx = (x + x1) / 2, cy = (y + y1) / 2;
-                if (cx < self->panX + 16 || cx > self->panX + self->w - 16)
-                    self->panX = std::clamp(int(cx) - self->w / 2, 0, self->w * (WIDE - 1));
-                if (cy < self->panY + 16 || cy > self->panY + self->h - 16)
-                    self->panY = std::clamp(int(cy) - self->h / 2, 0, self->h * (WIDE - 1));
-                webd::again(self->view());
-            }
-            self->toScreen(x, y);
-            self->toScreen(x1, y1);
-            auto n = [](double d) { return std::to_string(int(std::lround(d))); };
-            self->spot = {"spot", kind, n(x), n(y), n(x1 - x), n(y1 - y)};
-            // The page moved to show it: the ring waits for that picture.
-            if (moved == 0)
-                self->sendSpot();
-            else
+            g_clear_error(&e);
+            if (s && !strcmp(s, "later")) {
+                // The page may go before it says: every jump gets an answer.
+                if (self->spotDue) {
+                    g_source_remove(self->spotDue);
+                    self->land("none");
+                }
                 self->spotDue = g_timeout_add(
                     SPOT_MS,
                     +[](gpointer p) -> gboolean {
                         static_cast<Web *>(p)->spotDue = 0;
-                        static_cast<Web *>(p)->sendSpot();
+                        static_cast<Web *>(p)->land("none");
                         return G_SOURCE_REMOVE;
                     },
                     self);
+                return;
+            }
+            self->land(s ? s : "none");
         },
         this);
 }
 
-void Web::sendSpot()
+// A jump's answer, from page.js in the page's own pixels.
+void Web::land(const char *s)
 {
-    if (spotDue)
-        g_source_remove(std::exchange(spotDue, 0));
-    if (!spot.empty())
-        say(std::exchange(spot, {}));
+    char kind[16];
+    double x, y, w, h;
+    if (sscanf(s, "%15s %lf %lf %lf %lf", kind, &x, &y, &w, &h) != 5)
+        return say({"spot", "none"});
+    double z = zoom(), x1 = (x + w) * z, y1 = (y + h) * z;
+    x *= z;
+    y *= z;
+    if (desktop && close) {
+        // Bring it onto the part of the page on the screen.
+        double cx = (x + x1) / 2, cy = (y + y1) / 2;
+        if (cx < panX + 16 || cx > panX + this->w - 16)
+            panX = std::clamp(int(cx) - this->w / 2, 0, this->w * (WIDE - 1));
+        if (cy < panY + 16 || cy > panY + this->h - 16)
+            panY = std::clamp(int(cy) - this->h / 2, 0, this->h * (WIDE - 1));
+        webd::again(view());
+    }
+    toScreen(x, y);
+    toScreen(x1, y1);
+    auto n = [](double d) { return std::to_string(int(std::lround(d))); };
+    say({"spot", kind, n(x), n(y), n(x1 - x), n(y1 - y)});
 }
 
 // Fields.
@@ -516,6 +515,11 @@ void Web::heard(JSCValue *m, WebKitScriptMessageReply *r)
     } else if (t == "enter") {
         endField(false);
         key("Return");
+    } else if (t == "spot") {
+        if (spotDue) {
+            g_source_remove(std::exchange(spotDue, 0));
+            land(prop(m, "s").c_str());
+        }
     } else if (t == "at") {
         int y = 0, max = 0;
         if (sscanf(prop(m, "at").c_str(), "%d %d", &y, &max) == 2)
