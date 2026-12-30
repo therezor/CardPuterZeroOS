@@ -715,7 +715,8 @@ pub fn parents(mime: &str) -> impl Iterator<Item = &'static str> + '_ {
         .filter(move |(c, _)| *c == mime)
         .map(|(_, p)| *p);
     let text = (mime.starts_with("text/") && mime != TEXT).then_some(TEXT);
-    let any = (!mime.starts_with("inode/") && mime != BINARY).then_some(BINARY);
+    let bytes = !mime.starts_with("inode/") && !mime.starts_with("x-scheme-handler/");
+    let any = (bytes && mime != BINARY).then_some(BINARY);
     listed.chain(text).chain(any)
 }
 

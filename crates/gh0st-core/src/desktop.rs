@@ -90,6 +90,7 @@ impl FieldCode {
         files
             .iter()
             .map(|f| match self {
+                _ if crate::uri::is_web(f.as_os_str()) => f.clone().into_os_string(),
                 FieldCode::File | FieldCode::Files => f.clone().into_os_string(),
                 FieldCode::Url | FieldCode::Urls => crate::uri::from_path(f).into(),
             })
@@ -522,6 +523,11 @@ mod tests {
             ["/bin/a", "file:///home/u/a%20b.txt"]
         );
         assert_eq!(expand_exec("/bin/a %f", &[]), ["/bin/a"]);
+        let web = [PathBuf::from("https://a.org/b%20c")];
+        assert_eq!(
+            expand_exec("/bin/a %u", &web),
+            ["/bin/a", "https://a.org/b%20c"]
+        );
         assert_eq!(expand_exec("/bin/a", &files), ["/bin/a"]);
     }
 

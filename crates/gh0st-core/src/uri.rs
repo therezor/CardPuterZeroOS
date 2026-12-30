@@ -50,9 +50,51 @@ pub fn to_path(uri: &str) -> Option<PathBuf> {
     Some(PathBuf::from(OsStr::from_bytes(&out)))
 }
 
+/// What an app that opens web addresses declares in `MimeType=`.
+pub const WEB: &str = "x-scheme-handler/https";
+
+/// Whether this is a whole http or https address. Handed from app to app
+/// it stands where a path does, as an absolute path never reads as one.
+pub fn is_web(s: &OsStr) -> bool {
+    let has = |p: &str| {
+        s.as_bytes()
+            .get(..p.len())
+            .is_some_and(|h| h.eq_ignore_ascii_case(p.as_bytes()))
+    };
+    let clean = |b: &u8| b.is_ascii_graphic() || *b >= 0x80;
+    let host = if has("https://") {
+        8
+    } else if has("http://") {
+        7
+    } else {
+        return false;
+    };
+    let first = s.as_bytes().get(host);
+    first.is_some_and(|b| *b != b'/') && s.as_bytes().iter().all(clean)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_whole_web_addresses_are_web() {
+        for (s, web) in [
+            ("https://a.org", true),
+            ("HTTP://a.org/x?y#z", true),
+            ("https://пошта.укр/ё", true),
+            ("https://", false),
+            ("https:///etc", false),
+            ("https://a.org/ --x", false),
+            ("https://a.org/\n", false),
+            ("file:///etc/passwd", false),
+            ("javascript:alert(1)", false),
+            ("/https://a.org", false),
+            ("-https://a.org", false),
+        ] {
+            assert_eq!(is_web(s.as_ref()), web, "{s}");
+        }
+    }
 
     #[test]
     fn any_path_round_trips() {

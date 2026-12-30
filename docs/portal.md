@@ -12,7 +12,7 @@ which the device has none of.
 | Interface | Version | What it does |
 |---|---|---|
 | `FileChooser` | 4 | `OpenFile`, `SaveFile`, `SaveFiles`, through Files as the chooser |
-| `OpenURI` | 5 | `OpenFile` and `OpenDirectory` by fd, `OpenURI` for `file://` |
+| `OpenURI` | 5 | `OpenFile` and `OpenDirectory` by fd, `OpenURI` for `file://`, `http://` and `https://` |
 | `Notification` | 2 | `AddNotification` and `RemoveNotification`: a notice, its buttons as chips |
 | `Settings` | 2 | The look: light or dark, the accent, reduced motion |
 | `Inhibit` | 3 | Keeps the screen on; `CreateMonitor` reports the session |
@@ -75,10 +75,15 @@ Cancel on 5, or Esc where the chooser opened, answers `1`.
   (`apps.md`, Opening files), as Files' Enter does. `OpenDirectory` opens
   its folder in Files. `ask` is not offered yet: the default app opens.
 - `OpenURI` takes `file://` and acts as `OpenFile`. The spec sends those to
-  `OpenFile`; we take them anyway. Other schemes are refused with
-  `InvalidArgs`: there is no browser. `SchemeSupported` is true for `file`
-  alone.
-- `gh0st open <path>` calls `OpenURI` from the terminal.
+  `OpenFile`; we take them anyway.
+- An `http://` or `https://` address opens in the app that declares
+  `x-scheme-handler/https` in `MimeType=`, the Browser. The app gets the
+  address where a file's path would be: in place of `%u`, or over the link.
+- Other schemes are refused with `InvalidArgs`, and so is a web address when
+  no app takes one. `SchemeSupported` says which.
+- An address can carry data out of an app the user keeps off the network.
+  Only the app in front may ask, and the Browser comes up as it does.
+- `gh0st open <path or address>` calls `OpenURI` from the terminal.
 
 ## Notification
 

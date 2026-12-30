@@ -3,7 +3,7 @@
 //!
 //! - `gh0st open PATH|URI`, also run as `xdg-open`: opens a file or a
 //!   folder in the app its type opens with, through OpenURI, as Files'
-//!   Enter does.
+//!   Enter does, and a web address in the browser.
 //! - `gh0st screenshot`: the screen, after the user's yes. Prints the file.
 //! - `gh0st pick-color`: a colour picked from the screen, as `#RRGGBB`.
 //! - `gh0st wallpaper FILE`: the wallpaper, after the user's yes.
@@ -70,7 +70,7 @@ fn refused(cmd: &str, code: u32) -> i32 {
 }
 
 fn uri_of(cmd: &str, target: &OsStr) -> Option<String> {
-    if target.as_bytes().starts_with(b"file://") {
+    if target.as_bytes().starts_with(b"file://") || gh0st_core::uri::is_web(target) {
         return match target.to_str() {
             Some(u) => Some(u.to_string()),
             None => {
@@ -91,7 +91,7 @@ fn uri_of(cmd: &str, target: &OsStr) -> Option<String> {
 
 pub fn main(args: &[OsString]) -> i32 {
     let [target] = args else {
-        eprintln!("usage: gh0st open <file|folder|file:// URI>");
+        eprintln!("usage: gh0st open <file|folder|URI>");
         return 2;
     };
     let Some(uri) = uri_of("open", target) else {

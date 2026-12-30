@@ -167,6 +167,8 @@ pub struct Portal {
     pub front: Option<i32>,
     /// Anyone may: `gh0st session --test`, with no shell.
     pub open: bool,
+    /// Whether an app opens web addresses. None: no app does.
+    pub browser: Option<fn() -> bool>,
 }
 
 /// The user, as the Account portal gives them: login name and real name.
@@ -504,22 +506,35 @@ impl Portal {
         match (m.interface.as_deref(), m.member.as_deref()) {
             (Some(OPEN_URI), Some("SchemeSupported")) => {
                 let scheme = m.body.first().and_then(Value::as_str).unwrap_or("");
-                Message::reply(m).arg(Value::Bool(scheme == "file"))
+                let ok = match scheme {
+                    "file" => true,
+                    "http" | "https" => self.browser.is_some_and(|b| b()),
+                    _ => false,
+                };
+                Message::reply(m).arg(Value::Bool(ok))
             }
             (Some(OPEN_URI), Some(member @ ("OpenURI" | "OpenFile" | "OpenDirectory"))) => {
+                let uri = m.body.get(1).and_then(Value::as_str);
+                let web =
+                    uri.filter(|u| member == "OpenURI" && gh0st_core::uri::is_web(u.as_ref()));
+                if web.is_some() && !self.browser.is_some_and(|b| b()) {
+                    return Message::error(m, bus::err::INVALID_ARGS, "no browser");
+                }
                 let target = match member {
-                    "OpenURI" => m
-                        .body
-                        .get(1)
-                        .and_then(Value::as_str)
-                        .and_then(gh0st_core::uri::to_path),
+                    "OpenURI" => web
+                        .map(PathBuf::from)
+                        .or_else(|| uri.and_then(gh0st_core::uri::to_path)),
                     _ => match m.body.get(1) {
                         Some(Value::Fd(i)) => m.fds.get(*i as usize).and_then(fd_path),
                         _ => None,
                     },
                 };
                 let Some(mut target) = target else {
-                    return Message::error(m, bus::err::INVALID_ARGS, "not a local file");
+                    return Message::error(
+                        m,
+                        bus::err::INVALID_ARGS,
+                        "not a file or a web address",
+                    );
                 };
                 if member == "OpenDirectory" && !target.is_dir() {
                     target = target.parent().map(Path::to_path_buf).unwrap_or(target);
@@ -1870,29 +1885,34 @@ mod tests {
                 .is_none()
         );
         assert_eq!(shell_lines(&mut p), [["open", "1", "9", "/tmp"]]);
-        let web = call(
-            OPEN_URI,
-            "OpenURI",
-            vec![
-                Value::str(""),
-                Value::str("https://x"),
-                Value::props::<&str>([]),
-            ],
-        );
-        assert!(
-            p.call(&web, ME, Some(9), &who("A"), None)
+        let open = |p: &mut Portal, uri: &str| {
+            let m = call(
+                OPEN_URI,
+                "OpenURI",
+                vec![Value::str(""), Value::str(uri), Value::props::<&str>([])],
+            );
+            p.call(&m, ME, Some(9), &who("A"), None)
                 .error_name
-                .is_some()
-        );
-        let ask = call(
-            OPEN_URI,
-            "SchemeSupported",
-            vec![Value::str("file"), Value::props::<&str>([])],
-        );
+                .is_none()
+        };
+        let takes = |p: &mut Portal, scheme: &str| {
+            let m = call(
+                OPEN_URI,
+                "SchemeSupported",
+                vec![Value::str(scheme), Value::props::<&str>([])],
+            );
+            p.call(&m, ME, None, &who("A"), None).body[0] == Value::Bool(true)
+        };
+        assert!(takes(&mut p, "file") && !takes(&mut p, "https"));
+        assert!(!open(&mut p, "https://x"), "no browser");
+        p.browser = Some(|| true);
+        assert!(takes(&mut p, "https") && !takes(&mut p, "mailto"));
+        assert!(open(&mut p, "https://x/%41?b"));
         assert_eq!(
-            p.call(&ask, ME, None, &who("A"), None).body[0],
-            Value::Bool(true)
+            shell_lines(&mut p),
+            [["open", "2", "9", "https://x/%2541?b"]]
         );
+        assert!(!open(&mut p, "javascript:1") && !open(&mut p, "https://x y"));
         let mut get = Message::call(NAME, PATH, bus::PROPERTIES, "Get");
         get.body = vec![Value::str(CHOOSER), Value::str("version")];
         assert_eq!(

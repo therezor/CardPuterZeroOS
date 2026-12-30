@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Browser
+Comment=The web, on a small screen
+Exec=/usr/bin/gh0st-browser %u
+Icon=gh0st:globe
+Terminal=false
+MimeType=x-scheme-handler/http;x-scheme-handler/https;
+X-Gh0st-Sandbox=false
+X-Gh0st-Screen=any

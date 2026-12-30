@@ -3961,13 +3961,14 @@ impl Shell {
     fn open_file(&mut self, app: Option<&str>, path: PathBuf) -> bool {
         // Relative, it would resolve against the shell's folder, and one
         // that starts with `-` would reach the target as an option.
-        if !path.is_absolute() {
+        let web = gh0st_core::uri::is_web(path.as_os_str());
+        if !path.is_absolute() && !web {
             self.toast("Can't open that file");
             return false;
         }
         let target = match app {
             Some(name) => match self.openers.iter().find(|a| a.answers_to(name)) {
-                Some(_) if !path.exists() => {
+                Some(_) if !web && !path.exists() => {
                     self.toast("That file is gone");
                     return false;
                 }
@@ -3978,7 +3979,11 @@ impl Shell {
                 }
             },
             None => {
-                let Ok(mime) = gh0st_core::mime::of_path(&path) else {
+                let mime = if web {
+                    gh0st_core::uri::WEB
+                } else if let Ok(m) = gh0st_core::mime::of_path(&path) {
+                    m
+                } else {
                     self.toast("That file is gone");
                     return false;
                 };
@@ -3986,7 +3991,11 @@ impl Shell {
                 match handlers::default_for(&self.openers, &list, mime) {
                     Some(a) => a.clone(),
                     None => {
-                        self.toast("No app opens this file");
+                        self.toast(if web {
+                            "No app opens web links"
+                        } else {
+                            "No app opens this file"
+                        });
                         return false;
                     }
                 }
