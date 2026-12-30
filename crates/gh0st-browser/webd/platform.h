@@ -11,6 +11,8 @@ namespace webd {
 struct Frame {
     const uint32_t *px;
     int w, h, stride;
+    // Shown before: WebKit painted nothing since.
+    bool again;
 };
 
 // The one display. `onFrame` runs for each frame, `fps` a second at most.

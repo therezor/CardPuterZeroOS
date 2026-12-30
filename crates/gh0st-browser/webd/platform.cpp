@@ -20,7 +20,7 @@ struct ViewClass {
 };
 G_DEFINE_TYPE(View, view, WPE_TYPE_VIEW)
 
-void hand(WPEBuffer *b)
+void hand(WPEBuffer *b, bool again = false)
 {
     GError *e = nullptr;
     GBytes *bytes = wpe_buffer_import_to_pixels(b, &e);
@@ -32,7 +32,7 @@ void hand(WPEBuffer *b)
     auto *px = static_cast<const uint32_t *>(g_bytes_get_data(bytes, &len));
     int w = wpe_buffer_get_width(b), h = wpe_buffer_get_height(b);
     if (px && w > 0 && h > 0 && len >= static_cast<gsize>(w) * h * 4)
-        onFrame({px, w, h, static_cast<int>(len / h / 4)});
+        onFrame({px, w, h, static_cast<int>(len / h / 4), again});
 }
 
 // WebKit starts its next frame once this one is reported as shown, so
@@ -188,7 +188,7 @@ void again(WPEView *view)
 {
     auto *v = reinterpret_cast<View *>(view);
     if (WPEBuffer *b = v->next ? v->next : v->held)
-        hand(b);
+        hand(b, true);
 }
 
 } // namespace webd

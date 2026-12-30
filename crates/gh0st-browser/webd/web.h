@@ -59,6 +59,11 @@ private:
     void frame(const webd::Frame &f);
     void size();
     void scroll();
+    void push();
+    void moved(const char *s);
+    void overdue(bool on);
+    void rest();
+    int lead() const { return ahead ? goal - painted : 0; }
     void pointer(int x, int y);
     void click(int x, int y);
     void key(const std::string &name);
@@ -150,6 +155,21 @@ private:
     bool wrap = true;
     double owedX = 0, owedY = 0;
     guint scrolling = 0;
+    // The page takes one scroll at a time (`moving`), and `restX` and
+    // `restY` wait for it. `goal` is where they all take it, `painted` where
+    // the last picture is, both down the page in the view's pixels. Until
+    // the page has caught up, the picture is moved on without it: `ahead`.
+    bool moving = false, ahead = false;
+    double restX = 0, restY = 0;
+    int goal = 0, painted = 0, from = 0;
+    // A click on what the scrolls bring there waits for them.
+    int clickAt[2] = {0, 0};
+    bool clickDue = false;
+    // The last scroll left the page where it was: a part of it took it.
+    bool still = false;
+    guint late = 0;
+    // Counts pages: a late answer is for one that is gone.
+    unsigned pages = 0;
     int at[2] = {0, 0};
     // How far down the page is, how far it goes, and where a kept one has to
     // go back to.

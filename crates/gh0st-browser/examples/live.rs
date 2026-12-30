@@ -1,8 +1,9 @@
 //! Checks the real `gh0st-webd` against the pages in `tests/pages`:
 //!   python3 tests/serve.py &
-//!   GH0ST_WEBD=<helper> live [pages|desk|asks|tabs|save|media]
+//!   GH0ST_WEBD=<helper> live [pages|desk|busy|asks|tabs|save|media]
 //! Prints each step, and exits 1 at the first that fails.
 
+use gh0st_app::media::Picture;
 use gh0st_browser::helper::{Helper, Profile, Source};
 use gh0st_browser::proto::{
     AskKind, Cmd, Dir, Event, FieldKind, Got, Look, Media, Place, Sites, Spot,
@@ -154,7 +155,6 @@ impl Live {
         std::process::exit(1);
     }
 
-    /// What comes within `ms`, frames aside.
     /// How many frames come in so long.
     fn frames(&mut self, ms: u64) -> usize {
         let end = Instant::now() + Duration::from_millis(ms);
@@ -168,6 +168,7 @@ impl Live {
         n
     }
 
+    /// What comes within `ms`, frames aside.
     fn quiet(&mut self, ms: u64) -> Vec<Event> {
         let end = Instant::now() + Duration::from_millis(ms);
         let mut out = Vec::new();
@@ -667,10 +668,62 @@ fn main() {
         Some("save") => save(&mut l),
         Some("media") => media(&mut l),
         Some("desk") => desk(&mut l),
+        Some("busy") => busy(&mut l),
         _ => pages(&mut l),
     }
     let _ = std::fs::remove_dir_all(&dir);
     println!("all good");
+}
+
+/// A page too busy to scroll has its last picture moved on without it.
+fn busy(l: &mut Live) {
+    // The band at the top of the screen, and whether the foot is painted.
+    fn bands(l: &mut Live, what: &str, top: i32) -> bool {
+        let mut px = Picture::default();
+        let mut got = Vec::new();
+        for _ in 0..40 {
+            for e in std::iter::from_fn(|| l.helper.recv()).collect::<Vec<_>>() {
+                if let Event::Frame { slot, seq } = e {
+                    px.read_into(l.helper.ring(), slot, seq);
+                    let band = |y: i32| i32::from(px.px[(y * W + 9) as usize] >> 12);
+                    got.push((band(2), band(H - 2)));
+                }
+            }
+            if let Some(&(a, b)) = got.last()
+                && a == top
+            {
+                println!("ok   {what}");
+                return b == top + 4;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        println!("FAIL {what}\n     saw bands {got:?}");
+        std::process::exit(1);
+    }
+    l.open(&format!("{BASE}/busy.html"));
+    l.send(Cmd::Scroll(0, 80));
+    let whole = bands(l, "two bands on", 2);
+    l.check("a page at rest is painted whole", whole, "");
+    l.send(Cmd::End(false));
+    bands(l, "back at the top", 0);
+    l.send(Cmd::Click(100, 10));
+    l.title("the page is about to be busy", "band 0");
+    l.quiet(250);
+    l.send(Cmd::Scroll(0, 80));
+    let whole = bands(l, "two on while the page is busy", 2);
+    l.check("which has not painted it", !whole, "");
+    l.send(Cmd::Scroll(0, 80));
+    let whole = bands(l, "and on, as soon as it is asked", 4);
+    l.check("with what isn't painted yet left plain", !whole, "");
+    l.send(Cmd::Scroll(0, -40));
+    bands(l, "and back", 3);
+    l.at("the page says so too", 120);
+    l.send(Cmd::Click(100, 10));
+    l.title("a click lands on what is seen", "band 3");
+    l.quiet(300);
+    l.send(Cmd::Scroll(0, 40));
+    let whole = bands(l, "four on", 4);
+    l.check("then it is painted whole", whole, "");
 }
 
 /// A page laid out as on a computer: whole, close up and across.

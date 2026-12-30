@@ -22,6 +22,8 @@ const int FPS = 30;
 const int REACH = 90;
 // The longest a jump waits for the page it scrolled to be painted.
 const int SPOT_MS = 600;
+// A page this late with a scroll has its picture moved on without it.
+const int LATE_MS = 80;
 const int BLANK_MS = 500;
 // WebKit takes a touchpad's scroll this many times over.
 const double TOUCHPAD = 2.5;
@@ -150,9 +152,15 @@ void Web::toScreen(double &x, double &y) const
 
 void Web::frame(const Frame &f)
 {
-    int k = scale(), ox = close ? panX : 0, oy = close ? panY : 0;
     if (f.w != w * wide() || f.h != h * wide())
         return; // Painted before the size changed.
+    if (!f.again) {
+        painted = pageY * zoom();
+        if (goal == painted)
+            ahead = false;
+        overdue(goal != painted);
+    }
+    int k = scale(), ox = close ? panX : 0, oy = (close ? panY : 0) + lead();
     if (fresh) {
         if (blank(f))
             return;
@@ -161,7 +169,13 @@ void Web::frame(const Frame &f)
     slot = (slot + 1) % ring.slots();
     uint32_t seq = ring.write(slot, w, h, [&](uint16_t *out) {
         for (int y = 0; y < h; y++) {
-            const uint32_t *row = f.px + size_t(oy + y * k) * f.stride + ox;
+            int from = oy + y * k;
+            if (from < 0 || from + k > f.h) {
+                // Not painted yet: plain, in the colour of the page's side.
+                out = std::fill_n(out, w, rgb565(f.px[from < 0 ? 0 : size_t(f.h - 1) * f.stride]));
+                continue;
+            }
+            const uint32_t *row = f.px + size_t(from) * f.stride + ox;
             if (k == 1) {
                 for (int x = 0; x < w; x++)
                     *out++ = rgb565(row[x]);
@@ -243,12 +257,103 @@ void Web::scroll()
     }
     if (dx == 0 && dy == 0)
         return;
+    int end = pageMax * zoom();
+    // What was past the end is forgotten as it turns round.
+    if (restY * dy < 0 && (goal == 0 || goal == end))
+        restY = 0;
+    restX += dx;
+    restY += dy;
+    goal = std::clamp(goal + int(dy), 0, std::max(end, 0));
+    push();
+    if (ahead) {
+        where();
+        again(view());
+    }
+}
+
+// Scrolls the page by all that waits, once it is done with the last one.
+void Web::push()
+{
+    if (moving || (restX == 0 && restY == 0))
+        return;
     double x = at[0], y = at[1];
     toView(x, y);
     WPEEvent *e = wpe_event_scroll_new(view(), WPE_INPUT_SOURCE_MOUSE, stamp(), WPEModifiers(0),
-                                       -dx / TOUCHPAD, -dy / TOUCHPAD, TRUE, FALSE, x, y);
+                                       -std::exchange(restX, 0) / TOUCHPAD,
+                                       -std::exchange(restY, 0) / TOUCHPAD, TRUE, FALSE, x, y);
     wpe_view_event(view(), e);
     wpe_event_unref(e);
+    moving = true;
+    from = pageY;
+    if (!late)
+        overdue(true);
+    // The scroll takes another way there and may come second: a timer in the
+    // page runs after both.
+    static const char JS[] = "await new Promise(r => setTimeout(r, 0)); return gh0st.whereabouts();";
+    using Asked = std::pair<Web *, unsigned>;
+    webkit_web_view_call_async_javascript_function(
+        web, JS, -1, nullptr, WORLD, nullptr, nullptr,
+        +[](GObject *o, GAsyncResult *r, gpointer p) {
+            std::unique_ptr<Asked> a(static_cast<Asked *>(p));
+            Js v(webkit_web_view_call_async_javascript_function_finish(WEBKIT_WEB_VIEW(o), r, nullptr));
+            g_autofree char *s = v ? jsc_value_to_string(v.get()) : nullptr;
+            if (a->first->pages == a->second)
+                a->first->moved(s);
+        },
+        new Asked(this, pages));
+}
+
+// The page has scrolled, and is at `s`: how far down, and how far it goes.
+void Web::moved(const char *s)
+{
+    moving = false;
+    int y = pageY, max = pageMax;
+    if (!s || sscanf(s, "%d %d", &y, &max) != 2)
+        restX = restY = 0;
+    still = y == from && std::abs(goal - from * zoom()) > 1;
+    pageMax = max;
+    goal = std::clamp(int(y * zoom()) + int(restY), 0, int(max * zoom()));
+    if (restX != 0 || restY != 0)
+        return push();
+    if (std::exchange(clickDue, false))
+        click(clickAt[0], clickAt[1]);
+    if (goal != painted)
+        return; // Its picture is on the way.
+    overdue(false);
+    if (std::exchange(ahead, false)) {
+        where();
+        again(view());
+    }
+}
+
+void Web::overdue(bool on)
+{
+    if (late)
+        g_source_remove(std::exchange(late, 0));
+    if (on)
+        late = g_timeout_add(
+            LATE_MS,
+            +[](gpointer p) -> gboolean {
+                auto *self = static_cast<Web *>(p);
+                self->late = 0;
+                if (self->still || self->ahead || self->goal == self->painted)
+                    return G_SOURCE_REMOVE;
+                self->ahead = true;
+                self->where();
+                again(self->view());
+                return G_SOURCE_REMOVE;
+            },
+            this);
+}
+
+// Another page, or a place none of the scrolls take it to.
+void Web::rest()
+{
+    pages++;
+    moving = ahead = still = clickDue = false;
+    restX = restY = 0;
+    goal = painted = pageY * zoom();
+    overdue(false);
 }
 
 void Web::key(const std::string &name)
@@ -348,7 +453,7 @@ void Web::look(double x, double y, double x1, double y1)
 // pixels at this zoom.
 void Web::where()
 {
-    int y = int(pageY * zoom()), max = int(pageMax * zoom());
+    int y = ahead ? goal : int(pageY * zoom()), max = int(pageMax * zoom());
     auto n = [](int i) { return std::to_string(i); };
     if (close)
         say({"at", n(y + panY), n(max + h * (WIDE - 1)), n(panX), n(w * (WIDE - 1)), "1"});
@@ -566,6 +671,8 @@ void Web::heard(JSCValue *m, WebKitScriptMessageReply *r)
         if (sscanf(prop(m, "at").c_str(), "%d %d", &y, &max) == 2) {
             pageY = y;
             pageMax = max;
+            if (!moving && !ahead)
+                goal = y * zoom();
             // A kept page is tall enough at last.
             if (backTo && max >= backTo)
                 eval("scrollTo({top:" + std::to_string(std::exchange(backTo, 0)) + ",behavior:'instant'})");
@@ -772,6 +879,7 @@ void Web::watch()
                              self->fresh = true;
                              self->close = self->full = false;
                              self->panX = self->panY = self->pageY = self->pageMax = 0;
+                             self->rest();
                              const char *u = webkit_web_view_get_uri(v);
                              self->desktop = !self->reader && !self->phone(u);
                              webkit_web_view_set_zoom_level(v, self->desktop ? 1 : self->textSize);
@@ -935,8 +1043,14 @@ void Web::run(const Fields &f)
         webkit_web_view_stop_loading(web);
     else if (c == "move")
         pointer(num(f, 1), num(f, 2));
-    else if (c == "click")
-        click(num(f, 1), num(f, 2));
+    else if (c == "click") {
+        // It is for what the scrolls before it bring there.
+        clickAt[0] = num(f, 1);
+        clickAt[1] = num(f, 2);
+        clickDue = moving;
+        if (!moving)
+            click(clickAt[0], clickAt[1]);
+    }
     else if (c == "scroll") {
         owedX += num(f, 1);
         owedY += num(f, 2);
@@ -949,6 +1063,7 @@ void Web::run(const Fields &f)
                 },
                 this);
     } else if (c == "end") {
+        rest();
         if (close) {
             panY = num(f, 1) ? h * (WIDE - 1) : 0;
             where();

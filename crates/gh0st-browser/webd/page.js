@@ -420,26 +420,36 @@
         document.addEventListener(t, () => setTimeout(count, 0), true);
     addEventListener('load', count);
 
-    // Where the page is, once a frame at most.
+    // Where the page is, and how far down it goes.
+    let part = null;
+    function whereabouts() {
+        const d = document.scrollingElement;
+        let y = scrollY, max = d ? d.scrollHeight - innerHeight : 0;
+        // A page that scrolls a part of itself in place of the whole.
+        if (max < 2 && part instanceof Element && part.clientHeight > innerHeight / 2) {
+            y = part.scrollTop;
+            max = part.scrollHeight - part.clientHeight;
+        }
+        return Math.round(y) + ' ' + Math.max(0, Math.round(max));
+    }
+
+    // It is told before the frame it is painted in, and once a frame at most.
     if (window === window.top) {
         let due = false, said = '';
+        const tell = () => {
+            const s = whereabouts();
+            if (s !== said) post({ t: 'at', at: said = s });
+        };
         const at = target => {
+            part = target || part;
             if (due) return;
             due = true;
             requestAnimationFrame(() => {
                 due = false;
-                const d = document.scrollingElement;
-                if (!d) return;
-                let y = scrollY, max = d.scrollHeight - innerHeight;
-                // A page that scrolls a part of itself in place of the whole.
-                if (max < 2 && target instanceof Element && target.clientHeight > innerHeight / 2) {
-                    y = target.scrollTop;
-                    max = target.scrollHeight - target.clientHeight;
-                }
-                const s = Math.round(y) + ' ' + Math.max(0, Math.round(max));
-                if (s !== said) post({ t: 'at', at: said = s });
+                tell();
             });
         };
+        if (document.documentElement) new ResizeObserver(tell).observe(document.documentElement);
         addEventListener('scroll', e => at(e.target), { capture: true, passive: true });
         addEventListener('load', () => at(null));
         addEventListener('DOMContentLoaded', () => at(null));
@@ -447,5 +457,5 @@
         document.addEventListener('fullscreenchange', () => post({ t: 'full', on: !!document.fullscreenElement }), true);
     }
 
-    globalThis.gh0st = { column, jump, link, marked, media };
+    globalThis.gh0st = { column, jump, link, marked, media, whereabouts };
 })();

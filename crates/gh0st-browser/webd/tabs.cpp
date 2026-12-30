@@ -30,6 +30,7 @@ void Web::show(bool isPrivate)
     panX = panY = 0;
     fresh = true;
     pageY = pageMax = backTo = 0;
+    rest();
     size();
     wpe_view_set_visible(view(), front);
     watch();
