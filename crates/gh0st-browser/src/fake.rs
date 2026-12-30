@@ -619,12 +619,6 @@ impl Fake {
                 self.y = self.y.min(self.max());
                 self.frame();
             }
-            Cmd::Desktop(d) => {
-                self.desktop = d;
-                self.look = None;
-                self.y = 0;
-                self.frame();
-            }
             Cmd::Look(at) => {
                 self.look = at.map(|(x, y)| {
                     let (vw, vh) = self.view();

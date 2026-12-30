@@ -16,10 +16,10 @@ DEP_LIBS ?= $(shell pkg-config --libs $(LIBS))
 
 all: $(O)/gh0st-webd $(O)/libEGL.so.1
 
-$(O)/gh0st-webd: $(addprefix $(O)/,main.o platform.o link.o ring.o)
+$(O)/gh0st-webd: $(addprefix $(O)/,main.o web.o asks.o tabs.o platform.o link.o ring.o)
 	$(CXX) -s -o $@ $^ $(LDFLAGS) $(DEP_LIBS) -Wl,--as-needed
 
-$(O)/main.o: $(O)/page_js.inc
+$(O)/web.o: $(O)/page_js.inc
 
 $(O)/page_js.inc: page.js | $(O)
 	od -An -v -tx1 $< | sed 's/ \([0-9a-f][0-9a-f]\)/0x\1,/g; $$ s/,$$//' > $@

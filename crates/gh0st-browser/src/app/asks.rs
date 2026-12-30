@@ -334,10 +334,13 @@ impl Browser {
         }
     }
 
-    /// Where a page's files wait to be sent. Emptied when the helper starts.
-    pub(super) fn uploads(&self, cx: &Cx) -> PathBuf {
-        let d = self.dir.clone().unwrap_or_else(|| cx.data_dir());
-        d.join("web").join("uploads")
+    /// Where a page's files wait to be sent.
+    fn uploads(&self, cx: &Cx) -> PathBuf {
+        self.web_dir(cx).join("uploads")
+    }
+
+    pub(super) fn clear_uploads(&self, cx: &Cx) {
+        let _ = std::fs::remove_dir_all(self.uploads(cx));
     }
 }
 

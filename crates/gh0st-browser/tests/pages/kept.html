@@ -1,0 +1,7 @@
+<!doctype html><meta name=viewport content="width=device-width"><title>Kept</title>
+<body style="margin:0;height:2000px">Kept
+<script>
+const had = (localStorage.n || 'none') + ' ' + (document.cookie || 'none');
+if (location.hash) { localStorage.n = document.cookie = 'n=' + location.hash.slice(1); }
+document.title = 'had ' + had + (/iPhone/.test(navigator.userAgent) ? ' phone ' : ' computer ');
+</script>

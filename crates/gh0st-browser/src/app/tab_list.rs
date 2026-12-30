@@ -55,7 +55,7 @@ impl Browser {
             self.from = Some(self.from.unwrap_or(from));
             self.show_page(cx);
         }
-        self.store.save_tabs(self.tabs.all());
+        self.save_tabs(cx);
     }
 
     pub(super) fn new_tab(&mut self, private: bool, url: Option<&str>, cx: &mut Cx) {
@@ -89,9 +89,9 @@ impl Browser {
                 asleep: true,
                 ..Doc::default()
             };
-            self.from = Some(gone.id);
+            self.from = Some(0);
         }
-        self.store.save_tabs(self.tabs.all());
+        self.save_tabs(cx);
         let at = self.list.selected();
         self.list.set_len(self.tabs.all().len());
         self.list.select(at.min(self.tabs.all().len() - 1));

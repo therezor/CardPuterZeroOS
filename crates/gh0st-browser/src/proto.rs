@@ -81,8 +81,6 @@ pub enum Cmd {
     Jump(Dir, i32, i32),
     /// The text's size in percent. The page lays out again.
     TextSize(u16),
-    /// Laid out as on a computer, or for a phone.
-    Desktop(bool),
     /// The whole width of a desktop page, or one to one around a place.
     Look(Option<(i32, i32)>),
     /// An open field's whole text, and how many times it has been sent.
@@ -140,7 +138,7 @@ pub enum Cmd {
     Sleep(u32),
     /// A tab was closed.
     Shut(u32),
-    /// The sites laid out as on a computer.
+    /// The sites laid out as on a computer, from their next load.
     Sites(Vec<String>),
     Quit,
 }
@@ -190,7 +188,6 @@ impl Cmd {
             Cmd::End(end) => one(vec![s("end"), on(*end)]),
             Cmd::Jump(d, x, y) => one(vec![s("jump"), s(d.word()), x.to_string(), y.to_string()]),
             Cmd::TextSize(p) => one(vec![s("textsize"), p.to_string()]),
-            Cmd::Desktop(d) => one(vec![s("desktop"), on(*d)]),
             Cmd::Look(None) => one(vec![s("look"), s("all")]),
             Cmd::Look(Some((x, y))) => one(vec![s("look"), s("in"), x.to_string(), y.to_string()]),
             Cmd::Set { id, rev, text } => {
@@ -288,7 +285,6 @@ impl Cmd {
             "end" => Cmd::End(yes(1)),
             "jump" => Cmd::Jump(Dir::from_word(f.get(1)?)?, int(2)?, int(3)?),
             "textsize" => Cmd::TextSize(num(1)?),
-            "desktop" => Cmd::Desktop(yes(1)),
             "look" => Cmd::Look(match f.get(1)?.as_str() {
                 "all" => None,
                 _ => Some((int(2)?, int(3)?)),
@@ -631,6 +627,8 @@ pub enum Event {
     Found(u32),
     /// The answer to `Cmd::Link`: an address, or empty.
     Link(String),
+    /// A link the web has no page for: `mailto`, `tel`, another app's.
+    Other(String),
     /// The page is laid out as on a computer, or for a phone: its site's
     /// choice.
     Desktop(bool),
@@ -729,6 +727,7 @@ impl Event {
             ],
             Event::Found(n) => vec![s("found"), n.to_string()],
             Event::Link(u) => vec![s("link"), esc(u)],
+            Event::Other(w) => vec![s("other"), esc(w)],
             Event::Desktop(b) => vec![s("desktop"), on(*b)],
         }
     }
@@ -830,6 +829,7 @@ impl Event {
             },
             "found" => Event::Found(id(1)?),
             "link" => Event::Link(text(1)?),
+            "other" => Event::Other(text(1)?),
             "desktop" => Event::Desktop(yes(1)),
             _ => return None,
         })
@@ -929,6 +929,7 @@ mod tests {
             },
             Event::Found(12),
             Event::Link(String::new()),
+            Event::Other("mailto".into()),
             Event::Desktop(true),
         ] {
             assert_eq!(Event::parse(&e.fields()), Some(e));
@@ -954,7 +955,6 @@ mod tests {
             Cmd::End(true),
             Cmd::Jump(Dir::Left, 10, 20),
             Cmd::TextSize(115),
-            Cmd::Desktop(true),
             Cmd::Look(None),
             Cmd::Look(Some((9, 8))),
             Cmd::Set {

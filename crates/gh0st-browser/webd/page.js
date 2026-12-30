@@ -159,14 +159,40 @@
         return [kind(e), x, y, Math.max(w, 1), Math.max(h, 1)].join(' ');
     }
 
+    // Where the link at (x, y) goes, or nothing.
+    function link(x, y) {
+        let e = deepAt(x, y);
+        while (e && !e.matches('a[href],area[href]')) e = parent(e);
+        const to = e && (e.href.baseVal ?? e.href); // An SVG link's is an object.
+        return to ? new URL(to, document.baseURI).href : '';
+    }
+
+    // The match Find is at: it is the page's selection.
+    function marked() {
+        const s = getSelection();
+        if (!s.rangeCount) return '';
+        const r = s.getRangeAt(0).getBoundingClientRect();
+        return [r.left, r.top, r.width, r.height].join(' ');
+    }
+
     // Fields.
 
+    // WebKit may have no such types and make them text. The page still gets
+    // one whole or not at all: half a date is none.
+    const DAY = '\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])', HOUR = '([01]\\d|2[0-3]):[0-5]\\d';
+    const DATES = {
+        date: ['date', DAY], time: ['time', HOUR], month: ['month', '\\d{4}-(0[1-9]|1[0-2])'],
+        week: ['week', '\\d{4}-W(0[1-9]|[1-4]\\d|5[0-3])'], 'datetime-local': ['datetime', DAY + 'T' + HOUR],
+    };
+    const dates = e => e.tagName === 'INPUT' && DATES[(e.getAttribute('type') || '').toLowerCase()];
     const TYPES = { text: 'text', search: 'search', email: 'email', url: 'url', tel: 'tel', password: 'password', number: 'number' };
 
     function fieldKind(e) {
         if (!e || e.readOnly || e.disabled) return '';
         if (e.tagName === 'TEXTAREA') return 'long';
         if (e.tagName === 'INPUT') {
+            const date = dates(e);
+            if (date) return date[0];
             const k = TYPES[e.type] || '';
             if (k === 'text' && e.inputMode && TYPES[e.inputMode]) return TYPES[e.inputMode];
             return k === 'text' && (e.enterKeyHint === 'search' || e.name === 'q') ? 'search' : k;
@@ -193,9 +219,16 @@
 
     let cur = null, rev = 0, known = '', touched = -1e9, mine = false;
 
+    function putDate(e, s) {
+        if (s && !RegExp(`^${dates(e)[1]}$`).test(s)) return;
+        e.value = s;
+        for (const t of ['input', 'change']) e.dispatchEvent(new Event(t, { bubbles: true, composed: true }));
+    }
+
     function put(e, s) {
         const old = text(e);
         if (old === s) return;
+        if (dates(e)) return putDate(e, s);
         mine = true;
         try {
             if (e.isContentEditable) {
@@ -270,7 +303,7 @@
                 if (active() !== e) e.focus({ preventScroll: true });
                 put(e, s);
                 rev = +n;
-                known = s;
+                known = dates(e) ? text(e) : s;
                 tell();
             } else if (verb === 'next' || verb === 'prev') {
                 const to = beside(e, verb === 'next');
@@ -332,5 +365,5 @@
         addEventListener('resize', () => at(null));
     }
 
-    globalThis.gh0st = { jump };
+    globalThis.gh0st = { jump, link, marked };
 })();

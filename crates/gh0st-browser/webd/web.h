@@ -1,0 +1,171 @@
+// The page, and everything it says and hears. web.cpp paints it, points
+// at it and types into it, asks.cpp answers what it asks, and tabs.cpp
+// keeps the pages that are not in front.
+#pragma once
+
+#include "link.h"
+#include "platform.h"
+#include "ring.h"
+
+#include <deque>
+#include <functional>
+#include <map>
+#include <memory>
+#include <set>
+#include <string>
+#include <vector>
+
+#include <wpe/webkit.h>
+
+namespace webd {
+
+struct Unref {
+    void operator()(gpointer p) const { g_object_unref(p); }
+};
+using Js = std::unique_ptr<JSCValue, Unref>;
+
+using Fields = std::vector<std::string>;
+
+int num(const Fields &f, size_t i);
+std::string str(const Fields &f, size_t i);
+// At most `max` bytes of a text, cut between characters.
+std::string cut(const char *s, size_t max);
+// The host in an address, as the app's address.rs has it.
+std::string hostOf(const char *url);
+bool isWeb(const char *url);
+
+// A desktop page is laid out this many screens wide and tall.
+const int WIDE = 3;
+
+class Web {
+public:
+    // What an ask is answered with: yes or no, a text and a password.
+    using Answer = std::function<void(bool, const std::string &, const std::string &)>;
+
+    Web(gh0st::Link &link, gh0st::Ring &ring) : link(link), ring(ring)
+    {
+    }
+
+    // Pages keep their files in `data` and `cache`; with none, nowhere.
+    bool start(const char *data, const char *cache);
+    // False once the app is gone or said quit.
+    bool hear();
+
+private:
+    void say(Fields f) { link.send(f); }
+    void run(const Fields &f);
+    void hello(int width, int height, int typingRoom);
+    void frame(const webd::Frame &f);
+    void size();
+    void scroll();
+    void pointer(int x, int y);
+    void click(int x, int y);
+    void key(const std::string &name);
+    void jump(const std::string &dir, int x, int y);
+    void land(const char *s);
+    // Runs in page.js's world. `then` gets its text, or null.
+    void eval(const std::string &js, std::function<void(const char *)> then = {});
+    void look(double x, double y, double x1, double y1);
+    void nav();
+    void heard(JSCValue *m, WebKitScriptMessageReply *r);
+    void field(JSCValue *m, WebKitScriptMessageReply *r);
+    void value(const std::string &text, unsigned rev);
+    void queue(std::string c);
+    void answer();
+    void endField(bool tell);
+    void fail(GError *e);
+    void watch();
+    gboolean decide(WebKitPolicyDecision *d, WebKitPolicyDecisionType t);
+
+    // asks.cpp
+    void ask(const char *kind, const std::string &host, const std::string &text,
+             const std::string &value, Answer then);
+    void watchAsks();
+    void watchDownloads(WebKitNetworkSession *s);
+    bool dialog(WebKitScriptDialog *d);
+    bool login(WebKitAuthenticationRequest *r);
+    bool choice(WebKitOptionMenu *m);
+    void upload(WebKitFileChooserRequest *r);
+    void download(WebKitDownload *d, const char *name);
+    void saved(WebKitDownload *d, const char *how);
+    void find(const std::string &text);
+    void findNext(bool on);
+    void found(guint n);
+    bool runAsk(const Fields &f);
+    void dropAsks();
+
+    // tabs.cpp
+    void show(bool isPrivate);
+    void drop();
+    void keep(unsigned tab);
+    bool restore(unsigned tab, const std::string &url);
+    void shut(unsigned tab);
+    void turn(unsigned from, unsigned to, bool isPrivate, const std::string &url);
+    std::string stateFile(unsigned tab) const;
+
+    // The view's pixels for a place on the screen, and the other way.
+    void toView(double &x, double &y) const;
+    void toScreen(double &x, double &y) const;
+    int scale() const { return desktop && !close ? WIDE : 1; }
+    double zoom() const { return webkit_web_view_get_zoom_level(web); }
+    WPEView *view() const { return webkit_web_view_get_wpe_view(web); }
+
+    gh0st::Link &link;
+    gh0st::Ring &ring;
+    uint32_t slot = 0;
+    WebKitWebView *web = nullptr;
+    WPEDisplay *screen = nullptr;
+    WebKitWebContext *ctx = nullptr;
+    WebKitUserContentManager *content = nullptr;
+    WebKitSettings *settings = nullptr;
+    WebKitNetworkSession *net = nullptr;
+    double textSize = 1;
+    bool front = true;
+    int w = 320, h = 170, room = 100;
+    bool desktop = false, close = false, quit = false;
+    // Where a desktop page is looked at one to one.
+    int panX = 0, panY = 0;
+    double owedX = 0, owedY = 0;
+    guint scrolling = 0;
+    int at[2] = {0, 0};
+    // How far down the page is, and where a kept one has to go back to.
+    int pageY = 0, backTo = 0;
+    // A jump's answer is still to come from the page.
+    guint spotDue = 0;
+    // A new page has painted nothing yet: the one before stays.
+    bool fresh = true;
+    // The open field: its number, what waits for it, and its open poll.
+    unsigned id = 0;
+    std::deque<std::string> waiting;
+    WebKitScriptMessageReply *poll = nullptr;
+    std::string typed;
+
+    // Sites laid out as on a computer.
+    std::set<std::string> wide;
+
+    unsigned askId = 0;
+    // Dialogs since the last click or key: a page can't keep them coming.
+    int dialogs = 0;
+    std::map<unsigned, Answer> asks;
+    std::map<unsigned, WebKitOptionMenu *> menus;
+    std::map<unsigned, WebKitFileChooserRequest *> uploads;
+    struct Save {
+        WebKitDownload *d;
+        int part;
+    };
+    std::map<unsigned, Save> saves;
+    // Searches still to be answered, in turn: true for one whose number of
+    // matches the app waits for.
+    std::deque<bool> searches;
+
+    std::string dir;
+    unsigned tab = 0;
+    bool tabPrivate = false;
+    std::set<unsigned> privates;
+    // Private tabs share this one, in memory only.
+    WebKitNetworkSession *secret = nullptr;
+    // What was kept of private tabs, or of any with no `dir`.
+    std::map<unsigned, std::string> kept;
+};
+
+} // namespace webd

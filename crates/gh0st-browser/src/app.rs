@@ -3,7 +3,7 @@
 
 use crate::address::{self, Engine};
 use crate::cursor::{self, Cursor};
-use crate::helper::{Helper, Source};
+use crate::helper::{Helper, Profile, Source};
 use crate::proto::{Cmd, Dir, Event, Fail, Field, FieldKind, Place, Spot, VERSION};
 use crate::store::{Hit, Store};
 use crate::tabs::Tabs;
@@ -221,6 +221,8 @@ pub struct Browser {
     copying: bool,
     /// Every key goes to the page.
     keys: bool,
+    /// Sites private tabs show as on a computer. Never written down.
+    wide_private: Vec<String>,
     desktop: bool,
     /// A desktop page fills the screen's width; Enter looks closer.
     overview: bool,
@@ -275,6 +277,7 @@ impl Browser {
             find_text: String::new(),
             copying: false,
             keys: false,
+            wide_private: Vec::new(),
             desktop: false,
             overview: false,
             engine: address::ENGINES[0],
@@ -303,9 +306,14 @@ impl Browser {
         if self.helper.is_some() {
             return;
         }
-        let _ = std::fs::remove_dir_all(self.uploads(cx));
+        self.clear_uploads(cx);
+        let web = self.web_dir(cx);
+        let profile = Profile {
+            data: web.join("data"),
+            cache: web.join("cache"),
+        };
         let px = (self.screen.0 * self.screen.1) as usize;
-        match Helper::start(&self.source, px.max(SCREEN_PX)) {
+        match Helper::start(&self.source, px.max(SCREEN_PX), Some(&profile)) {
             Ok(h) => {
                 self.watch = Some(cx.watch(h.fd()));
                 if let Some(pid) = h.pid() {
@@ -321,7 +329,7 @@ impl Browser {
                 if self.size != SIZE_100 {
                     self.send(Cmd::TextSize(SIZES[self.size]));
                 }
-                self.send(Cmd::Sites(self.store.wide().to_vec()));
+                self.send_sites();
                 (self.desktop, self.overview) = (false, false);
                 // It starts with an empty page, and no tab.
                 self.from = Some(0);
@@ -331,6 +339,24 @@ impl Browser {
                 self.missing = true;
             }
         }
+    }
+
+    fn web_dir(&self, cx: &Cx) -> PathBuf {
+        let d = self.dir.clone().unwrap_or_else(|| cx.data_dir());
+        d.join("web")
+    }
+
+    fn send_sites(&self) {
+        let mut all = self.store.wide().to_vec();
+        all.extend(self.wide_private.iter().cloned());
+        self.send(Cmd::Sites(all));
+    }
+
+    /// For the next run. With recent things off, there is nothing to find.
+    fn save_tabs(&self, cx: &Cx) {
+        let all = self.tabs.all();
+        self.store
+            .save_tabs(if cx.remembers_recent() { all } else { &[] });
     }
 
     /// The helper ended. The page's address stays, to open again.
@@ -732,7 +758,7 @@ impl Browser {
                     self.store.visited(&self.doc.url, &self.doc.title);
                 }
                 if done {
-                    self.store.save_tabs(self.tabs.all());
+                    self.save_tabs(cx);
                 }
             }
             Event::Nav { back, forward } => {
@@ -826,6 +852,7 @@ impl Browser {
             Event::Download { id, got } => self.got(id, got, cx),
             Event::Found(n) => self.found_in_page(n, cx),
             Event::Link(u) => self.link(&u, cx),
+            Event::Other(w) => cx.toast(&format!("No app here opens {w} links")),
             Event::Desktop(on) => {
                 self.desktop = on;
                 self.overview = on;
@@ -1373,10 +1400,17 @@ impl Page for Browser {
                 self.desktop = !self.desktop;
                 self.overview = self.desktop;
                 self.spot = None;
-                self.store
-                    .set_wide(address::host(&self.doc.url), self.desktop);
-                self.send(Cmd::Sites(self.store.wide().to_vec()));
-                self.send(Cmd::Desktop(self.desktop));
+                let site = address::host(&self.doc.url).to_string();
+                if self.tabs.now().private {
+                    self.wide_private.retain(|s| *s != site);
+                    if self.desktop {
+                        self.wide_private.push(site);
+                    }
+                } else {
+                    self.store.set_wide(&site, self.desktop);
+                }
+                self.send_sites();
+                self.send(Cmd::Reload);
             }
             ENGINE => {
                 let n = address::ENGINES.len();
@@ -1474,6 +1508,7 @@ impl Page for Browser {
 
     fn stop(&mut self, cx: &mut Cx) {
         self.sleep(cx);
+        self.clear_uploads(cx);
     }
 
     fn key(&mut self, key: Key, cx: &mut Cx) {

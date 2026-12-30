@@ -1,0 +1,27 @@
+<!doctype html>
+<meta name=viewport content="width=device-width">
+<title>Asks</title>
+<style>
+body{margin:0;font:14px sans-serif;height:900px}
+/* Three to a row, 106 by 32: examples/live.rs clicks them by number. */
+body>*{position:absolute;box-sizing:border-box;width:100px;height:28px}
+</style>
+<button>alert</button><button>confirm</button><button>prompt</button>
+<select><option>one<option disabled>off<optgroup label=More><option value=b>two<option>three</optgroup></select>
+<input type=file accept="image/*,.txt"><a href="/report">report</a>
+<a href="/members">members</a><a href="mailto:a@b.org">mail</a><input type=date aria-label=Born>
+<button>many</button><a href="two.html"><b>two</b></a><a href="/slow">slow</a>
+<a href="data:text/plain,hi" download="given.txt">given</a><a href="/unknown">unknown</a>
+<script>
+const say = s => { document.title = s; };
+const all = [...document.querySelectorAll('body>:not(script)')];
+all.forEach((e, i) => { e.style.left = i % 3 * 106 + 4 + 'px'; e.style.top = (i / 3 | 0) * 32 + 4 + 'px'; });
+const on = (n, f) => { all[n].onclick = f; };
+on(0, () => { alert('A <b>note</b>'); say('alerted'); });
+on(1, () => say('confirm ' + confirm('Sure?')));
+on(2, () => say('prompt ' + prompt('Name?', 'me')));
+all[3].onchange = e => say('picked ' + e.target.value);
+all[4].onchange = async e => say('file ' + e.target.files[0].name + ' ' + await e.target.files[0].text());
+all[8].oninput = e => say('date ' + e.target.value);
+on(9, () => { for (let i = 0; i < 9; i++) alert(i); say('many over'); });
+</script>

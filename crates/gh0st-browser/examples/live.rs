@@ -1,12 +1,14 @@
 //! Checks the real `gh0st-webd` against the pages in `tests/pages`:
-//!   GH0ST_WEBD=<helper> live http://127.0.0.1:8000
-//! The pages must also be served on the next port up, for a frame from
-//! another site. Prints each step, and exits 1 at the first that fails.
+//!   python3 tests/serve.py &
+//!   GH0ST_WEBD=<helper> live [pages|asks|tabs]
+//! Prints each step, and exits 1 at the first that fails.
 
-use gh0st_browser::helper::{Helper, Source};
-use gh0st_browser::proto::{Cmd, Dir, Event, FieldKind, Place, Spot};
+use gh0st_browser::helper::{Helper, Profile, Source};
+use gh0st_browser::proto::{AskKind, Cmd, Dir, Event, FieldKind, Got, Place, Spot};
+use std::path::Path;
 use std::time::{Duration, Instant};
 
+const BASE: &str = "http://127.0.0.1:8000";
 const W: i32 = 320;
 const H: i32 = 170;
 
@@ -17,6 +19,82 @@ struct Live {
 }
 
 impl Live {
+    fn start(dir: &Path) -> Live {
+        let profile = Profile {
+            data: dir.join("data"),
+            cache: dir.join("cache"),
+        };
+        let px = (W * H) as usize;
+        let mut l = Live {
+            helper: Helper::start(&Source::from_env(), px, Some(&profile)).expect("it starts"),
+            seen: Vec::new(),
+            text: String::new(),
+        };
+        l.send(Cmd::Hello {
+            w: W as u16,
+            h: H as u16,
+            room: 104,
+        });
+        let engine = l.wait("the helper answers", |e| match e {
+            Event::Hello { engine, .. } => Some(engine.clone()),
+            _ => None,
+        });
+        println!("     {engine}");
+        l
+    }
+
+    /// Clicks thing `n` of asks.html.
+    fn press(&self, n: i32) {
+        self.send(Cmd::Click(n % 3 * 106 + 54, n / 3 * 32 + 18));
+    }
+
+    /// The page's next question: its number, text and value.
+    fn asked(&mut self, what: &str, want: AskKind) -> (u32, String, String) {
+        self.wait(what, |e| match e {
+            Event::Ask {
+                id,
+                kind,
+                text,
+                value,
+                ..
+            } if *kind == want => Some((*id, text.clone(), value.clone())),
+            _ => None,
+        })
+    }
+
+    fn answer(&self, id: u32, yes: bool, text: &str, secret: &str) {
+        self.send(Cmd::Answer {
+            id,
+            yes,
+            text: text.into(),
+            secret: secret.into(),
+        });
+    }
+
+    fn tab(&self, from: u32, to: u32, private: bool, page: &str) {
+        self.send(Cmd::Tab {
+            from,
+            to,
+            private,
+            url: format!("{BASE}/{page}"),
+        });
+    }
+
+    /// A page with this title, and its load done, in either order.
+    fn shows(&mut self, what: &str, want: &str) {
+        let (mut titled, mut loaded) = (false, false);
+        self.wait(what, |e| {
+            titled |= matches!(e, Event::Title(t) if t == want);
+            loaded |= matches!(e, Event::Load(None));
+            (titled && loaded).then_some(())
+        });
+    }
+
+    fn at(&mut self, what: &str, want: i32) {
+        self.wait(what, |e| {
+            matches!(e, Event::At { y, .. } if *y == want).then_some(())
+        });
+    }
     /// Waits for the first event `want` takes; the ones before it are kept
     /// in `seen`.
     fn wait<T>(&mut self, what: &str, mut want: impl FnMut(&Event) -> Option<T>) -> T {
@@ -154,24 +232,231 @@ fn middle(p: Place) -> (i32, i32) {
     (p.x + p.w / 2, p.y + p.h / 2)
 }
 
-fn main() {
-    let base = std::env::args().nth(1).unwrap_or_default();
-    let helper = Helper::start(&Source::from_env(), (W * H) as usize).expect("the helper starts");
-    let mut l = Live {
-        helper,
-        seen: Vec::new(),
-        text: String::new(),
-    };
-    l.send(Cmd::Hello {
-        w: W as u16,
-        h: H as u16,
-        room: 104,
+/// Everything a page can ask, and find, links and downloads.
+fn asks(l: &mut Live, dir: &Path) {
+    l.open(&format!("{BASE}/asks.html"));
+    l.press(0);
+    let (id, text, _) = l.asked("a message", AskKind::Alert);
+    l.check("says what it says", text == "A <b>note</b>", &text);
+    l.answer(id, true, "", "");
+    l.title("and the page goes on", "alerted");
+    for yes in [true, false] {
+        l.press(1);
+        let (id, ..) = l.asked("a question", AskKind::Confirm);
+        l.answer(id, yes, "", "");
+        l.title("hears the answer", &format!("confirm {yes}"));
+    }
+    l.press(2);
+    let (id, _, value) = l.asked("a line to fill", AskKind::Prompt);
+    l.check("starts with its own", value == "me", &value);
+    l.answer(id, true, "you", "");
+    l.title("hears the line", "prompt you");
+    l.press(2);
+    let (id, ..) = l.asked("again", AskKind::Prompt);
+    l.answer(id, false, "", "");
+    l.title("or none", "prompt null");
+    l.press(9);
+    for _ in 0..4 {
+        let (id, ..) = l.asked("one of many", AskKind::Alert);
+        l.answer(id, true, "", "");
+    }
+    l.title("the rest are dropped", "many over");
+
+    for pick in [None, Some(3)] {
+        l.press(3);
+        let mut left = 0;
+        let mut items = Vec::new();
+        let id = l.wait("a list opens", |e| match e {
+            Event::Choice { n, .. } => {
+                left = *n;
+                None
+            }
+            Event::Item { id, n, now, text } => {
+                items.push((*n, *now, text.clone()));
+                left -= 1;
+                (left == 0).then_some(*id)
+            }
+            _ => None,
+        });
+        let want = [(0, true, "one"), (3, false, "two"), (4, false, "three")];
+        let same = items.len() == 3
+            && items
+                .iter()
+                .zip(want)
+                .all(|((n, now, t), w)| (*n, *now, t.trim()) == w);
+        l.check("with what can be picked", same, &items);
+        l.send(Cmd::Pick { id, item: pick });
+        l.quiet(200);
+    }
+    l.press(3);
+    l.wait("the pick is set", |e| {
+        matches!(e, Event::Item { now: true, text, .. } if text.trim() == "two").then_some(())
     });
-    let engine = l.wait("the helper answers", |e| match e {
-        Event::Hello { engine, .. } => Some(engine.clone()),
+    l.send(Cmd::Pick { id: 0, item: None });
+    l.open(&format!("{BASE}/asks.html"));
+
+    let mine = dir.join("mine.txt");
+    std::fs::write(&mine, "words").unwrap();
+    l.press(4);
+    let (id, types) = l.wait("it wants a file", |e| match e {
+        Event::Upload { id, types, .. } => Some((*id, types.clone())),
         _ => None,
     });
-    println!("     {engine}");
+    println!("     of {types:?}");
+    l.send(Cmd::Files {
+        id,
+        paths: vec![mine.to_string_lossy().into_owned()],
+    });
+    l.title("and reads it", "file mine.txt words");
+
+    for (n, name, len) in [
+        (5, "a report.txt", 5000),
+        (12, "given.txt", 2),
+        (13, "unknown", 3),
+    ] {
+        l.press(n);
+        let (id, text, _) = l.asked("a file to save", AskKind::Save);
+        l.check("has its name", text == name, &text);
+        let to = dir.join(name);
+        l.answer(id, true, &to.to_string_lossy(), "");
+        l.wait("it is saved", |e| match e {
+            Event::Download { id: i, got } if *i == id => match got {
+                Got::Part(_) => None,
+                Got::Done => Some(()),
+                Got::Failed => panic!("the download failed"),
+            },
+            _ => None,
+        });
+        let got = std::fs::metadata(&to).map(|m| m.len()).ok();
+        l.check("whole", got == Some(len), got);
+    }
+    l.press(11);
+    let (id, ..) = l.asked("a slow file", AskKind::Save);
+    let to = dir.join("slow");
+    l.answer(id, true, &to.to_string_lossy(), "");
+    l.wait("tells how far it is", |e| {
+        matches!(e, Event::Download { got: Got::Part(p), .. } if *p > 2).then_some(())
+    });
+    l.send(Cmd::Cancel(id));
+    l.wait("and stops when told to", |e| {
+        matches!(
+            e,
+            Event::Download {
+                got: Got::Failed,
+                ..
+            }
+        )
+        .then_some(())
+    });
+    l.quiet(300);
+    let left: Vec<_> = std::fs::read_dir(dir)
+        .unwrap()
+        .flatten()
+        .map(|e| e.file_name())
+        .filter(|n| n.to_string_lossy().contains("slow"))
+        .collect();
+    l.check("with nothing left behind", left.is_empty(), &left);
+
+    l.press(7);
+    l.wait("a mail link says what it is", |e| {
+        matches!(e, Event::Other(w) if w == "mailto").then_some(())
+    });
+    l.press(8);
+    let f = l.wait("a date opens for typing", |e| match e {
+        Event::Field(f) => Some(f.clone()),
+        _ => None,
+    });
+    l.check("as a date", f.kind == FieldKind::Date, &f);
+    l.text();
+    l.set(f.id, 1, "2027-1");
+    let heard = l.quiet(300);
+    l.check("half of one stays here", heard.is_empty(), &heard);
+    l.set(f.id, 2, "2027-12-31");
+    l.title("a whole one reaches the page", "date 2027-12-31");
+    l.send(Cmd::Done(f.id));
+
+    l.send(Cmd::Link(160, 114));
+    let to = l.wait("a link's address", |e| match e {
+        Event::Link(u) => Some(u.clone()),
+        _ => None,
+    });
+    l.check("is whole", to == format!("{BASE}/two.html"), &to);
+
+    l.press(6);
+    let (id, text, _) = l.asked("a site's login", AskKind::Login);
+    l.check("says what for", text == "Members only", &text);
+    l.answer(id, true, "me", "wrong");
+    let (id, ..) = l.asked("a wrong one asks again", AskKind::LoginAgain);
+    l.answer(id, true, "me", "pw");
+    l.title("the right one lets in", "Members");
+
+    l.open(&format!("{BASE}/index.html"));
+    l.send(Cmd::Find("LINK".into()));
+    let n = l.wait("a word is found", |e| match e {
+        Event::Found(n) => Some(*n),
+        _ => None,
+    });
+    l.check("each time it is there", n >= 3, n);
+    l.send(Cmd::FindNext(false));
+    l.wait("the one before is the last, far down", |e| {
+        matches!(e, Event::At { y, .. } if *y > 300).then_some(())
+    });
+    l.send(Cmd::Find("zebra".into()));
+    l.wait("no zebra", |e| matches!(e, Event::Found(0)).then_some(()));
+    l.send(Cmd::Find(String::new()));
+}
+
+/// Tabs keep their place and their secrets, past the helper's own end.
+fn tabs(mut l: Live, dir: &Path) {
+    l.tab(0, 1, false, "kept.html#a");
+    l.shows("a tab", "had none none phone");
+    l.quiet(300);
+    l.send(Cmd::Scroll(0, 700));
+    l.at("scrolled", 700);
+    l.tab(1, 2, true, "kept.html");
+    l.shows("a private one knows nothing of it", "had none none phone");
+    l.tab(2, 3, false, "kept.html");
+    l.shows("another does", "had n=a n=a phone");
+    l.tab(3, 1, false, "kept.html#a");
+    l.at("the first is where it was", 700);
+    l.quiet(300);
+    l.send(Cmd::Open(format!("{BASE}/two.html")));
+    l.shows("it goes on", "Two");
+    l.send(Cmd::Sleep(1));
+    drop(l);
+
+    let mut l = Live::start(dir);
+    l.tab(0, 1, false, "two.html");
+    l.shows("after a sleep it is there", "Two");
+    l.quiet(300);
+    l.send(Cmd::Back);
+    l.at("with its history, and each place", 700);
+    l.send(Cmd::Shut(1));
+    l.tab(0, 4, false, "two.html");
+    l.title("a closed tab is gone", "Two");
+    let kept: Vec<_> = std::fs::read_dir(dir.join("data/tabs"))
+        .unwrap()
+        .flatten()
+        .map(|e| e.file_name())
+        .collect();
+    l.check("with its file, and no private one", kept == ["3"], &kept);
+}
+
+fn main() {
+    let dir = std::env::temp_dir().join(format!("gh0st-live-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut l = Live::start(&dir);
+    match std::env::args().nth(1).as_deref() {
+        Some("asks") => asks(&mut l, &dir),
+        Some("tabs") => tabs(l, &dir),
+        _ => pages(&mut l),
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+    println!("all good");
+}
+
+fn pages(l: &mut Live) {
+    let base = BASE;
     let page = format!("{base}/index.html");
 
     l.send(Cmd::Open(page.clone()));
@@ -258,6 +543,11 @@ fn main() {
     l.title("an editor in the page takes text", "rich=\"richer\"");
     l.send(Cmd::Done(id));
 
+    l.open(&page);
+    for (by, y) in [(40, 40), (60, 100), (-30, 70)] {
+        l.send(Cmd::Scroll(0, by));
+        l.at("scrolls as far as told", y);
+    }
     // The end, a frame there, desktop pages, back.
     l.send(Cmd::End(true));
     l.wait("the end of the page", |e| {
@@ -276,7 +566,11 @@ fn main() {
     // It writes to the page around it.
     l.title("and takes text", "frame=4 2");
     l.open(&page);
-    l.send(Cmd::Desktop(true));
+    l.send(Cmd::Sites(vec!["127.0.0.1".into()]));
+    l.send(Cmd::Reload);
+    l.wait("a site's layout is known", |e| {
+        matches!(e, Event::Desktop(true)).then_some(())
+    });
     l.wait("a desktop page loads", |e| {
         matches!(e, Event::Load(None)).then_some(())
     });
@@ -293,7 +587,8 @@ fn main() {
     l.wait("close up", |e| {
         matches!(e, Event::Frame { .. }).then_some(())
     });
-    l.send(Cmd::Desktop(false));
+    l.send(Cmd::Sites(vec![]));
+    l.send(Cmd::Reload);
     l.wait("a phone page again", |e| {
         matches!(e, Event::Load(None)).then_some(())
     });
@@ -316,5 +611,4 @@ fn main() {
         }
     }
     l.check("a still page paints nothing", idle == 0, idle);
-    println!("all good");
 }

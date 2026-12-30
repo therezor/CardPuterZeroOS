@@ -5,6 +5,7 @@ use gh0st_app::frames::Ring;
 use gh0st_app::sidecar::{self, Env, Link, Sidecar};
 use std::io;
 use std::os::fd::RawFd;
+use std::path::PathBuf;
 
 pub const FD_ENV: &str = "GH0ST_WEBD_FD";
 pub const RING_ENV: &str = "GH0ST_WEBD_RING";
@@ -46,16 +47,35 @@ impl Source {
     }
 }
 
+/// Where pages keep their files: cookies, storage and the tabs not in
+/// front.
+#[derive(Clone, Debug)]
+pub struct Profile {
+    pub data: PathBuf,
+    pub cache: PathBuf,
+}
+
 pub struct Helper {
     side: Sidecar,
 }
 
 impl Helper {
-    /// Starts the helper with a ring for frames of up to `screen_px`.
-    pub fn start(source: &Source, screen_px: usize) -> io::Result<Helper> {
+    /// Starts the helper with a ring for frames of up to `screen_px`. With
+    /// no profile, pages keep nothing.
+    pub fn start(
+        source: &Source,
+        screen_px: usize,
+        profile: Option<&Profile>,
+    ) -> io::Result<Helper> {
         let ring = Ring::create(c"gh0st-web", SLOTS, screen_px)?;
         let side = match source {
-            Source::Exec(argv) => Sidecar::spawn(argv, ENV, ring)?,
+            Source::Exec(argv) => {
+                let mut argv = argv.clone();
+                if let Some(p) = profile {
+                    argv.extend([&p.data, &p.cache].map(|d| d.to_string_lossy().into_owned()));
+                }
+                Sidecar::spawn(&argv, ENV, ring)?
+            }
             Source::Fake => Sidecar::thread(ring, crate::fake::serve)?,
             Source::Missing => return Err(io::Error::from(io::ErrorKind::NotFound)),
         };
