@@ -378,6 +378,9 @@ pub struct State {
     pub lock_password: bool,
     /// `gh0st.lock.after`: seconds of dark before a wake finds it locked.
     pub lock_after: i64,
+    /// `gh0st.lock.skip_charging`: charging keeps the screen awake and
+    /// holds the automatic lock off.
+    pub lock_skip_charging: bool,
     /// `gh0st.dark.wifi_off`: Wi-Fi goes off this long into the dark.
     pub dark_wifi: Option<i64>,
     /// The built-in Ethernet chip may suspend; None without it.
@@ -1613,6 +1616,12 @@ fn system(s: &State) -> Vec<Item> {
             Act::Set(Setting::LockAfter),
         ),
         Item::new(
+            "plug-zap",
+            "Stay awake while charging",
+            Value::Toggle(s.lock_skip_charging),
+            Act::Set(Setting::LockSkipCharging),
+        ),
+        Item::new(
             "download",
             "Updates",
             Value::TextChevron(updates_value(&s.updates)),
@@ -2770,11 +2779,22 @@ mod tests {
             Value::Toggle(true)
         );
         s.lock_after = 300;
+        s.lock_skip_charging = false;
         let p = build(&PageId::System, &s);
         let find = |l: &str| (0..p.len()).find_map(|i| p.item(i).filter(|it| it.label == l));
         assert_eq!(
             find("Lock after").unwrap().value,
             Value::Choice("5 min".into())
+        );
+        let charging = find("Stay awake while charging").unwrap();
+        assert_eq!(charging.value, Value::Toggle(false));
+        assert_eq!(charging.act, Act::Set(Setting::LockSkipCharging));
+        s.lock_skip_charging = true;
+        let p = build(&PageId::System, &s);
+        let find = |l: &str| (0..p.len()).find_map(|i| p.item(i).filter(|it| it.label == l));
+        assert_eq!(
+            find("Stay awake while charging").unwrap().value,
+            Value::Toggle(true)
         );
         assert_eq!(lock_after_label(0), "At once");
         assert_eq!(dark_wifi_label(None), "Never");

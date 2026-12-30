@@ -628,6 +628,11 @@ A key after a shorter dark goes straight back to home, the switcher or the
 app. That key does nothing else, even held. Inside the window, a pocket can
 press keys on an unlocked device.
 
+With Settings > System > **Stay awake while charging** on, the screen stays lit
+on the charger. It also skips the dark and the lock after it, so apps and the
+keyring stay open. The lock screen still goes dark. Locking by hand and the lock
+at start still lock.
+
 At rest it goes dark again after 10 s without a key (sooner when Screen off
 after is shorter, never when it is Never), so a pocket keeps it lit only
 briefly. The brightness, volume and screenshot keys work on it, and the

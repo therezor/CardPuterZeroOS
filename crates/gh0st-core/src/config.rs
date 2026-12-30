@@ -58,9 +58,10 @@ pub const GRANTS: [&str; 6] = ["isolate", "network", "camera", "mic", "input", "
 
 /// A key that changes what runs, what locks, or what an app may reach.
 pub fn is_secure(k: &str) -> bool {
-    const KEYS: [&str; 8] = [
+    const KEYS: [&str; 9] = [
         key::LOCK_PASSWORD,
         key::LOCK_AFTER,
+        key::LOCK_SKIP_CHARGING,
         key::LOCK_MEDIA,
         key::TERMINAL,
         key::STORE_MIRROR,
@@ -141,6 +142,8 @@ pub mod key {
     pub const LOCK_PASSWORD: &str = "gh0st.lock.password";
     /// Seconds dark before the lock; -1 locks only by hand.
     pub const LOCK_AFTER: &str = "gh0st.lock.after";
+    /// Charging keeps the screen awake and holds the automatic lock off.
+    pub const LOCK_SKIP_CHARGING: &str = "gh0st.lock.skip_charging";
     /// The lock screen says what plays, title and artist. Off: nothing.
     pub const LOCK_MEDIA: &str = "gh0st.lock.media";
     /// Seconds dark before Wi-Fi goes off; absent or negative is never.
@@ -329,6 +332,12 @@ impl Config {
 
     pub fn lock_media(&self) -> bool {
         self.get_bool(key::LOCK_MEDIA).unwrap_or(true)
+    }
+
+    /// Charging keeps the screen awake and holds the automatic lock off.
+    /// Off by default.
+    pub fn lock_skip_charging(&self) -> bool {
+        self.get_bool(key::LOCK_SKIP_CHARGING).unwrap_or(false)
     }
 
     pub fn lock_after_secs(&self) -> i64 {
@@ -774,6 +783,16 @@ mod tests {
         assert!(!Config::load(&path).drive_automount());
     }
 
+    #[test]
+    fn charging_only_skips_the_lock_when_set() {
+        let path = scratch("skip-charging");
+        let mut c = Config::load(&path);
+        assert!(!c.lock_skip_charging());
+        c.set_bool(key::LOCK_SKIP_CHARGING, true);
+        c.save().unwrap();
+        assert!(Config::load(&path).lock_skip_charging());
+    }
+
     fn scratch(name: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("gh0st-config-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
@@ -785,6 +804,7 @@ mod tests {
     fn secure_keys_are_the_ones_that_change_what_runs_or_locks() {
         assert!(is_secure(key::TERMINAL));
         assert!(is_secure(key::LOCK_PASSWORD));
+        assert!(is_secure(key::LOCK_SKIP_CHARGING));
         assert!(is_secure("gh0st.app.zsynth_desktop.network"));
         assert!(is_secure("gh0st.app.zsynth_desktop.isolate"));
         assert!(is_secure("gh0st.app.zsynth_desktop.input"));
@@ -992,6 +1012,7 @@ mod tests {
     fn typed_keys_have_one_default_and_never_wrap() {
         let mut c = Config::default();
         assert!(c.clock_24h() && c.animations() && c.sounds() && c.lock_password());
+        assert!(!c.lock_skip_charging());
         assert_eq!(c.dark_ms(), Some(30_000));
         assert_eq!(c.lock_after_ms(), Some(300_000));
         assert_eq!(c.dark_wifi_ms(), None);

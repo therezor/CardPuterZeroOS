@@ -238,7 +238,7 @@ Shell to app:
 | `open` path | Open this file: another app opened it here. The app is in front |
 | `action` tag id | Action `id` of this app's notice `tag` was picked in the notifications |
 | `lowmem` level | Memory is short: 50 low, 100 medium, 255 critical. Drop caches. Sent to every linked app, in front or behind |
-| `lock` `1` or `0` | The device locked or unlocked: at the lock screen, or once a dark outlasts Lock after. Sent to every app on version 3, in front or behind: hide what shows past the panel |
+| `lock` `1` or `0` | The device locked or unlocked: at the lock screen, or once a dark outlasts Lock after (unless Stay awake while charging holds it off). Sent to every app on version 3, in front or behind: hide what shows past the panel |
 | `unlock-refused` SECONDS | The app's `unlock` failed: wrong, or the next try counts after SECONDS |
 | `pause` | The app runs behind now. Stop drawing, close the keyboard, answer `paused` |
 | `resume` | The app is in front again. Open the keyboard and draw all of the screen |

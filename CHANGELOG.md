@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- 🔓 **Stay awake while charging.** Settings > System keeps the screen lit and
+  skips the automatic lock on the charger, off by default. The lock screen
+  still goes dark; locking by hand and the lock at start still lock.
 - 🔌 **Starts with a Grove module plugged in.** The Grove port stays off the
   keyboard's bus while the device starts. If the keyboard is still missing,
   the screen says so instead of the endless start animation.
