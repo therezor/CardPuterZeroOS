@@ -60,6 +60,8 @@ The first versioned SDK. What lands on `sdk-v1` only adds to it.
 - 2026-12-23: a toast too long for one line wraps, stays longer, and rolls
   past three lines. A notice's body holds 1000 characters, where it held
   120. For drawing of your own: `Metrics::tight_h`.
+- 2026-12-27: Help lists the chips a page puts on `Bars::none()`, and 8.
+  They aren't drawn, but their keys work.
 
 Other languages, through `libgh0st_app` (`crates/gh0st-app-c`):
 

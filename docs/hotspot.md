@@ -62,6 +62,19 @@ helper applies it to the link up now with `iw dev wlan0 set power_save`.
 - Isolation and the upstream reject are configured, not yet checked on the
   device: see the table below.
 
+## WPA3 needs our wpasupplicant
+
+The chip's firmware has its own setting for H2E, WPA3's newer handshake. The
+driver never sets it, and it starts on. NetworkManager turns H2E on in
+wpa_supplicant only when wpa_supplicant reports SAE, which Debian's build
+doesn't for this chip. A client that opens with H2E then gets "status 1", and
+a phone says the password is wrong. For the same reason WPA2/WPA3 offers WPA2
+alone. The image ships its own build that reports SAE (`docs/image-build.md`,
+Our wpasupplicant).
+
+To see which one runs: with the hotspot on WPA3, `sudo wpa_cli -i wlan0 get
+sae_pwe` says 2 with ours and 0 with Debian's.
+
 ## Why not alongside Wi-Fi
 
 The chip lists one client and one access point at once, on one channel. A
@@ -112,5 +125,7 @@ On the device (checked on the stock card over a cable, unless marked):
 | `ss` and `nft` back to baseline after off | not yet |
 | Reboot leaves it off | not yet |
 | Our image: iw, dnsmasq-base and nftables come with the gh0st deb | `os/build.sh check release` passes: `iw` resolves, no Wi-Fi profile in the image |
-| The hotspot running on our image | not yet |
+| The hotspot running on our image | yes, with Debian's wpasupplicant: joins over WPA2, none over WPA3 |
+| A client joins over WPA3 with our wpasupplicant | yes |
+| WPA2/WPA3 offers both with our wpasupplicant | yes. Joins on simulated radios; on the device not yet |
 | Idle cost with the hotspot off equals the baseline (`measure.sh`) | not yet |

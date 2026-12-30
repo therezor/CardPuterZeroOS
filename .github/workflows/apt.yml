@@ -11,7 +11,7 @@ on:
   push:
     branches: [dev]
     tags: ['v*']
-    paths: [crates/**, assets/**, packaging/**, os/**, Cargo.toml, Cargo.lock, .github/workflows/apt.yml]
+    paths: [crates/**, native/**, assets/**, packaging/**, os/**, Cargo.toml, Cargo.lock, .github/workflows/apt.yml]
   schedule:
     - cron: '17 4 * * *'
   workflow_dispatch:
@@ -119,6 +119,28 @@ jobs:
           cd os/out/pages/apt
           sed -n 's/^Filename: //p' dists/stable/main/binary-arm64/Packages |
             xargs gh release upload "$tag" --clobber
+
+  # Debian's next wpasupplicant wins over ours on devices (os/repo/gh0st.pref),
+  # so it takes WPA3 away until we rebuild on it. This fails when it is out.
+  wpasupplicant:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Debian's version against our pin
+        run: |
+          pin=$(jq -r '.sources[] | select(.name == "wpa") | .version' os/lock.json)
+          for s in debian/dists/trixie debian-security/dists/trixie-security; do
+            now=$(curl -fsSL --retry 3 "https://deb.debian.org/$s/main/binary-arm64/Packages.xz" | xz -dc |
+              awk '/^Package: /{p = $2} /^Version: / && p == "wpasupplicant" {print $2}')
+            [ -n "$now" ] || { echo "no wpasupplicant in $s"; exit 1; }
+            echo "$s has $now, we build $pin"
+            if dpkg --compare-versions "$now" gt "$pin"; then
+              echo "::error::Rebuild wpasupplicant on $now (docs/image-build.md, Changing things)"
+              exit 1
+            fi
+          done
 
   # Its own job: in the job that uploaded, the artifact may not be listed
   # yet. Not actions/deploy-pages: it names a deployment after the commit,

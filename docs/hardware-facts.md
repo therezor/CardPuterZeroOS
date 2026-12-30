@@ -146,6 +146,13 @@ From M5's documentation and device tree (Sources, below), not measured.
   to I2C1, the keyboard's and the battery gauge's own bus. A unit that gains
   or loses 5 V there can hold the bus, so the port goes back to the UART
   before its power switches (`gh0st_core::ports`).
+- `grove_fun` is GPIO4. At power on its own pull-up beats the board's
+  pull-down and it reads high, I2C, until the LED driver loads after the
+  expander. A restart keeps the driver's setting, so it reads low then.
+  `gpio=4=op,dl` in config.txt drives it low before the kernel.
+- If the bus is held as the keyboard's driver probes, M5's driver gives up
+  at its first read and the kernel never tries again: no keyboard for that
+  boot. Our build tries for 2 s (`os/kernel/m5-patches`).
 - `wpctl`, `pw-play`, `aplay`, `bluetoothctl`, `nmcli`, `timedatectl`,
   `gpioset` are installed. `fb_load.service` has exited by the time the
   launcher runs. LightDM and labwc run too (HDMI desktop).
@@ -859,6 +866,17 @@ faster than film, so real clips need more.
   1080p x264 clip with 3 B-frames and 4 references at 30 fps. With 6 out,
   x264 clips at 720p with 9 references and 480p with 16 played at 30 fps
   with no drops, seeks and the end included.
+- An H.264 stream whose SPS names a colour matrix (bt709 and smpte170m
+  tried) or a full range gives no picture from `h264_v4l2m2m`: the decoder
+  takes its first packets and stops. The primaries or the transfer alone do
+  no harm. The same stream with those two fields cleared plays. Seen with
+  Debian's ffmpeg 7.1.6 at 720p, with 4 buffers in and 6 out.
+- The same silence comes now and then on a clean stream too: 2 of 6 starts
+  of a 720p30 clip once, none of 18 later. Opened again, the decoder plays.
+  Before its first picture it takes 36 small packets, about 30 ms' worth.
+- A 720p24 film (H.264 High, 1.8 Mb/s), played by `bench` on battery with
+  the screen off, 5 min each way, from the fuel gauge: 810 mW idle, 936 mW
+  on the VPU (19% of one core), 1317 mW in software (107%).
 - A 12000x8400 JPEG (100 MP): probe 12 ms, the fitted view 536 ms, a 4x
   zoom 162 ms, peak 28 MB. A 1280x720 JPEG's view: 15 ms.
 - A 6000x4000 PNG (24 MP): probe 643 ms (`avformat_find_stream_info`

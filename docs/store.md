@@ -56,7 +56,8 @@ Store app: reads those files and watches them with inotify
   leaves it (`until=poster`). The same news keeps its time, so a dismissed
   notice stays dismissed.
 - **apt installs.** `apt-get install ./app.deb` resolves dependencies from
-  our sources. A deb is deleted once installed.
+  our sources: our repo, and Debian's `main` and `non-free`, for an app
+  such as Fuse that needs `spectrum-roms`. A deb is deleted once installed.
 
 ### Every app M5 lists
 
@@ -233,8 +234,9 @@ The engine reads `job` once and deletes it. The password has the helper's
   package and version. Then `apt-get -s install --no-remove ./<sha256>.deb`
   checks dependencies and space, and the real run follows. An app whose
   install would upgrade a Gh0st OS package waits: "Update Gh0st OS
-  first", since Updates installs the system as a whole. Old lists are
-  fetched again when a dependency is missing. The deb is deleted after.
+  first", since Updates installs the system as a whole. When a
+  dependency is missing, lists over a day old, or older than an apt source,
+  are fetched again. The deb is deleted after.
 - **Remove.** Only an app the catalog lists, and only when apt's simulation
   removes nothing else.
 - `state` gains `ended`, so two runs that end alike still differ.

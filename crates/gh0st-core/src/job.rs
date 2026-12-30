@@ -97,9 +97,8 @@ impl Job {
     /// The exit code, once it exited normally. `None` before that, or if a
     /// signal ended it.
     pub fn code(&self) -> Option<i32> {
-        self.status
-            .filter(|&s| libc::WIFEXITED(s))
-            .map(|s| libc::WEXITSTATUS(s))
+        let s = self.status?;
+        libc::WIFEXITED(s).then(|| libc::WEXITSTATUS(s))
     }
 
     /// What it printed so far, stdout and stderr together.

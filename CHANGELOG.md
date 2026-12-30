@@ -1,5 +1,29 @@
 # Changelog
 
+## Unreleased
+
+- 🔌 **Starts with a Grove module plugged in.** The Grove port stays off the
+  keyboard's bus while the device starts. If the keyboard is still missing,
+  the screen says so instead of the endless start animation.
+- ↕️ **Home's grid pages slide up and down**, as its scrollbar does. Left and
+  Right go tile by tile, on to the next row and then the next page. Thanks to
+  [@jmas](https://github.com/jmas).
+- 🎬 **A playing video has the screen to itself.** The buttons, the time and
+  the seek bar go 3 seconds after the last key, and any key brings them
+  back. Hide controls in the menu has 3, 5 or 10 seconds, or Never. Thanks to
+  [@jose1711](https://github.com/jose1711).
+- 🕹️ **Fuse ZX Spectrum installs from the Store.** Debian's non-free packages
+  are now there for apps that need them. Thanks to
+  [@markjhealey](https://github.com/markjhealey) and
+  [@jmas](https://github.com/jmas).
+- 📡 **Phones and computers can join a WPA3 hotspot.** They said the password
+  was wrong. WPA2/WPA3 now offers both, not WPA2 alone, and the device uses
+  WPA3 on home networks that have both. Thanks to
+  [@jose1711](https://github.com/jose1711).
+- 🎬 **Films play smoothly in Media.** Many 720p files said "Too heavy to play
+  smoothly here". The video chip now decodes them, on less battery. Thanks to
+  [@jose1711](https://github.com/jose1711).
+
 ## v0.7.2 beta
 
 - 🔑 **Apps can use root, with your password.** When an app runs `sudo`, you

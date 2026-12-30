@@ -8,9 +8,9 @@ on:
   push:
     branches: [main, dev, image]
     tags: ['v*']
-    paths: [os/**, crates/**, packaging/**, Cargo.lock, .github/workflows/os.yml]
+    paths: [os/**, crates/**, native/**, packaging/**, Cargo.lock, .github/workflows/os.yml]
   pull_request:
-    paths: [os/**, crates/**, packaging/**, Cargo.lock, .github/workflows/os.yml]
+    paths: [os/**, crates/**, native/**, packaging/**, Cargo.lock, .github/workflows/os.yml]
   workflow_dispatch:
 
 permissions:

@@ -307,7 +307,9 @@ image: Store apps depend on it.
 - **The key.** An Ed25519 primary kept offline, and a signing subkey in the
   `APT_SIGNING_KEY` Actions secret. The image ships the public key in
   `/usr/share/keyrings/gh0st-archive-keyring.pgp` and prefers our origin
-  (`Pin: release o=Gh0st`, 990).
+  (`Pin: release o=Gh0st`, 990). `wpasupplicant` is level with Debian's
+  instead (500), so the higher version wins: ours, until Debian fixes
+  something (`docs/image-build.md`, Our wpasupplicant).
 - **Limits.** Pages takes 1 GB per site. CI fails the publish past 800 MB.
   Past that, the pool moves to release assets.
 - **Versions move with their sources.** `os/build.sh` stamps each package
@@ -319,6 +321,7 @@ image: Store apps depend on it.
   - The kernel set: `os/kernel`, its packages, the firmware pins in
     `lock.json` and the M5 commit.
   - gh0st-wifi: its folder and the firmware packages it takes files from.
+  - wpasupplicant: its folder and Debian's source in `lock.json`.
 - **CI.** `.github/workflows/apt.yml` builds the debs, restores the pool from
   the Actions cache (falling back to the live site), publishes, builds the
   Store's catalog (`docs/store.md`), and deploys Pages. A tag also attaches
