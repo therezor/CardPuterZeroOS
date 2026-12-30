@@ -34,6 +34,11 @@ pub const OFFERS_HOME: &str = "home";
 /// while the app is in front, so no other program reads what is typed.
 pub const OFFERS_KEYS: &str = "keys";
 
+/// What the shell's `hello` adds, to our own apps, when the app's keys may
+/// move the system's cursor ([`cursor_message`]). A mouse goes on from
+/// there, and while the app holds it bare motion comes as `pointer move`.
+pub const OFFERS_CURSOR: &str = "cursor";
+
 /// The newest SDK major this shell knows. An app whose `.desktop` file
 /// says a newer one (`X-Gh0st-SDK`) needs a newer Gh0st OS, and doesn't
 /// open.
@@ -141,6 +146,25 @@ pub fn pointer_message(e: &crate::pointer::Event) -> Vec<String> {
         _ => {}
     }
     m
+}
+
+/// `cursor <x> <y>`: the app's keys hold the cursor there. `cursor` alone
+/// lets go of it.
+pub fn cursor_message(at: Option<(i32, i32)>) -> Vec<String> {
+    let mut m = vec!["cursor".to_string()];
+    if let Some((x, y)) = at {
+        m.extend([x.to_string(), y.to_string()]);
+    }
+    m
+}
+
+/// Where a `cursor` message puts the cursor, or None if it isn't one.
+pub fn cursor_of(m: &[String]) -> Option<Option<(i32, i32)>> {
+    match m {
+        [verb] if verb == "cursor" => Some(None),
+        [verb, x, y, ..] if verb == "cursor" => Some(Some((x.parse().ok()?, y.parse().ok()?))),
+        _ => None,
+    }
 }
 
 /// What a `pointer` message says, or None if it isn't a whole one, or
@@ -514,6 +538,16 @@ mod tests {
         assert_eq!(for_sdk(Some(SDK)), Some(full));
         assert_eq!(for_sdk(Some(SDK + 1)), None);
         assert_eq!(for_sdk(Some(u32::MAX)), None);
+    }
+
+    #[test]
+    fn the_cursor_goes_to_a_place_or_is_let_go() {
+        for at in [None, Some((0, 169)), Some((-2, 7))] {
+            assert_eq!(cursor_of(&cursor_message(at)), Some(at));
+        }
+        for bad in [&["cursor", "1"][..], &["cursor", "x", "2"], &["mouse"], &[]] {
+            assert_eq!(cursor_of(&words(bad)), None, "{bad:?}");
+        }
     }
 
     #[test]

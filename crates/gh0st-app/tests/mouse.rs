@@ -150,3 +150,80 @@ fn a_click_on_a_chip_presses_its_key() {
     d.keys(&format!("click {x} {y}"));
     assert!(d.menu_open());
 }
+
+/// A page whose keys move the cursor, as the Browser's.
+struct Aim {
+    at: (i32, i32),
+    on: bool,
+}
+
+impl Page for Aim {
+    fn title(&self) -> &str {
+        "Aim"
+    }
+
+    fn key(&mut self, key: Key, _: &mut Cx) {
+        match key {
+            Key::Right => self.at.0 += 10,
+            Key::Char('q') => self.on = false,
+            _ => {}
+        }
+    }
+
+    fn cursor(&self) -> Option<(i32, i32)> {
+        self.on.then_some(self.at)
+    }
+
+    fn pointer(&mut self, e: &Pointer, _: &mut Cx) -> bool {
+        self.at = (e.x, e.y);
+        false
+    }
+
+    fn draw(&self, _: &mut Ui) {}
+}
+
+fn cursors(d: &mut Driver) -> Vec<String> {
+    let heard = d.heard().into_iter();
+    heard.filter(|m| m.starts_with("cursor")).collect()
+}
+
+#[test]
+fn keys_move_the_shells_cursor_and_a_mouse_goes_on_from_there() {
+    let at = (100, 80);
+    let mut d = Driver::new(Aim { at, on: true });
+    d.listen();
+    d.shell_hello(&["5", "pointer", "cursor"]).pump(20);
+    assert_eq!(cursors(&mut d), ["cursor 100 80"]);
+    let without = d.frame().clone();
+    d.keys("right").pump(20);
+    assert_eq!(cursors(&mut d), ["cursor 110 80"]);
+    assert_eq!(d.frame().pixels(), without.pixels(), "the shell draws it");
+    // The mouse's own place isn't said back to the shell.
+    let frames = d.frames();
+    d.shell_pointer(&["move", "140", "90"]).pump(20);
+    assert!(cursors(&mut d).is_empty());
+    assert_eq!(d.frames(), frames, "nor drawn");
+    d.keys("right").pump(20);
+    assert_eq!(
+        cursors(&mut d),
+        ["cursor 150 90"],
+        "the keys go on from there"
+    );
+    d.keys("q").pump(20);
+    assert_eq!(cursors(&mut d), ["cursor"], "let go of");
+}
+
+#[test]
+fn a_shell_without_a_cursor_leaves_it_to_the_page() {
+    let at = (100, 80);
+    let mut d = Driver::new(Aim { at, on: true });
+    let tip = |d: &mut Driver, x: i32, y: i32| d.frame().get(x + 1, y + 3);
+    let fill = gh0st_ui::theme::CURSOR_FILL;
+    assert_eq!(tip(&mut d, 100, 80), fill);
+    d.keys("right").pump(20);
+    assert_eq!(tip(&mut d, 110, 80), fill);
+    assert_ne!(tip(&mut d, 100, 80), fill);
+    // A menu is over it.
+    d.keys("help").pump(20);
+    assert_ne!(tip(&mut d, 110, 80), fill);
+}

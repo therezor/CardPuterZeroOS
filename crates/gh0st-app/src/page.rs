@@ -285,6 +285,17 @@ pub trait Page {
         let _ = (front, cx);
     }
 
+    // Gh0st's own apps only, outside SDK v1's promise (docs/sdk.md, Versions).
+    #[doc(hidden)]
+    /// Where the page's keys hold the system's cursor, in screen pixels, or
+    /// None. It shows there, over the page, and a mouse moves the same one:
+    /// each move comes to [`pointer`](Page::pointer) as a
+    /// [`Move`](crate::PointerKind::Move), button down or not, so the page
+    /// can say the new place here.
+    fn cursor(&self) -> Option<(i32, i32)> {
+        None
+    }
+
     /// A pointer pressed, let go or scrolled over the page. Return true
     /// to take it. Otherwise the SDK acts as the keys would: a press on a
     /// list's row selects it and the release opens it (Enter), a chip

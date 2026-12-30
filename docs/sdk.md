@@ -1019,6 +1019,7 @@ built from these takes a pointer with no code of its own:
 | The wheel | Up or Down, a notch a step, stopping at a list's or a menu's ends. Turned under a press on a row, the release opens nothing |
 | A drag from a row or a tile, mouse or finger | Scrolls the list or grid with the pointer, a whole row each time it passes a row's height. The press clicks nothing |
 | A drag over the menu or Help | Steps it as the wheel does, a line for each one passed, so a finger can scroll them. The press clicks nothing |
+| Motion with no button down | Nothing: the shell moves the cursor, and the page hears no move |
 | Motion with the button down, elsewhere | Comes to `Page::pointer` as a drag; nothing else |
 | A cancel: the mouse pulled out mid-press | A key the press held goes up, nothing opens, and `Page::pointer` hears `PointerKind::Cancel` to drop a drag |
 | The menu, Help or a dialog comes over a held press | The same cancel: the release will land on the cover, so the page drops its drag now |
@@ -2059,8 +2060,8 @@ keys with `get_str`, `get_int` and `get_bool`. `embed` is what the C
 library (`sdk-c.md`) needs, built from the same commit. The Desktop's
 calls to the shell (`Cx::in_use`, `takes_mouse`, `lock_device`,
 `unlock_device`, `Page::unlock_refused` and the `Driver` calls that
-test them) are Gh0st's own: the shell honours them only for its own
-apps. Any of these may change at any time.
+test them) and the Browser's `Page::cursor` are Gh0st's own: the shell
+honours them only for its own apps. Any of these may change at any time.
 
 A deprecated item stays until SDK v2. `Page::resume`, now `uncovered`,
 is one.
