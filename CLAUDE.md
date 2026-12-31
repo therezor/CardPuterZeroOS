@@ -100,6 +100,12 @@ are in `docs/hardware-facts.md`.
   hold`, `src/link/usb.rs`). `src/engine.rs` turns keys into HID reports,
   `src/link/fake.rs` stands in for both links. `examples/mockups.rs` renders
   its screens into `mockups/keyboard`; `docs/keyboard.md` is its guide.
+- `crates/gh0st-browser`: Browser, an SDK app with its own binary. The
+  screen, the pointer and the keys; `gh0st-webd` (`webd/`, C++ on our WPE
+  WebKit, built in the image container) runs the pages in a box of its own.
+  `src/fake.rs` stands in for it on a host. `examples/live.rs` checks the
+  real helper, `examples/mockups.rs` renders its screens into
+  `mockups/browser`; `docs/browser.md` is its guide.
 - `crates/gh0st-desktop`: the HDMI desktop, its own package in the
   image, and Desktop, the SDK app on the panel that runs it. sway on card0
   with the device's look: `src/sway.rs` writes sway's config from the
@@ -175,6 +181,8 @@ are in `docs/hardware-facts.md`.
   OpenURI, requests, who may ask.
 - `docs/keyboard.md`: Keyboard, its screens and modes, the keys, Bluetooth,
   the USB gadget and the helper's protocol.
+- `docs/browser.md`: Browser, its keys, the helper, memory, privacy, our
+  WebKit and its releases, and the limits.
 - `docs/text.md`: Text, opening big files, editing, unsaved edits, keys,
   saving, colour, budgets and limits.
 - `docs/media.md`: Media, its views and keys, the formats, the helper and

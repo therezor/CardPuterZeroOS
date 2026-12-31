@@ -8,7 +8,6 @@ Depends: gh0st (>= @GH0ST_VERSION@), gh0st-webkit (>= @WEBKIT_VERSION@), libc6, 
  libglib2.0-0t64, libsoup-3.0-0, libstdc++6, bubblewrap, gstreamer1.0-plugins-base,
  gstreamer1.0-plugins-good, gstreamer1.0-libav
 Description: the Gh0st OS web browser
- Browser shows the web on a small screen, with a pointer the arrows move,
- text that lays out again at the size you pick, and a field to type in
- that fills the width. gh0st-webd, its helper, runs WebKit in a sandbox of
+ Browser shows pages as on a computer, whole or close up, with a pointer
+ the arrows or a mouse move, and a field to type in that fills the width. gh0st-webd, its helper, runs WebKit in a sandbox of
  its own. Ads and trackers stay out, by EasyList and EasyPrivacy.

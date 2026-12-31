@@ -13,4 +13,4 @@ Depends: libavif16, libc6, libepoxy0, libexpat1, libfontconfig1, libfreetype6, l
 Description: WPE WebKit, built for the Gh0st OS Browser
  WebKit cut to what a 512 MB device without a GPU uses: it draws on the
  CPU and has no window system behind it. It lives in /usr/lib/gh0st-webkit
- and serves the Browser alone (docs/browser.md, Our WebKit).
+ and serves the Browser alone (docs/browser.md, The engine).

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- 🌐 **Browser.** The web as on a computer: see the whole page, press 7 to
+  read close up and 5 to go back. The arrows or a mouse move the pointer,
+  and Enter opens a field across the screen to type in. It has tabs, private
+  tabs, bookmarks, downloads and a reader, blocks ads, and keeps passwords in
+  the keyring. Big sites are slow to load, and Lite helps with those.
 - 🔌 **Starts with a Grove module plugged in.** The Grove port stays off the
   keyboard's bus while the device starts. If the keyboard is still missing,
   the screen says so instead of the endless start animation.

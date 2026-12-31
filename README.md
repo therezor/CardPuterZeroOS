@@ -68,6 +68,10 @@ other apps, with Pause and Next in its notification. A headset's buttons
 and Fn+Q, W and E play, pause and skip, and the lock screen shows what
 plays.
 
+🌐 **Browser.** Sites as on a computer: the whole page, or close up to read,
+with a pointer for the arrows or a mouse. Tabs, bookmarks, downloads and a
+reader. Ads and trackers are blocked, and passwords stay in the keyring.
+
 🎧 **Bluetooth audio.** Pair headphones and speakers in Settings. They
 connect again when Bluetooth comes back on.
 
@@ -201,10 +205,11 @@ open an issue with the Build from Settings > About. The
 
 Gh0st OS is Debian 13, built from pinned inputs in a container
 ([docs/image-build.md](docs/image-build.md)). The shell, Settings, the
-terminal, the Store app, Updates, Camera, Files, Text, Media, Keyboard and
-Keyring are Rust. Each is a static binary of 1 to 2 MB with its fonts and
-icons built in, and each runs one thread with one `poll` loop. Camera and
-Media decode in small C++ helpers, so a bad file can't take the app down.
+terminal, the Store app, Updates, Camera, Files, Text, Media, Browser,
+Keyboard and Keyring are Rust. Each is a static binary of 1 to 2 MB with its
+fonts and icons built in, and each runs one thread with one `poll` loop.
+Camera and Media decode in small C++ helpers, so a bad file can't take the
+app down. The Browser's helper runs WebKit.
 
 ```sh
 cargo test --workspace
