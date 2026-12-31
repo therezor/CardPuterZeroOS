@@ -2610,7 +2610,7 @@ impl Shell {
                 // A key hides the cursor, as on a desktop, until the
                 // mouse moves again.
                 if v == 1 {
-                    self.cursor.hide();
+                    self.cursor.key();
                     self.mouse_back = false;
                 }
                 match v {
@@ -3130,14 +3130,8 @@ impl Shell {
                     // keeping it up means repainting. The apps draw their own.
                     self.spare = Some(o.hide(self.display.as_mut()));
                     self.bar_refused = true;
-                    let hellos: Vec<Vec<String>> =
-                        self.tasks.iter().map(|t| self.hello(t.speaks())).collect();
-                    for (t, m) in self.tasks.iter_mut().zip(hellos) {
-                        t.bar = None;
-                        if let Some(l) = &t.link {
-                            l.send(&m.iter().map(String::as_str).collect::<Vec<_>>());
-                        }
-                    }
+                    self.tasks.iter_mut().for_each(|t| t.bar = None);
+                    self.hello_again();
                     return;
                 }
                 self.app_bar = Some(o);
@@ -3149,8 +3143,8 @@ impl Shell {
     /// The shell's `hello` to an app that speaks `s`: the bar only where
     /// the driver holds it, so elsewhere the app draws its own and nothing
     /// repaints; the pointer where the shell reads one; and that it takes
-    /// `home`.
-    fn hello(&self, s: link::Speak) -> Vec<String> {
+    /// `home`. One of our own apps may move the cursor too.
+    fn hello(&self, s: link::Speak, ours: bool) -> Vec<String> {
         let mut m = vec!["hello".to_string(), s.link.to_string()];
         if s.bar && self.display.holds_overlays() && !self.bar_refused {
             m.push(link::OFFERS_BAR.into());
@@ -3164,7 +3158,20 @@ impl Shell {
         if s.keys {
             m.push(link::OFFERS_KEYS.into());
         }
+        if s.pointer && self.mouse_ok && self.cursor.works && ours {
+            m.push(link::OFFERS_CURSOR.into());
+        }
         m
+    }
+
+    /// What the shell offers changed: every app hears.
+    fn hello_again(&self) {
+        for t in self.tasks.iter() {
+            if let Some(l) = &t.link {
+                let m = self.hello(t.speaks(), t.ours);
+                l.send(&m.iter().map(String::as_str).collect::<Vec<_>>());
+            }
+        }
     }
 
     /// What the front app's bar should show now, if the shell draws one.
@@ -3863,6 +3870,10 @@ impl Shell {
                     Some("lock") if t.ours => lock = true,
                     // Ours only: the Desktop, while sway reads the mice.
                     Some("mouse") if t.ours => t.takes_mouse = m.get(1).is_some_and(|v| v == "1"),
+                    // Ours only: the Browser, whose keys move the cursor.
+                    Some("cursor") if t.ours => {
+                        t.steers = link::cursor_of(&m).unwrap_or(t.steers);
+                    }
                     // Ours only: the Keyboard, for the computer it types into.
                     Some("media") if t.ours => {
                         t.takes_media_keys = m.get(1).is_some_and(|v| v == "1");
@@ -3881,6 +3892,7 @@ impl Shell {
                 t.link = None;
                 t.awake = false;
                 t.takes_mouse = false;
+                t.steers = None;
                 t.takes_media_keys = false;
                 regrab |= std::mem::take(&mut t.takes_keys);
                 released |= std::mem::take(&mut t.in_use);
@@ -3961,13 +3973,14 @@ impl Shell {
     fn open_file(&mut self, app: Option<&str>, path: PathBuf) -> bool {
         // Relative, it would resolve against the shell's folder, and one
         // that starts with `-` would reach the target as an option.
-        if !path.is_absolute() {
+        let web = gh0st_core::uri::is_web(path.as_os_str());
+        if !path.is_absolute() && !web {
             self.toast("Can't open that file");
             return false;
         }
         let target = match app {
             Some(name) => match self.openers.iter().find(|a| a.answers_to(name)) {
-                Some(_) if !path.exists() => {
+                Some(_) if !web && !path.exists() => {
                     self.toast("That file is gone");
                     return false;
                 }
@@ -3978,7 +3991,11 @@ impl Shell {
                 }
             },
             None => {
-                let Ok(mime) = gh0st_core::mime::of_path(&path) else {
+                let mime = if web {
+                    gh0st_core::uri::WEB
+                } else if let Ok(m) = gh0st_core::mime::of_path(&path) {
+                    m
+                } else {
                     self.toast("That file is gone");
                     return false;
                 };
@@ -3986,7 +4003,11 @@ impl Shell {
                 match handlers::default_for(&self.openers, &list, mime) {
                     Some(a) => a.clone(),
                     None => {
-                        self.toast("No app opens this file");
+                        self.toast(if web {
+                            "No app opens web links"
+                        } else {
+                            "No app opens this file"
+                        });
                         return false;
                     }
                 }
@@ -5023,6 +5044,12 @@ impl Shell {
 
     /// Moves slot 2 when a move is due, or takes it off.
     fn sync_cursor(&mut self, now: u64) {
+        let steered = self.tasks.front().and_then(|t| t.steers);
+        if self.cursor.steer(steered)
+            && let (Some((x, y)), Some(p)) = (steered, &mut self.pointers)
+        {
+            p.put(x, y);
+        }
         let want = self.cursor.wanted(self.cursor_shows());
         if !self.cursor.due(want, now) {
             return;
@@ -5035,6 +5062,10 @@ impl Shell {
                 Some(_) => eprintln!("gh0st shell: the driver refused the cursor"),
                 None => eprintln!("gh0st shell: cursor hidden"),
             }
+        }
+        if !set {
+            // An app whose keys move it draws its own from here.
+            self.hello_again();
         }
     }
 
@@ -5061,11 +5092,26 @@ impl Shell {
         }
     }
 
-    /// The drag's last move this wake, to the app that has the press.
+    /// The last move this wake, to the app that has the press, or the one
+    /// in front whose keys hold the cursor.
     fn send_drag(&mut self) {
-        if let (Some((x, y)), Some(Press::App(pgid))) = (self.drag_to.take(), self.press) {
+        let Some((x, y)) = self.drag_to.take() else {
+            return;
+        };
+        let to = match self.press {
+            Some(Press::App(pgid)) => Some(pgid),
+            Some(_) => None,
+            None => self.steering().filter(|_| !self.bar_over_app(y)),
+        };
+        if let Some(pgid) = to {
             self.tell_pointer(pgid, PointerKind::Move, x, y);
         }
+    }
+
+    /// The app in front, while its keys hold the cursor.
+    fn steering(&self) -> Option<i32> {
+        let t = self.tasks.front()?;
+        t.steers.map(|_| t.pgid)
     }
 
     /// One pointer event: from a mouse or a touch, or a sim's script.
@@ -5110,6 +5156,11 @@ impl Shell {
         }
         if e.cursor {
             self.cursor.to(e.x, e.y);
+            if let Some(t) = self.tasks.front_mut()
+                && t.steers.is_some()
+            {
+                t.steers = Some((e.x, e.y));
+            }
         }
         if self.screen == Screen::Off && !self.app_front() {
             // It wakes the screen and does nothing more, its release
@@ -5131,7 +5182,8 @@ impl Shell {
         }
         match e.kind {
             PointerKind::Move => {
-                if let Some(Press::App(_)) = self.press {
+                let hover = self.press.is_none() && e.cursor && self.steering().is_some();
+                if hover || matches!(self.press, Some(Press::App(_))) {
                     self.drag_to = Some((e.x, e.y));
                 }
                 self.swipe_to(e.x, e.y, now);
@@ -6469,7 +6521,7 @@ impl Shell {
         // The app holds its own copy now.
         drop(app_end);
         if let Some(l) = &link {
-            let m = self.hello(speaks);
+            let m = self.hello(speaks, app.ours);
             l.send(&m.iter().map(String::as_str).collect::<Vec<_>>());
         }
         let pgid = match spawned {
@@ -6519,6 +6571,7 @@ impl Shell {
             in_use: false,
             bar: None,
             takes_mouse: false,
+            steers: None,
             takes_media_keys: false,
             takes_keys: false,
             keyboard,

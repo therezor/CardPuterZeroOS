@@ -273,6 +273,10 @@ pub(crate) struct Runtime {
     /// The shell types into the app (`key` messages): it reads no keyboard
     /// of its own.
     pub shell_keys: bool,
+    /// The shell draws the cursor a page's keys hold ([`Page::cursor`]).
+    shell_cursor: bool,
+    /// Where that is, as the shell knows it, or as the last frame has it.
+    cursor_at: Option<(i32, i32)>,
     /// The `bar` message sent last, so an unchanged bar sends nothing.
     bar_sent: Option<Vec<String>>,
     /// Files the app was started with, for [`Page::opened`] after start.
@@ -293,6 +297,8 @@ pub(crate) struct Runtime {
     /// Keys whose press the menu or a command took: their repeats and
     /// releases don't reach the page.
     taken: Vec<u16>,
+    /// Keys the page heard go down: code, key and the page's depth.
+    down: Vec<(u16, Key, usize)>,
     /// The menu row last picked, and the depth of the page it was on.
     menu_last: Option<(usize, u32)>,
     toast: Option<Toast>,
@@ -372,6 +378,8 @@ impl Runtime {
             shell_bar: false,
             shell_home: false,
             shell_keys: false,
+            shell_cursor: false,
+            cursor_at: None,
             bar_sent: None,
             files: Vec::new(),
             open_log: Vec::new(),
@@ -381,6 +389,7 @@ impl Runtime {
             pick_log: Vec::new(),
             overlay: Overlay::None,
             taken: Vec::new(),
+            down: Vec::new(),
             menu_last: None,
             toast: None,
             busy: None,
@@ -1393,10 +1402,62 @@ impl Runtime {
             Kind::Back => return self.tap(keys_code::ESC, now),
             Kind::BackUp | Kind::MenuUp => return,
         };
+        if e.cursor && self.held_cursor().is_some() {
+            // It is there already: the page's word for the same place is
+            // no news.
+            self.cursor_at = Some((x, y));
+            if kind == PointerKind::Move && self.drag.is_none() {
+                return self.hover(x, y, now);
+            }
+        }
         if kind == PointerKind::Move && self.drag.is_none() {
             return;
         }
         self.pointer(kind, x, y, !e.cursor, now);
+    }
+
+    /// Where the page on top holds the cursor, while nothing covers it.
+    fn held_cursor(&self) -> Option<(i32, i32)> {
+        let covered =
+            !matches!(self.overlay, Overlay::None) || self.busy.as_ref().is_some_and(|b| b.shown);
+        self.stack.last().filter(|_| !covered)?.cursor()
+    }
+
+    /// The mouse moved the cursor a page holds. Drawn again only if the
+    /// page takes it, or the cursor is in the app's own frame.
+    fn hover(&mut self, x: i32, y: i32, now: u64) {
+        let Some(top) = self.stack.len().checked_sub(1) else {
+            return;
+        };
+        let hit = self.hits.at(x, y);
+        let e = Pointer {
+            kind: PointerKind::Move,
+            x,
+            y,
+            target: hit.map(|h| h.1),
+            rect: hit.map(|h| h.0).unwrap_or_default(),
+            from: (x, y),
+            touch: false,
+        };
+        let mut taken = false;
+        self.call_quiet(top, now, |p, cx| taken = p.pointer(&e, cx));
+        self.dirty |= taken || !self.shell_cursor;
+    }
+
+    /// Tells the shell where the page's keys put the cursor, or draws it.
+    fn sync_cursor(&mut self) {
+        let at = self.held_cursor();
+        if at == self.cursor_at {
+            return;
+        }
+        self.cursor_at = at;
+        match &self.link {
+            Some(l) if self.shell_cursor => {
+                let m = gh0st_core::link::cursor_message(at);
+                l.send(&m.iter().map(String::as_str).collect::<Vec<_>>());
+            }
+            _ => self.dirty = true,
+        }
     }
 
     /// The release on what was pressed: a row or a tile opens, as Enter.
@@ -1425,6 +1486,15 @@ impl Runtime {
         self.shell_v = m.get(1).and_then(|v| v.parse().ok()).unwrap_or(1);
         self.shell_home = m.iter().skip(2).any(|w| w == gh0st_core::link::OFFERS_HOME);
         self.shell_keys = m.iter().skip(2).any(|w| w == gh0st_core::link::OFFERS_KEYS);
+        let cursor = m
+            .iter()
+            .skip(2)
+            .any(|w| w == gh0st_core::link::OFFERS_CURSOR);
+        if cursor != self.shell_cursor {
+            self.shell_cursor = cursor;
+            self.cursor_at = None;
+            self.dirty = true;
+        }
         let offered =
             self.shell_v >= 4 && m.iter().skip(2).any(|w| w == gh0st_core::link::OFFERS_BAR);
         if offered != self.shell_bar {
@@ -1455,6 +1525,7 @@ impl Runtime {
         self.link = None;
         self.shell_home = false;
         self.shell_keys = false;
+        self.dirty |= std::mem::take(&mut self.shell_cursor) && self.cursor_at.is_some();
         if std::mem::take(&mut self.shell_bar) {
             let h24 = self.h24();
             self.bar.refresh(h24, now);
@@ -1502,6 +1573,7 @@ impl Runtime {
             return;
         }
         self.covered = true;
+        self.down.clear();
         // A press held on the page ends here: its release will land on
         // the cover, and a drag's timer must not run on under it.
         if let Some(d) = &self.drag {
@@ -1541,6 +1613,15 @@ impl Runtime {
         let taken = self.taken.iter().position(|&c| c == raw.code);
         if let (State::Release, Some(i)) = (raw.state, taken) {
             self.taken.swap_remove(i);
+            return;
+        }
+        if raw.state == State::Release
+            && let Some(i) = self.down.iter().position(|d| d.0 == raw.code)
+        {
+            let (_, k, depth) = self.down.swap_remove(i);
+            if depth == self.stack.len() && !self.covered {
+                self.call_quiet(top, now, |p, cx| p.key_up(k, cx));
+            }
             return;
         }
         // While the busy card shows, keys wait, so a second press can't
@@ -1672,6 +1753,10 @@ impl Runtime {
             _ => {
                 if let Some(s) = key_sound(k, typing) {
                     self.sound(s);
+                }
+                if raw.state == State::Press {
+                    self.down.retain(|d| d.0 != raw.code);
+                    self.down.push((raw.code, k, self.stack.len()));
                 }
                 self.call(top, now, |p, cx| p.key(k, cx));
             }
@@ -2254,6 +2339,7 @@ impl Runtime {
         }
         self.drag = None;
         self.taken.clear();
+        self.down.clear();
         self.kb.reset();
         self.paused = true;
         self.s.paused = true;
@@ -2374,7 +2460,7 @@ impl Runtime {
         }
         // Held: what only the screen needs waits until it is taken back.
         let draws = !self.s.held;
-        let top = draws && self.top_bars().top && !self.shell_draws_bar();
+        let top = draws && self.top_bars().shows_top() && !self.shell_draws_bar();
         let clock = top.then_some(self.bar.clock_at);
         let battery = (top && self.bar.battery_dir.is_some()).then_some(self.bar.battery_at);
         rt::earliest(self.timers.iter().map(|t| Some(t.at)).chain([
@@ -2445,7 +2531,8 @@ impl Runtime {
             self.toast = None;
             self.dirty = true;
         }
-        if !self.paused && self.top_bars().top && !self.shell_draws_bar() {
+        self.sync_cursor();
+        if !self.paused && self.top_bars().shows_top() && !self.shell_draws_bar() {
             if now >= self.bar.clock_at {
                 let h24 = self.h24();
                 self.bar.refresh(h24, now);
@@ -2538,7 +2625,7 @@ impl Runtime {
             draw_detail(&mut self.canvas, &t, r, &detail);
         }
         // The menu, Help and dialogs cover the detail panel too.
-        let area = bars.content(&t);
+        let area = bars.panel(&t);
         self.canvas.set_clip(area);
         // Above the action bar the menu and Help draw.
         let panel_h = (t.m.height - t.m.hint_h - area.y).min(area.h);
@@ -2570,7 +2657,7 @@ impl Runtime {
         let back = under.is_some_and(|p| p.back_over())
             || !matches!(self.overlay, Overlay::None)
             || page.can_back();
-        if bars.top {
+        if bars.top && !(bars.hidden && matches!(self.overlay, Overlay::None)) {
             let icon = match page.icon() {
                 "" => root.icon(),
                 i => i,
@@ -2633,7 +2720,7 @@ impl Runtime {
             word: "",
             look,
         };
-        let bottom = bars.bottom || !matches!(self.overlay, Overlay::None);
+        let bottom = (bars.bottom && !bars.hidden) || !matches!(self.overlay, Overlay::None);
         match &self.overlay {
             Overlay::Menu(_) => {
                 let chips = [none, none, none, none, menu(Look::On)];
@@ -2684,7 +2771,7 @@ impl Runtime {
                 let r = Rect::new(t.m.width - w, t.m.height - t.m.hint_h, w, t.m.hint_h);
                 self.hits.add(r, Target::Chip(8));
             }
-            Overlay::None if !bars.bottom => {}
+            Overlay::None if !bars.bottom || bars.hidden => {}
             Overlay::None if page.typing() && bars.search.is_some() => {
                 let (q, at) = bars
                     .search
@@ -2788,7 +2875,7 @@ impl Runtime {
                 if self.busy.as_ref().is_some_and(|b| b.shown) {
                     chips = [none; 5];
                 }
-                if bars.over {
+                if bars.over && !bars.float {
                     widgets::action_bar_over(&mut self.canvas, &t, &chips);
                     mark_chips(&mut self.hits, &t, &chips);
                 } else {
@@ -2804,6 +2891,9 @@ impl Runtime {
                 t.m.height
             };
             toast.shown.draw(&mut self.canvas, &t, foot, toast.tone);
+        }
+        if let Some((x, y)) = self.held_cursor().filter(|_| !self.shell_cursor) {
+            widgets::cursor(&mut self.canvas, x, y);
         }
     }
 }

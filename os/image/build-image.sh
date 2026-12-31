@@ -38,13 +38,15 @@ BASE_VERSION="0.1+$(stamp_time "${GH0ST_BASE_STAMP:-$SOURCE_DATE_EPOCH}")"
 WIFI_VERSION="1+$(stamp_time "${GH0ST_WIFI_STAMP:-$SOURCE_DATE_EPOCH}")"
 KALI_VERSION="1+$(stamp_time "${GH0ST_KALI_STAMP:-$SOURCE_DATE_EPOCH}")"
 EMOJI_VERSION="1+$(stamp_time "${GH0ST_EMOJI_STAMP:-$SOURCE_DATE_EPOCH}")"
+# The WebKit release's own number: its package is that release repacked.
+WEBKIT_VERSION=$(jq -r '.sources[] | select(.name == "gh0st-webkit") | .version' "$LOCK")
 # Above the Debian version it is built from, below Debian's next one.
 WPA_VERSION="$(jq -r '.sources[] | select(.name == "wpa") | .version' "$LOCK")+gh0st$(stamp_time "${GH0ST_WPA_STAMP:-$SOURCE_DATE_EPOCH}")"
 # Our driver package moves with the kernel, the M5 commit it was built from,
 # and our own driver's last change. The stamp comes before the M5 hash: a
 # new M5 pin then sorts by when it was pinned, not by its hash.
 PANEL_VERSION="${KVERSION#*:}+gh0st$(stamp_time "${GH0ST_PANEL_STAMP:-$SOURCE_DATE_EPOCH}").m5.${M5COMMIT:0:7}"
-export KVER KVERSION M5COMMIT PANEL_VERSION GH0ST_VERSION BASE_VERSION WIFI_VERSION KALI_VERSION EMOJI_VERSION WPA_VERSION SOURCE_DATE_EPOCH SRC OS WORK CACHE LOCK
+export KVER KVERSION M5COMMIT PANEL_VERSION GH0ST_VERSION BASE_VERSION WIFI_VERSION KALI_VERSION EMOJI_VERSION WPA_VERSION WEBKIT_VERSION SOURCE_DATE_EPOCH SRC OS WORK CACHE LOCK
 
 log() { printf '\033[1m== %s\033[0m\n' "$*"; }
 die() { printf 'error: %s\n' "$*" >&2; exit 1; }
@@ -73,7 +75,7 @@ step_fetch() {
         mv "$f.part" "$f"
     done
 
-    log "fetch: Debian sources"
+    log "fetch: Debian sources, WebKit and the ad lists"
     mkdir -p "$CACHE/sources"
     jq -r '.sources[].files[] | [.url, .sha256] | @tsv' "$LOCK" |
     while IFS=$'\t' read -r url sha; do
@@ -177,6 +179,20 @@ build_mediad() {
     make -s -C "$SRC/crates/gh0st-media/mediad" O="$WORK/mediad"
 }
 
+# The browser's helper, against the headers in our WebKit's build. The
+# libraries WebKit itself needs aren't here, and the linker needn't see them.
+build_webd() {
+    local sys=$WORK/webkit-sysroot url
+    log "browser helper"
+    url=$(jq -r '.sources[] | select(.name == "gh0st-webkit") | .files[0].url' "$LOCK")
+    rm -rf "$sys" "$WORK/webd"
+    mkdir -p "$sys"
+    tar -C "$sys" -xJf "$CACHE/sources/$(basename "$url")"
+    ln -sfn "$sys/usr/lib/gh0st-webkit" /usr/lib/gh0st-webkit
+    PKG_CONFIG_PATH=/usr/lib/gh0st-webkit/lib/pkgconfig make -s -C "$SRC/crates/gh0st-browser/webd" \
+        O="$WORK/webd" LDFLAGS=-Wl,--allow-shlib-undefined 2>&1 | { grep -v 'not found (try using -rpath' || true; }
+}
+
 step_debs() {
     step_vendor
     install_kernel_headers
@@ -184,9 +200,10 @@ step_debs() {
     cargo build -q --release --frozen --target aarch64-unknown-linux-musl \
         --manifest-path "$SRC/Cargo.toml" -p gh0st -p gh0st-settings -p gh0st-term -p gh0st-update \
         -p gh0st-store -p gh0st-camera -p gh0st-keyring -p gh0st-files -p gh0st-text -p gh0st-media \
-        -p gh0st-keyboard -p gh0st-desktop
+        -p gh0st-keyboard -p gh0st-desktop -p gh0st-browser
     build_camd
     build_mediad
+    build_webd
     log "debs"
     rm -rf "$WORK/repo-ours"
     mkdir -p "$WORK/repo-ours"
@@ -325,6 +342,8 @@ case ${1:-} in
     camd) build_camd && mkdir -p /out/camd && cp "$WORK/camd/gh0st-camd" /out/camd/ ;;
     # And the media helper, for scripts/deploy.sh media.
     mediad) build_mediad && mkdir -p /out/mediad && cp "$WORK/mediad/gh0st-mediad" /out/mediad/ ;;
+    # And the browser's, for scripts/deploy.sh browser.
+    webd) build_webd && mkdir -p /out/webd && cp -r "$WORK"/webd/{gh0st-webd,libEGL.so.1,ext} /out/webd/ ;;
     # libgh0st_app against trixie's glibc, with the headers and the Python
     # package: what a C, C++ or Python app builds on (docs/sdk-c.md).
     sdk) "$SRC/crates/gh0st-app-c/kit.sh" /out/sdk ;;
@@ -349,5 +368,5 @@ case ${1:-} in
     # The rootfs `gh0st kali install` unpacks (docs/kali.md).
     kali) "$OS/kali/build-rootfs.sh" /out/kali ;;
     shell) exec bash ;;
-    *) die "usage: build-image.sh fetch|debs|camd|mediad|modules|image VARIANT|check VARIANT|smoke|relock VARIANT|publish SUITE|resign|store|kali|shell" ;;
+    *) die "usage: build-image.sh fetch|debs|camd|mediad|webd|modules|image VARIANT|check VARIANT|smoke|relock VARIANT|publish SUITE|resign|store|kali|shell" ;;
 esac

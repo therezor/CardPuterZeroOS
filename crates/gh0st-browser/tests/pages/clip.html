@@ -1,0 +1,8 @@
+<!doctype html><meta name=viewport content="width=device-width"><title>Clip</title>
+<body style="margin:0"><video src="/media/clip.mp4" width=300 height=170 autoplay preload=auto muted playsinline></video>
+<p>A video that wants to play by itself.</p>
+<script>
+const v = document.querySelector('video');
+v.onseeked = () => document.title = 'at ' + Math.round(v.currentTime);
+v.onerror = () => document.title = 'error ' + v.error.code + ' ' + v.error.message;
+</script>

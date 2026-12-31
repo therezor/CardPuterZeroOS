@@ -49,11 +49,14 @@ changed() {
 # The emoji pictures are a package of their own.
 GH0ST_STAMP=$(changed '%ct.%h' crates native assets ':!assets/emoji' packaging Cargo.toml Cargo.lock \
     os/packages/gh0st os/packages/gh0st-term os/packages/gh0st-camera os/packages/gh0st-media \
-    os/packages/gh0st-desktop)
+    os/packages/gh0st-desktop os/packages/gh0st-browser)
 # gh0st-camera's Depends pins libcamera exactly: a new pin is a new
 # version, or the repo keeps the old deb under the same name.
 libcamera=$(git -C "$root" log -1 --format='%ct.%h' -G'libcamera' -- os/lock.json)
 [ "${libcamera%%.*}" -gt "${GH0ST_STAMP%%.*}" ] 2>/dev/null && GH0ST_STAMP=$libcamera
+# gh0st-browser carries the ad lists and depends on our WebKit by version.
+webkit=$(git -C "$root" log -1 --format='%ct.%h' -G'(easylist|gh0st-webkit)' -- os/lock.json)
+[ "${webkit%%.*}" -gt "${GH0ST_STAMP%%.*}" ] 2>/dev/null && GH0ST_STAMP=$webkit
 case $GH0ST_GIT_REV in *.dirty) GH0ST_STAMP=$SOURCE_DATE_EPOCH.$GH0ST_GIT_REV ;; esac
 GH0ST_BASE_STAMP=$(changed '%ct' os/packages/gh0st-base os/repo/gh0st.sources \
     os/repo/gh0st.pref os/repo/gh0st-archive-keyring.pgp)

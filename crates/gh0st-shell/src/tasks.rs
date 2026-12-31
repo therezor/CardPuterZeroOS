@@ -92,6 +92,8 @@ pub struct Task {
     /// It said `mouse 1`: its own session reads the mice (the Desktop's
     /// sway), so the shell reads none.
     pub takes_mouse: bool,
+    /// Where its keys hold the cursor (link `cursor`), while they do.
+    pub steers: Option<(i32, i32)>,
     /// It said `media 1`: Fn+Q, W and E are its own while it is in front
     /// (the Keyboard's, for the computer it types into).
     pub takes_media_keys: bool,
@@ -359,6 +361,7 @@ mod tests {
             in_use: false,
             bar: None,
             takes_mouse: false,
+            steers: None,
             takes_media_keys: false,
             takes_keys: false,
             keyboard: None,

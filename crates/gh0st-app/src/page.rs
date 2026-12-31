@@ -84,6 +84,16 @@ pub trait Page {
         let _ = (key, cx);
     }
 
+    /// A key this page got in [`key`](Page::key) was let go, for a page
+    /// that tells a tap from a hold: a pointer that glides while an arrow
+    /// is down. It doesn't come when Help, the menu or a dialog took over
+    /// meanwhile, or the app was paused: end a hold in
+    /// [`covered`](Page::covered) and [`front`](Page::front) too. Nothing
+    /// is drawn unless the page calls [`Cx::redraw`].
+    fn key_up(&mut self, key: Key, cx: &mut Cx) {
+        let _ = (key, cx);
+    }
+
     /// Esc, or 4, was pressed: go back one step. Return false to stay, for
     /// example after leaving a mode. The default closes the page. The
     /// first page stays: Esc held 3 s is how the shell closes an app.
@@ -273,6 +283,17 @@ pub trait Page {
     /// file here.
     fn front(&mut self, front: bool, cx: &mut Cx) {
         let _ = (front, cx);
+    }
+
+    // Gh0st's own apps only, outside SDK v1's promise (docs/sdk.md, Versions).
+    #[doc(hidden)]
+    /// Where the page's keys hold the system's cursor, in screen pixels, or
+    /// None. It shows there, over the page, and a mouse moves the same one:
+    /// each move comes to [`pointer`](Page::pointer) as a
+    /// [`Move`](crate::PointerKind::Move), button down or not, so the page
+    /// can say the new place here.
+    fn cursor(&self) -> Option<(i32, i32)> {
+        None
     }
 
     /// A pointer pressed, let go or scrolled over the page. Return true

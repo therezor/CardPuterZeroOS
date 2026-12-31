@@ -67,6 +67,13 @@ The first versioned SDK. What lands on `sdk-v1` only adds to it.
   one and is never cut in two. For cells of your own: `CellGrid::draw_in`.
 - 2026-12-30: icons `mail`, `message-circle`, `paperclip`, `user-plus` and
   `users`.
+- 2026-12-30: `Page::key_up`: a key `Page::key` got was let go, for a
+  page that tells a tap from a hold.
+- 2026-12-30: `Bars::float`: both bars over the page, which keeps the
+  whole screen. `Bars::hidden` takes them off the screen while their keys
+  still work.
+- 2026-12-30: `TextArea`, a text of many lines with a caret, and
+  `Ui::text_area` to draw it.
 
 Other languages, through `libgh0st_app` (`crates/gh0st-app-c`):
 

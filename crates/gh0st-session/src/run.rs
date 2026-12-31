@@ -156,6 +156,7 @@ pub fn main(args: &[String]) -> i32 {
         .unwrap_or_else(|| "/usr/bin/gh0st-settings".into())
         .into();
     portal.open = test;
+    portal.browser = Some(gh0st_core::handlers::has_browser);
     portal.seed_ids();
     let mut s = Session {
         bus: conn,

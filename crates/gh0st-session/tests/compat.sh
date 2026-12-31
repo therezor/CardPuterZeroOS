@@ -93,7 +93,7 @@ echo "$out" | grep -q "^0 \['file://.*/a%20note.txt'\]" || fail "OpenFile answer
 out=$(timeout 10 python3 "$work/pick.py" SaveFile) || fail "SaveFile: $out"
 echo "$out" | grep -q "^0 " || fail "SaveFile answer: $out"
 
-echo "portal: OpenURI takes file:// and nothing else"
+echo "portal: OpenURI takes file://, and no web address without a browser"
 gdbus call --session --dest org.freedesktop.portal.Desktop --object-path /org/freedesktop/portal/desktop \
     --method org.freedesktop.portal.OpenURI.OpenURI '' "file://$work/files" '{}' | grep -q request \
     || fail "OpenURI file"

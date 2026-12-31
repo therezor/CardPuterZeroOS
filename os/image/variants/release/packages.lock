@@ -67,6 +67,7 @@ foot	1.21.0-2
 gcc-14-base	14.2.0-19
 gh0st	(ours)
 gh0st-base	(ours)
+gh0st-browser	(ours)
 gh0st-camera	(ours)
 gh0st-desktop	(ours)
 gh0st-emoji	(ours)
@@ -75,6 +76,7 @@ gh0st-media	(ours)
 gh0st-no-initramfs	(ours)
 gh0st-panel-modules	(ours)
 gh0st-term	(ours)
+gh0st-webkit	(ours)
 gh0st-wifi	(ours)
 glib-networking	2.80.1-1
 glib-networking-common	2.80.1-1
@@ -87,6 +89,9 @@ gpiod	2.2.1-2+deb13u1
 grep	3.11-4+b1
 grim	1.4.0+ds-2+b2
 gsettings-desktop-schemas	48.0-1
+gstreamer1.0-libav	1.26.2-1+deb13u1
+gstreamer1.0-plugins-base	1.26.2-1+deb13u2
+gstreamer1.0-plugins-good	1.26.2-1+deb13u2
 gtk-update-icon-cache	4.18.6+ds-2
 gzip	1.13-1+deb13u1
 hicolor-icon-theme	0.18-2
@@ -98,10 +103,12 @@ imv	4.5.0-1+b5
 init-system-helpers	1.69~deb13u1
 iproute2	6.15.0-1
 iputils-ping	3:20240905-3
+iso-codes	4.18.0-1
 iw	6.9-1+b1
 jq	1.7.1-6+deb13u4
 kmod	34.2-2
 less	668-1
+libaa1	1.4p5-51.1+b1
 libabiword-3.0	3.0.6~dfsg-1
 libabsl20240722	20240722.0-4
 libacl1	2.3.2-2+b1
@@ -132,6 +139,7 @@ libavcodec61	7:7.1.5-0+deb13u1
 libavdevice61	7:7.1.5-0+deb13u1
 libavfilter10	7:7.1.5-0+deb13u1
 libavformat61	7:7.1.5-0+deb13u1
+libavif16	1.2.1-1.2
 libavutil59	7:7.1.5-0+deb13u1
 libblas3	3.12.1-6
 libblkid1	2.41.5-0+deb13u1
@@ -160,6 +168,7 @@ libcbor0.10	0.10.2-2
 libcdio-cdda2t64	10.2+2.0.2-1+b1
 libcdio-paranoia2t64	10.2+2.0.2-1+b1
 libcdio19t64	2.2.0-4.1~deb13u1
+libcdparanoia0	3.10.2+debian-14+b1
 libchromaprint1	1.5.1-7
 libcjson1	1.7.18-3.1+deb13u1
 libcloudproviders0	0.3.6-2
@@ -189,6 +198,7 @@ libdrm-common	2.4.124-2
 libdrm2	2.4.124-2
 libdtovl0	20260626-1
 libduktape207	2.7.0-2+b2
+libdv4t64	1.0.0-17.1+b1
 libdvdnav4	6.1.1-3+b1
 libdvdread8t64	6.1.3-2
 libdw1t64	0.192-4
@@ -227,6 +237,7 @@ libfreeaptx0	0.2.2-1
 libfreeimage3	3.18.0+ds2-11
 libfreetype6	2.13.3+dfsg-1+deb13u1
 libfribidi0	1.0.16-1
+libgav1-1	0.19.0-3+b1
 libgbm1	25.0.7-2+deb13u1
 libgcc-s1	14.2.0-19
 libgcrypt20	1.11.0-7+deb13u1
@@ -255,6 +266,7 @@ libgpgme11t64	1.24.2-3+deb13u1
 libgpgmepp6t64	1.24.2-3+deb13u1
 libgpiod3	2.2.1-2+deb13u1
 libgpiolib0	20260626-1
+libgpm2	1.20.7-11+b2
 libgraphite2-3	1.3.14-2+deb13u1
 libgsf-1-114	1.14.53-1
 libgsf-1-common	1.14.53-1
@@ -262,11 +274,14 @@ libgsm1	1.0.22-1+b2
 libgspell-1-3	1.14.0-2+b1
 libgspell-1-common	1.14.0-2
 libgssapi-krb5-2	1.21.3-5+deb13u1
+libgstreamer-plugins-base1.0-0	1.26.2-1+deb13u2
+libgstreamer1.0-0	1.26.2-2
 libgtk-3-0t64	3.24.49-3
 libgtk-3-common	3.24.49-3
 libgtksourceview-4-0	4.8.4-6
 libgtksourceview-4-common	4.8.4-6
 libgudev-1.0-0	238-6
+libharfbuzz-icu0	10.2.0-1+deb13u1
 libharfbuzz0b	10.2.0-1+deb13u1
 libheif-plugin-dav1d	1.23.6-2~deb13u1
 libheif-plugin-ffmpegdec	1.23.6-2~deb13u1
@@ -337,6 +352,7 @@ libmpg123-0t64	1.32.10-1+deb13u1
 libmtdev1t64	1.1.7-1
 libmujs3	1.3.6-1
 libmysofa1	1.3.3+dfsg-1
+libncurses6	6.5+20250216-2
 libncursesw6	6.5+20250216-2
 libndp0	1.9-1+b1
 libnetfilter-conntrack3	1.1.0-1
@@ -362,11 +378,14 @@ libogg0	1.3.5-3+b2
 libonig5	6.9.9-1+b1
 libopenal-data	1:1.24.2-1
 libopenal1	1:1.24.2-1
+libopencore-amrnb0	0.1.6-1+b2
+libopencore-amrwb0	0.1.6-1+b2
 libopenexr-3-1-30	3.2.12-1~deb13u2
 libopenfec1	1.4.2.11+dfsg-1
 libopenjp2-7	2.5.3-2.1~deb13u2
 libopenmpt0t64	0.7.13-1+b1
 libopus0	1.5.2-2
+liborc-0.4-0t64	1:0.4.41-1
 libots0	0.5.0-9+b1
 libp11-kit0	0.25.5-3
 libpam-modules	1.7.0-5
@@ -437,6 +456,7 @@ libsepol2	3.8.1-1
 libserd-0-0	0.32.4-1
 libsharpyuv0	1.5.0-0.1
 libshine3	3.1.1-2+b2
+libshout3	2.4.6-1+b3
 libsigc++-2.0-0v5	2.12.1-3
 libsixel1	1.10.5-1
 libslang2	2.3.3-5+b2
@@ -470,6 +490,7 @@ libswscale8	7:7.1.5-0+deb13u1
 libsynctex2	2024.20240313.70630+ds-6
 libsystemd-shared	257.13-1~deb13u1
 libsystemd0	257.13-1~deb13u1
+libtag2	2.0.2-2
 libtasn1-6	4.20.0-2+deb13u1
 libteamdctl0	1.31-1+b2
 libtensorflow-lite2.20.0	2.20.0-1+rpt1
@@ -478,6 +499,7 @@ libtext-iconv-perl	1.7-8+b4
 libtext-wrapi18n-perl	0.06-10
 libthai-data	0.1.29-2
 libthai0	0.1.29-2+b1
+libtheora0	1.2.0~alpha1+dfsg-6
 libtheoradec1	1.2.0~alpha1+dfsg-6
 libtheoraenc1	1.2.0~alpha1+dfsg-6
 libtidy58	2:5.8.0-2
@@ -496,12 +518,15 @@ libusb-1.0-0	2:1.0.28-1
 libutf8proc3	2.9.0-1+b2
 libuuid1	2.41.5-0+deb13u1
 libuv1t64	1.50.0-2
+libv4l-0t64	1.30.1-1
+libv4lconvert0t64	1.30.1-1
 libva-drm2	2.22.0-3
 libva-wayland2	2.22.0-3
 libva-x11-2	2.22.0-3
 libva2	2.22.0-3
 libvdpau1	1.5-3+b1
 libvidstab1.1	1.1.0-2+b2
+libvisual-0.4-0	0.4.2-2+b2
 libvorbis0a	1.3.7-3
 libvorbisenc2	1.3.7-3
 libvorbisfile3	1.3.7-3
@@ -509,6 +534,7 @@ libvpx9	1.15.0-2.1+deb13u1
 libvulkan1	1.4.309.0-1
 libwacom-common	2.14.0-1
 libwacom9	2.14.0-1
+libwavpack1	5.8.1-1
 libwayland-client0	1.23.1-3
 libwayland-cursor0	1.23.1-3
 libwayland-egl1	1.23.1-3
@@ -582,12 +608,14 @@ libxslt1.1	1.1.35-1.2+deb13u3
 libxss1	1:1.2.3-1+b3
 libxt6t64	1:1.2.1-1.2+b2
 libxtables12	1.8.11-2
+libxtst6	2:1.2.5-1
 libxv1	2:1.0.11-1.1+b3
 libxvidcore4	2:1.3.7-1+b2
 libxxf86vm1	1:1.1.4-1+b4
 libxxhash0	0.8.3-2
 libyajl2	2.1.0-5+b2
 libyaml-0-2	0.2.5-2
+libyuv0	0.0.1904.20250204-1
 libz3-4	4.13.3-1
 libzimg2	3.0.5+ds1-1+b2
 libzix-0-0	0.6.2-1

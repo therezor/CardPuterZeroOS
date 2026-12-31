@@ -211,6 +211,13 @@ pub fn default_for<'a>(apps: &'a [App], list: &MimeApps, mime: &str) -> Option<&
     all_for(apps, list, mime).into_iter().next()
 }
 
+/// Whether an app here opens web addresses.
+pub fn has_browser() -> bool {
+    let config = crate::config::Config::load(&crate::config::default_path());
+    let apps = crate::apps::openers(&crate::apps::Dirs::from_env(), &config);
+    default_for(&apps, &MimeApps::load(&list_path()), crate::uri::WEB).is_some()
+}
+
 /// "Always open this type with `app`": the user's default for `mime`.
 pub fn set_default(path: &Path, mime: &str, app_file: &str) -> std::io::Result<()> {
     let mut list = MimeApps::read(path)?;

@@ -69,6 +69,7 @@ gh0st-term              the terminal
 gh0st-camera            the Camera app and its libcamera helper
 gh0st-media             pictures, video and music, and their helper
 gh0st-desktop           the HDMI desktop: sway and light GTK apps, idle until opened
+gh0st-browser           the web browser and its helper on our WebKit
 ffmpeg                  ffmpeg and ffprobe, for the terminal and Store apps
 m5cardputerzero-recorder stock Recorder app
 # Stock's fonts. Store apps load them by path: M5's app template opens

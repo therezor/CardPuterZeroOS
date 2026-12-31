@@ -74,7 +74,7 @@ both install from it.
 2. **debs.** The pinned debs become a local repo. Our packages build:
    - `cargo build` for gh0st, gh0st-settings, gh0st-term, gh0st-update,
      gh0st-store, gh0st-camera, gh0st-keyring, gh0st-files, gh0st-text,
-     gh0st-media and gh0st-keyboard.
+     gh0st-media, gh0st-keyboard and gh0st-browser.
    - The camera helper (C++), against `libcamera-dev` unpacked into a
      sysroot. That deb's `use` is `camera-build`, so it is fetched but never
      installed. `os/build.sh camd` builds the helper alone into
@@ -123,7 +123,8 @@ the live index has moved on (libcamera-ipa 0.8, kernel 6.18.60), so a build
 from it would not resolve.
 
 **Base apps.** gh0st, Settings, Updates, the Store, the terminal, Files,
-Text, Media, Camera, Keyboard and Keyring, which are ours, the HDMI
+Text, Media, Camera, Browser (`docs/browser.md`), Keyboard and Keyring,
+which are ours, the HDMI
 desktop (`gh0st-desktop`, `docs/desktop.md`), and the stock Recorder at
 the version the dev device runs. M5's AppStore, Camera, Files
 and Music are not in the image: migration `0002-store` removes the AppStore

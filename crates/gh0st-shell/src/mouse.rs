@@ -42,8 +42,10 @@ pub enum Press {
 /// The cursor: where it is, and what the driver shows.
 pub struct Cursor {
     at: (i32, i32),
-    /// A mouse moved since the last key.
+    /// A mouse moved since the last key, or an app's keys hold it.
     shown: bool,
+    /// Where the front app's keys hold it.
+    steered: Option<(i32, i32)>,
     /// Where slot 2 shows it now.
     drawn: Option<(i32, i32)>,
     /// When slot 2 last changed, for the pacing.
@@ -58,6 +60,7 @@ impl Cursor {
         Cursor {
             at: (0, 0),
             shown: false,
+            steered: None,
             drawn: None,
             set_at: 0,
             works,
@@ -68,6 +71,31 @@ impl Cursor {
     pub fn to(&mut self, x: i32, y: i32) {
         self.at = (x, y);
         self.shown = true;
+        if self.steered.is_some() {
+            self.steered = Some(self.at);
+        }
+    }
+
+    /// The front app's keys hold it at `at`, or no app's do. True when that
+    /// moved it: the mouse goes on from there.
+    pub fn steer(&mut self, at: Option<(i32, i32)>) -> bool {
+        if at == self.steered {
+            return false;
+        }
+        self.steered = at;
+        let Some((x, y)) = at else {
+            self.shown = false;
+            return false;
+        };
+        let moved = self.at != (x, y);
+        self.to(x, y);
+        moved
+    }
+
+    /// A key was pressed: the cursor goes until the mouse moves, unless
+    /// keys are what moves it.
+    pub fn key(&mut self) {
+        self.shown = self.steered.is_some();
     }
 
     /// Where the pointer last was.
@@ -75,7 +103,7 @@ impl Cursor {
         self.at
     }
 
-    /// A key was pressed: the cursor goes until the mouse moves.
+    /// It goes until something moves it.
     pub fn hide(&mut self) {
         self.shown = false;
     }
@@ -191,6 +219,22 @@ mod tests {
         c.to(5, 5);
         assert_eq!(c.wanted(false), None);
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn keys_that_steer_it_keep_it_and_the_mouse_carries_on() {
+        let mut c = Cursor::new(true);
+        c.key();
+        assert_eq!(c.wanted(true), None);
+        assert!(c.steer(Some((40, 50))), "the mouse goes on from there");
+        c.key();
+        assert_eq!(c.wanted(true), Some((40, 50)), "a key leaves it");
+        c.to(60, 50);
+        assert!(!c.steer(Some((60, 50))), "the app has heard of the move");
+        assert!(!c.steer(None));
+        assert_eq!(c.wanted(true), None, "let go of");
+        c.to(61, 50);
+        assert_eq!(c.wanted(true), Some((61, 50)), "until a mouse moves");
     }
 
     #[test]

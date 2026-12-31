@@ -1,0 +1,56 @@
+# Builds WPE WebKit for the Browser (os/webkit). It takes hours, so it runs
+# only when its own files change, or by hand after a new pin in lock.json.
+# A run cut short saves its ccache, and running it again goes on from there.
+name: webkit
+
+on:
+  push:
+    branches: [browser, dev]
+    paths: [os/webkit/**, .github/workflows/webkit.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: webkit-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build container
+        run: docker build -q -t gh0st-webkit --build-arg BASE="$(jq -r .base_image os/lock.json)" os/webkit
+      - uses: actions/cache/restore@v4
+        with:
+          path: work/ccache
+          key: webkit-ccache-${{ github.run_id }}
+          restore-keys: webkit-ccache-
+      - name: Build
+        run: |
+          mkdir -p work out
+          docker run --rm -e BUILD_SECS=19200 -v "$PWD:/src:ro" -v "$PWD/work:/work" -v "$PWD/out:/out" \
+            gh0st-webkit /src/os/webkit/build.sh build
+      - name: Compiler cache
+        if: always()
+        run: |
+          docker run --rm -e CCACHE_DIR=/work/ccache -v "$PWD/work:/work" gh0st-webkit \
+            sh -c 'ccache -s; chown -R '"$(id -u):$(id -g)"' /work/ccache'
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: work/ccache
+          key: webkit-ccache-${{ github.run_id }}
+      - name: Package
+        run: |
+          docker run --rm -v "$PWD:/src:ro" -v "$PWD/work:/work" -v "$PWD/out:/out" \
+            gh0st-webkit /src/os/webkit/build.sh package
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gh0st-webkit
+          path: out/*.tar.xz
+          retention-days: 30
+          compression-level: 0

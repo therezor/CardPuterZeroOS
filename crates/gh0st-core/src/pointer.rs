@@ -283,6 +283,12 @@ impl Tracker {
         (self.x / REL_DIV, self.y / REL_DIV)
     }
 
+    /// Something else moved the pointer: the devices go on from here.
+    pub fn put(&mut self, x: i32, y: i32) {
+        self.x = x.clamp(0, self.w - 1) * REL_DIV;
+        self.y = y.clamp(0, self.h - 1) * REL_DIV;
+    }
+
     /// One event record of `dev`. A report's end (`SYN_REPORT`) adds what
     /// it did to `out`: motion first, so a touch presses where it lands.
     pub fn feed(
@@ -574,6 +580,11 @@ impl Pointers {
         }
     }
 
+    /// The pointer was put somewhere else: a mouse moves on from there.
+    pub fn put(&mut self, x: i32, y: i32) {
+        self.tracker.put(x, y);
+    }
+
     /// Closes every device and the watch. A button held comes up.
     pub fn close(&mut self, out: &mut Vec<Event>) {
         for mut o in std::mem::take(&mut self.devs) {
@@ -783,6 +794,11 @@ mod tests {
         assert!(out.is_empty());
         let out = run(&mut t, &mut d, &[(EV_REL, REL_X, 2), SYN]);
         assert_eq!(out[0].x, 181);
+        // Put elsewhere, it goes on from there.
+        t.put(40, 50);
+        let out = run(&mut t, &mut d, &[(EV_REL, REL_X, 30), SYN]);
+        assert_eq!((out[0].x, out[0].y), (50, 50));
+        t.put(181, 84);
         run(
             &mut t,
             &mut d,

@@ -312,6 +312,70 @@
           "sha256": "1dabcbcaa9f2c99e81b9b73b8deb258f4fb050bd8b3e2409e6b2eefc1fa3d8fe"
         }
       ]
+    },
+    {
+      "name": "gh0st-webkit",
+      "version": "2.54.6-3",
+      "files": [
+        {
+          "url": "https://github.com/therezor/CardPuterZeroOS/releases/download/webkit-2.54.6-3/gh0st-webkit-2.54.6-arm64.tar.xz",
+          "sha256": "764981516679e97735e2ef086767b04ed0787626640eb4d301611be4ec6f84c7"
+        }
+      ]
+    },
+    {
+      "name": "easylist",
+      "version": "aef4bf863635",
+      "files": [
+        {
+          "url": "https://raw.githubusercontent.com/easylist/easylist/aef4bf8636356de4ba1b4db4e7b62d7fedf95b5a/easylist/easylist_adservers.txt",
+          "sha256": "7e715c8d78c26191f7374318748bc8972a9ac7dcc27ce0ddf2aa454190763953"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/easylist/easylist/aef4bf8636356de4ba1b4db4e7b62d7fedf95b5a/easylist/easylist_allowlist.txt",
+          "sha256": "b9d84c116b47cd35e5effcfe5ffb71cc9853b04f1ff10a6f73546deee1853f2f"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/easylist/easylist/aef4bf8636356de4ba1b4db4e7b62d7fedf95b5a/easylist/easylist_thirdparty.txt",
+          "sha256": "5ab6ec4f393f0d4ae298f482b8a0a36f998acf2b5dffff7c09ca580661ee9ca6"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/easylist/easylist/aef4bf8636356de4ba1b4db4e7b62d7fedf95b5a/easyprivacy/easyprivacy_allowlist.txt",
+          "sha256": "7ea4bdbcb30fa74efc917681b70d096233614446a5f3f722ec1b3ae36e441a9b"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/easylist/easylist/aef4bf8636356de4ba1b4db4e7b62d7fedf95b5a/easyprivacy/easyprivacy_thirdparty.txt",
+          "sha256": "f0cb5f549f170fd498e7f084e111ede97cf14acf8d007fb2b01c8f88a02b505a"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/easylist/easylist/aef4bf8636356de4ba1b4db4e7b62d7fedf95b5a/easyprivacy/easyprivacy_trackingservers.txt",
+          "sha256": "df240b596ceb5833287704cfe455d047ffd2a09804ac82782e077e17c1b55fec"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/easylist/easylist/aef4bf8636356de4ba1b4db4e7b62d7fedf95b5a/easyprivacy/easyprivacy_trackingservers_admiral.txt",
+          "sha256": "e36593c448a4cbf679773b9e94950d837bad8ec9453e63e938a6e5ae56724eee"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/easylist/easylist/aef4bf8636356de4ba1b4db4e7b62d7fedf95b5a/easyprivacy/easyprivacy_trackingservers_general.txt",
+          "sha256": "6598a2b1324773b1ea4e875c8792d47eb1aa56cbfb233b6e78335006f39593a4"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/easylist/easylist/aef4bf8636356de4ba1b4db4e7b62d7fedf95b5a/easyprivacy/easyprivacy_trackingservers_international.txt",
+          "sha256": "1c199bd3c679a9d63ca9f1b4db8bf6f73af187b5bc31006fc2ff750b7340767e"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/easylist/easylist/aef4bf8636356de4ba1b4db4e7b62d7fedf95b5a/easyprivacy/easyprivacy_trackingservers_mining.txt",
+          "sha256": "02cfebfc3b402172cc4cbb0cb8a9ecb06423b770b451207afa6b8580d21e1cef"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/easylist/easylist/aef4bf8636356de4ba1b4db4e7b62d7fedf95b5a/easyprivacy/easyprivacy_trackingservers_notifications.txt",
+          "sha256": "250d26c4fd73bd105fc8b0717be519bfd181358977de206935dbc58bfe4a66f6"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/easylist/easylist/aef4bf8636356de4ba1b4db4e7b62d7fedf95b5a/easyprivacy/easyprivacy_trackingservers_thirdparty.txt",
+          "sha256": "44796c56ba18f1cb5c606482c74f39914c60adccf431ddb68380392fc19f6f25"
+        }
+      ]
     }
   ],
   "kali": {
@@ -329,5 +393,14 @@
       "fingerprint": "827C8569F2518CC677FECA1AED65462EC8D5E4C5"
     },
     "release_url": "https://github.com/therezor/CardPuterZeroOS/releases/download"
+  },
+  "webkit": {
+    "version": "2.54.6",
+    "url": "https://wpewebkit.org/releases/wpewebkit-2.54.6.tar.xz",
+    "sha256": "4f13364740c9fb2d406fb838f5d0369cfc7e9e8037fee5f42b3c7283ac36ffcb",
+    "profile": {
+      "url": "https://github.com/therezor/CardPuterZeroOS/releases/download/webkit-2.54.6-3/webkit.profdata.xz",
+      "sha256": "849348fb546129f56894d22435c3f611afb3c532444d8ccf5dcad739d13c00e5"
+    }
   }
 }

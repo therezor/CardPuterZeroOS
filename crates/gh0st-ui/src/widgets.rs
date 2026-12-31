@@ -537,6 +537,17 @@ pub fn cursor_rect(x: i32, y: i32) -> Rect {
     Rect::new(x, y, w as i32, theme::CURSOR.len() as i32)
 }
 
+/// The cursor on a frame, where no overlay holds it.
+pub fn cursor(c: &mut Canvas, x: i32, y: i32) {
+    if let Some((r, px, mask)) = cursor_image(x, y, c.bounds()) {
+        for (i, (&p, &m)) in px.iter().zip(&mask).enumerate() {
+            if m != 0 {
+                c.set(r.x + i as i32 % r.w, r.y + i as i32 / r.w, p);
+            }
+        }
+    }
+}
+
 /// The cursor with its tip at `(x, y)`, as an overlay takes it: its rect
 /// inside `screen`, its pixels row by row, and a mask that is 1 where it
 /// shows. None if none of it is on the screen.

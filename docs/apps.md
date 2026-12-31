@@ -196,6 +196,7 @@ Each packet carries one message, in UTF-8. Tabs separate the fields:
   `close-hint`, which a shell from before ignores, and `keys`: an app
   whose `hello` lacks it reads the keyboard as before, and a shell from
   before never offers it.
+  `cursor`, offered to our own apps alone, came the same way.
 - **An SDK major** goes in the app's `hello` as `sdk=1`, after the
   version. The shell then speaks to the app as that SDK expects: one
   table in `gh0st-core` (`link::for_sdk`) maps each major to the link
@@ -215,6 +216,7 @@ App to shell:
 | `paused` | The answer to `pause`: the app draws nothing and reads no keys now |
 | `inuse` `1` or `0` | The user is at the app away from the panel (the Desktop's TV): the device doesn't lock while it holds, though the panel may go dark. Our own apps only; `0` starts the Lock after count again |
 | `mouse` `1` or `0` | The app's own session reads every mouse, as the Desktop's sway does: the shell reads none and draws no cursor while it holds. Our own apps only; `0`, or the app's end, gives the mouse back |
+| `cursor` [x y] | The page's keys hold the cursor there, in screen pixels: sent when it moves by them, not by the mouse. Alone, they let go of it. Our own apps only, when the shell offered `cursor` |
 | `media` `1` or `0` | Fn+Q, W and E are the app's own while it is in front, as the Keyboard's for the computer it types into: the shell sends them to no player. A headset's keys still go to the player. Our own apps only; `0`, or the app's end, gives them back |
 | `lock` | Lock the device, as a long Tab does; with an app in front it parks first. Our own apps only: the Desktop's Lock on the TV |
 | `unlock` HEX | A password typed past the panel, as on the Desktop's TV, hex-encoded: the shell checks it as its lock screen does, the try count and waits included, and wipes it. Our own apps only. A wrong one, or one too early, gets `unlock-refused` |
@@ -232,9 +234,9 @@ Shell to app:
 
 | Message | Meaning |
 |---|---|
-| `hello` `5` [`bar`] [`pointer`] [`home`] [`keys`] | The protocol version, sent first, as the app starts: for an app's `X-Gh0st-SDK` major, what that SDK speaks. `bar`: the shell draws the top bar, if the app sends `bar`. `pointer`: the shell reads a mouse or a touchscreen, and sends `pointer`. `home`: the shell takes `home`. `keys`: the shell types into the app, if its `hello` says `keys` too |
+| `hello` `5` [`bar`] [`pointer`] [`home`] [`keys`] [`cursor`] | The protocol version, sent first, as the app starts: for an app's `X-Gh0st-SDK` major, what that SDK speaks. `bar`: the shell draws the top bar, if the app sends `bar`. `pointer`: the shell reads a mouse or a touchscreen, and sends `pointer`. `home`: the shell takes `home`. `keys`: the shell types into the app, if its `hello` says `keys` too. `cursor`, to our own apps: the shell takes `cursor` |
 | `key` code value | A key of the device's keyboard, as evdev gives it: 1 down, 0 up, 2 a repeat. Only to an app that answered `keys`, while it is in front |
-| `pointer` kind x y [n] | Version 5: the shell's mouse or a touch on the app's page, in screen pixels. `kind` is `press`, `release`, `move`, `wheel` (n notches, positive down), `cancel`, `menu` (the right button: the page's menu, on what is under it) or `back` (the middle or a side button: tap Esc). A press from a touchscreen ends in `touch`. A move comes only while the button is down. A release or a cancel goes to the app that had the press, wherever the pointer is. A cancel ends a press with no click: the mouse was pulled out, or the shell took it back |
+| `pointer` kind x y [n] | Version 5: the shell's mouse or a touch on the app's page, in screen pixels. `kind` is `press`, `release`, `move`, `wheel` (n notches, positive down), `cancel`, `menu` (the right button: the page's menu, on what is under it) or `back` (the middle or a side button: tap Esc). A press from a touchscreen ends in `touch`. A move comes only while the button is down, or while the app's keys hold the cursor. A release or a cancel goes to the app that had the press, wherever the pointer is. A cancel ends a press with no click: the mouse was pulled out, or the shell took it back |
 | `open` path | Open this file: another app opened it here. The app is in front |
 | `action` tag id | Action `id` of this app's notice `tag` was picked in the notifications |
 | `lowmem` level | Memory is short: 50 low, 100 medium, 255 critical. Drop caches. Sent to every linked app, in front or behind |
@@ -287,6 +289,10 @@ one. On M5's driver, and on stock M5 OS, there is no mouse.
   press, the release, the wheel, and motion only while the button is down,
   one move a wake. The release, or a cancel, goes to the app that had the
   press. The rows where the shell draws the bar are the shell's.
+- **An app whose keys move the cursor**, the Browser, says where it is with
+  `cursor`. The shell shows the one cursor there, and a key no longer hides
+  it. A mouse goes on from that place, and the app hears bare motion too,
+  so the keys go on from where the mouse left it.
 - **Any other app**, stock ones included, hears nothing, and the cursor
   hides over it.
 - **On the bar**, a click does what a key would. Over an app, its icon goes

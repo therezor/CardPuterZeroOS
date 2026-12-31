@@ -1,0 +1,24 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>bands</title>
+<style>
+html, body { margin: 0 }
+i { display: block; height: 40px }
+</style>
+<script>
+// Bands of a colour each. A click says which it was, and one on the first
+// keeps the page busy for a while.
+for (let n = 0; n < 40; n++) {
+    const b = document.body || document.documentElement.appendChild(document.createElement('body'));
+    const i = b.appendChild(document.createElement('i'));
+    i.style.background = `rgb(${n % 16 * 16}, 80, 120)`;
+    i.onclick = () => {
+        document.title = 'band ' + n;
+        if (!n) setTimeout(() => {
+            const end = performance.now() + 1500;
+            while (performance.now() < end);
+        }, 150);
+    };
+}
+</script>

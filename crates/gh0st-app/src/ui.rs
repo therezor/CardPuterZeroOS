@@ -662,6 +662,16 @@ impl<'a> Ui<'a> {
         self.y += self.t.m.field_h + self.t.m.field_gap;
     }
 
+    /// A text of many lines, over what is left of the page, scrolled so its
+    /// caret shows.
+    pub fn text_area(&mut self, area: &crate::TextArea, placeholder: &str) {
+        let (x, w) = self.inner();
+        let r = self.rest();
+        let r = Rect::new(x, self.y, w, r.bottom() - self.y);
+        area.draw(self.c, self.t, r, placeholder);
+        self.y = r.bottom();
+    }
+
     /// Every field of a form, label above and error below, the focused one
     /// with a caret.
     pub fn form(&mut self, form: &Form) {

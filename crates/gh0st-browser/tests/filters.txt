@@ -1,0 +1,5 @@
+! The rules examples/live.rs loads tests/pages with.
+||127.0.0.1/ads/$third-party
+@@||127.0.0.1/ads/ok/
+@@||127.0.0.1/ads/here/$domain=localhost
+@@||127.0.0.1/ads/there/$domain=other.test

@@ -1,0 +1,188 @@
+A page without layers is recorded, then drawn a band at a time by every core. Its surface draws into the shared bitmap, so nothing is left to copy.
+
+--- a/Source/WebKit/WebProcess/WebPage/CoordinatedGraphics/AcceleratedSurface.cpp	2026-12-30 16:16:05
++++ b/Source/WebKit/WebProcess/WebPage/CoordinatedGraphics/AcceleratedSurface.cpp	2026-12-30 16:16:05
+@@ -446,8 +446,7 @@
+         if (m_surface->usesGL()) {
+             GLContext::ScopedGLContextCurrent scopedCurrent(*PlatformDisplay::sharedDisplay().skiaGLContext());
+             m_skiaSurface->readPixels(info, m_bitmap->mutableSpan().data(), m_bitmap->bytesPerRow(), 0, 0);
+-        } else
+-            m_skiaSurface->readPixels(info, m_bitmap->mutableSpan().data(), m_bitmap->bytesPerRow(), 0, 0);
++        }
+         return;
+     }
+ 
+--- a/Source/WebKit/WebProcess/WebPage/CoordinatedGraphics/NonCompositedFrameRenderer.cpp	2026-12-30 16:16:05
++++ b/Source/WebKit/WebProcess/WebPage/CoordinatedGraphics/NonCompositedFrameRenderer.cpp	2026-12-30 16:16:05
+@@ -40,7 +40,16 @@
+ #include <epoxy/gl.h>
+ #include <wtf/SetForScope.h>
+ #include <wtf/SystemTracing.h>
++#include <wtf/threads/BinarySemaphore.h>
+ 
++WTF_IGNORE_WARNINGS_IN_THIRD_PARTY_CODE_BEGIN
++#include <skia/core/SkBBHFactory.h>
++#include <skia/core/SkPicture.h>
++#include <skia/core/SkPictureRecorder.h>
++#include <skia/core/SkPixmap.h>
++#include <skia/core/SkSurface.h>
++WTF_IGNORE_WARNINGS_IN_THIRD_PARTY_CODE_END
++
+ namespace WebKit {
+ using namespace WebCore;
+ 
+@@ -177,6 +186,91 @@
+     return !m_pendingNotifyFrame;
+ }
+ 
++// The page is recorded here, then drawn a band at a time by every core.
++void NonCompositedFrameRenderer::paintInBands(SkCanvas& canvas, const Vector<IntRect>& rects, std::optional<SkColor> clearColor)
++{
++    static constexpr int bandHeight = 48;
++    static constexpr int smallArea = 160 * 160;
++
++    Ref webPage = m_webPage;
++    float scale = webPage->deviceScaleFactor();
++
++    IntRect bounds;
++    int64_t area = 0;
++    for (auto& rect : rects) {
++        bounds.unite(rect);
++        area += static_cast<int64_t>(rect.width()) * rect.height();
++    }
++
++    auto paint = [&](SkCanvas& target, bool recording) {
++        target.save();
++        GraphicsContextSkia graphicsContext(target, RenderingMode::Unaccelerated, RenderingPurpose::DOM);
++        if (recording)
++            graphicsContext.beginRecording(GraphicsContextSkia::RecordingMode::Tile);
++        graphicsContext.applyDeviceScaleFactor(scale);
++        SkPaint clearPaint;
++        if (clearColor) {
++            clearPaint.setColor(*clearColor);
++            clearPaint.setBlendMode(SkBlendMode::kSrc);
++        }
++        for (auto rect : rects) {
++            rect.scale(1 / scale);
++            if (clearColor)
++                target.drawRect(SkRect::MakeXYWH(rect.x(), rect.y(), rect.width(), rect.height()), clearPaint);
++            webPage->drawRect(graphicsContext, rect);
++        }
++        if (recording)
++            graphicsContext.endRecording();
++        target.restore();
++    };
++
++    SkPixmap pixels;
++    if (area < smallArea || !canvas.peekPixels(&pixels)) {
++        paint(canvas, false);
++        return;
++    }
++    bounds.intersect(IntRect(0, 0, pixels.width(), pixels.height()));
++    if (bounds.isEmpty())
++        return;
++
++    SkPictureRecorder recorder;
++    SkRTreeFactory treeFactory;
++    paint(*recorder.beginRecording(SkRect::MakeIWH(pixels.width(), pixels.height()), &treeFactory), true);
++    auto picture = recorder.finishRecordingAsPicture();
++
++    auto properties = canvas.getBaseProps();
++    int bands = (bounds.height() + bandHeight - 1) / bandHeight;
++    std::atomic<int> next { 0 };
++    auto work = [&] {
++        for (int band = next++; band < bands; band = next++) {
++            int y = bounds.y() + band * bandHeight;
++            int height = std::min(bandHeight, bounds.maxY() - y);
++            auto surface = SkSurfaces::WrapPixels(pixels.info().makeWH(pixels.width(), height), pixels.writable_addr(0, y), pixels.rowBytes(), &properties);
++            if (!surface)
++                continue;
++            auto* bandCanvas = surface->getCanvas();
++            bandCanvas->translate(0, -y);
++            picture->playback(bandCanvas);
++        }
++    };
++
++    int helpers = std::min(WTF::numberOfProcessorCores(), bands) - 1;
++    if (helpers > 0 && !m_bandPainters)
++        m_bandPainters = WorkerPool::create("BandPainter"_s, std::max(1, WTF::numberOfProcessorCores() - 1));
++    std::atomic<int> left { helpers };
++    BinarySemaphore done;
++    for (int i = 0; i < helpers; ++i) {
++        m_bandPainters->postTask([&] {
++            work();
++            if (!--left)
++                done.signal();
++        });
++    }
++    work();
++    if (helpers > 0)
++        done.wait();
++}
++
+ void NonCompositedFrameRenderer::updateRendering()
+ {
+     invalidateRenderingUpdateRunLoopObserver();
+@@ -218,6 +312,23 @@
+ 
+         m_surface->clear({ });
+ 
++        if (!m_context && !m_surface->shouldPaintMirrored()) {
++            Vector<IntRect> rects;
++#if ENABLE(DAMAGE_TRACKING)
++            if (m_frameDamage) {
++                if (m_frameDamageHistoryForTesting)
++                    m_frameDamageHistoryForTesting->append(m_frameDamage->regionForTesting());
++                m_surface->setFrameDamage(WTF::move(*m_frameDamage));
++                resetFrameDamage();
++            }
++            if (auto& renderTargetDamage = m_surface->renderTargetDamage()) {
++                for (const auto& rect : *renderTargetDamage)
++                    rects.append(rect);
++            } else
++#endif
++                rects.append(IntRect({ }, scaledSize));
++            paintInBands(*canvas, rects, m_surface->skiaClearColor({ }));
++        } else {
+         canvas->save();
+         GraphicsContextSkia graphicsContext(*canvas, m_context ? RenderingMode::Accelerated : RenderingMode::Unaccelerated, RenderingPurpose::DOM);
+         graphicsContext.applyDeviceScaleFactor(webPage->deviceScaleFactor());
+@@ -282,6 +393,7 @@
+                 PlatformDisplay::sharedDisplay().skiaGrContext()->flushAndSubmit(surface, GrSyncCpu::kNo);
+ 
+             m_context->makeContextCurrent();
++        }
+         }
+     }
+ 
+--- a/Source/WebKit/WebProcess/WebPage/CoordinatedGraphics/NonCompositedFrameRenderer.h	2026-12-30 16:16:05
++++ b/Source/WebKit/WebProcess/WebPage/CoordinatedGraphics/NonCompositedFrameRenderer.h	2026-12-30 16:16:05
+@@ -28,7 +28,12 @@
+ #if USE(COORDINATED_GRAPHICS)
+ #include "AcceleratedSurface.h"
+ #include "FrameRenderer.h"
++#include <wtf/WorkerPool.h>
+ 
++WTF_IGNORE_WARNINGS_IN_THIRD_PARTY_CODE_BEGIN
++#include <skia/core/SkCanvas.h>
++WTF_IGNORE_WARNINGS_IN_THIRD_PARTY_CODE_END
++
+ namespace WebCore {
+ class GLContext;
+ }
+@@ -53,6 +58,7 @@
+ 
+     void addDirtyRect(const WebCore::IntRect&);
+     void finishRenderingUpdate();
++    void paintInBands(SkCanvas&, const Vector<WebCore::IntRect>&, std::optional<SkColor>);
+     void frameComplete();
+ 
+     // FrameRenderer
+@@ -83,6 +89,7 @@
+     const WeakRef<WebPage> m_webPage;
+     Ref<AcceleratedSurface> m_surface;
+     std::unique_ptr<WebCore::GLContext> m_context;
++    RefPtr<WorkerPool> m_bandPainters;
+     bool m_pendingNotifyFrame { false };
+     bool m_isWaitingForFrameComplete { false };
+     bool m_shouldRenderFollowupFrame { false };

@@ -1,0 +1,16 @@
+Package: gh0st-webkit
+Version: @WEBKIT_VERSION@
+Architecture: arm64
+Maintainer: Gh0st OS <15324879+therezor@users.noreply.github.com>
+Section: libs
+Priority: optional
+Depends: libavif16, libc6, libepoxy0, libexpat1, libfontconfig1, libfreetype6, libgcc-s1,
+ libgcrypt20, libglib2.0-0t64, libgpg-error0, libgstreamer-plugins-base1.0-0, libgstreamer1.0-0,
+ libharfbuzz-icu0, libharfbuzz0b, libicu76, libjpeg62-turbo, liblcms2-2, libpng16-16t64,
+ libseccomp2, libsoup-3.0-0, libsqlite3-0, libstdc++6, libtasn1-6, libwebp7, libwebpdemux2,
+ libwebpmux3, libxkbcommon0, libxml2, libxslt1.1, zlib1g, bubblewrap, glib-networking,
+ ca-certificates
+Description: WPE WebKit, built for the Gh0st OS Browser
+ WebKit cut to what a 512 MB device without a GPU uses: it draws on the
+ CPU and has no window system behind it. It lives in /usr/lib/gh0st-webkit
+ and serves the Browser alone (docs/browser.md, The engine).

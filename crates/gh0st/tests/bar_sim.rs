@@ -479,6 +479,44 @@ fn while_sway_has_the_mouse_the_shell_reads_none() {
     assert!(shell[last..].starts_with("cursor hidden"), "{shell}");
 }
 
+#[test]
+fn an_app_whose_keys_hold_the_cursor_shares_it_with_the_mouse() {
+    let s = Sim::new("aim");
+    s.app(
+        "aim",
+        "Aim",
+        "",
+        "",
+        &[
+            "send cursor\t40\t50".into(),
+            "wait 2200".into(),
+            "send cursor".into(),
+            "wait 20000".into(),
+        ],
+    );
+    // Its keys leave the cursor up, and bare motion reaches it.
+    let keys = "wait 600\nenter\nwait 1000\ntype a\nwait 300\nmove 90 60\nwait 300\n\
+                type a\nwait 2000\nmove 95 60\nwait 300\n";
+    let (log, shell) = s.run_v(keys, "5");
+    let moves: Vec<&str> = got(&log, "aim")
+        .into_iter()
+        .filter(|l| l.starts_with("pointer"))
+        .collect();
+    assert_eq!(moves, ["pointer move 90 60"], "{shell}");
+    let said: Vec<&str> = shell
+        .lines()
+        .filter_map(|l| l.split_once("shell: cursor "))
+        .map(|(_, w)| w)
+        .collect();
+    let from = said.iter().position(|w| *w == "at 40 50").expect(&shell);
+    // Let go of, it is the mouse's alone.
+    assert_eq!(
+        said[from..],
+        ["at 40 50", "at 90 60", "hidden", "at 95 60"],
+        "{shell}"
+    );
+}
+
 /// The middle of the switcher's card `i`, 0 for Home.
 fn card(i: i32) -> (i32, i32) {
     let t = theme();
