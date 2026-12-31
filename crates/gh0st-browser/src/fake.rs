@@ -720,7 +720,7 @@ impl Fake {
             }
             Cmd::Stop => self.say(Event::Load(None)),
             Cmd::Click(x, y) => return self.click(x, y),
-            Cmd::Scroll(dx, dy) => self.scroll(dx, dy),
+            Cmd::Scroll(dx, dy) | Cmd::Glide(dx, dy) => self.scroll(dx, dy),
             Cmd::End(end) => self.scroll_to(if end { i32::MAX / 2 } else { 0 }),
             Cmd::Jump(d, x, y) => self.jump(d, x, y),
             Cmd::TextSize(p) => {

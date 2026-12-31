@@ -675,6 +675,14 @@ fn main() {
     println!("all good");
 }
 
+/// Where the page is, by the last that was said.
+fn last_at(e: &[Event]) -> Option<i32> {
+    e.iter().rev().find_map(|e| match e {
+        Event::At { y, .. } => Some(*y),
+        _ => None,
+    })
+}
+
 /// A page too busy to scroll has its last picture moved on without it.
 fn busy(l: &mut Live) {
     // The band at the top of the screen, and whether the foot is painted.
@@ -709,21 +717,52 @@ fn busy(l: &mut Live) {
     l.send(Cmd::Click(100, 10));
     l.title("the page is about to be busy", "band 0");
     l.quiet(250);
-    l.send(Cmd::Scroll(0, 80));
-    let whole = bands(l, "two on while the page is busy", 2);
+    l.send(Cmd::Scroll(0, 40));
+    let whole = bands(l, "one on while the page is busy", 1);
     l.check("which has not painted it", !whole, "");
-    l.send(Cmd::Scroll(0, 80));
-    let whole = bands(l, "and on, as soon as it is asked", 4);
+    l.send(Cmd::Scroll(0, 40));
+    let whole = bands(l, "and on, as soon as it is asked", 2);
     l.check("with what isn't painted yet left plain", !whole, "");
     l.send(Cmd::Scroll(0, -40));
-    bands(l, "and back", 3);
-    l.at("the page says so too", 120);
+    bands(l, "and back", 1);
+    l.at("the page says so too", 40);
     l.send(Cmd::Click(100, 10));
-    l.title("a click lands on what is seen", "band 3");
+    l.title("a click lands on what is seen", "band 1");
     l.quiet(300);
     l.send(Cmd::Scroll(0, 40));
-    let whole = bands(l, "four on", 4);
+    let whole = bands(l, "two on", 2);
     l.check("then it is painted whole", whole, "");
+    l.send(Cmd::End(false));
+    bands(l, "at the top again", 0);
+    l.send(Cmd::Click(100, 10));
+    l.title("the page will be busy again", "band 0");
+    l.quiet(250);
+    for _ in 0..30 {
+        l.send(Cmd::Glide(0, 20));
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let whole = bands(l, "a held key goes on to half a screen", 2);
+    l.check("and waits there", !whole, "");
+    let far = last_at(&l.quiet(1500));
+    l.check(
+        "no further than was seen",
+        far.is_some_and(|y| y < 130),
+        far,
+    );
+    l.send(Cmd::End(false));
+    bands(l, "at the top once more", 0);
+    l.send(Cmd::Click(100, 50));
+    l.title("the page answers again", "band 1");
+    l.send(Cmd::Click(100, 10));
+    l.title("busy a last time", "band 0");
+    l.quiet(250);
+    for _ in 0..3 {
+        l.send(Cmd::Scroll(0, 120));
+    }
+    let whole = bands(l, "taps show half a screen on", 2);
+    l.check("with the rest to come", !whole, "");
+    let far = last_at(&l.quiet(1800));
+    l.check("and all count", far == Some(360), far);
 }
 
 /// A page laid out as on a computer: whole, close up and across.

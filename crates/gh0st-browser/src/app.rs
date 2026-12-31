@@ -792,6 +792,10 @@ impl Browser {
     }
 
     fn scroll(&mut self, dx: i32, dy: i32) {
+        self.move_page(dx, dy, Cmd::Scroll(dx, dy));
+    }
+
+    fn move_page(&mut self, dx: i32, dy: i32, how: Cmd) {
         // At the end the bars leave too, or a short page keeps its foot
         // under them.
         if dy > 0 && self.doc.y >= self.doc.max && self.shows() {
@@ -802,7 +806,7 @@ impl Browser {
         if dx != 0 || dy != 0 {
             self.spot = None;
             self.forget_jumps();
-            self.send(Cmd::Scroll(dx, dy));
+            self.send(how);
         }
     }
 
@@ -870,17 +874,12 @@ impl Browser {
         let (dx, dy) = d.unit();
         let past = self.cursor.step_by(dx * cursor::STEP, dy * cursor::STEP);
         if past != (0, 0) {
-            self.past(dx * NUDGE, dy * NUDGE);
+            let dx = if self.overview { 0 } else { dx };
+            self.scroll(dx * NUDGE, dy * NUDGE);
         }
         if self.glide.is_none() {
             self.glide = Some(cx.after(cursor::HOLD_MS));
         }
-    }
-
-    /// An arrow took the cursor past an edge. A whole page has nothing at
-    /// its sides.
-    fn past(&mut self, dx: i32, dy: i32) {
-        self.scroll(if self.overview { 0 } else { dx }, dy);
     }
 
     /// To the next link down the page.
@@ -1999,7 +1998,9 @@ impl Page for Browser {
         self.cursor.within(self.clear(cx.theme()));
         let at = self.cursor.at();
         let (dx, dy) = self.cursor.step(dt);
-        self.past(dx, dy);
+        // A whole page has nothing at its sides.
+        let dx = if self.overview { 0 } else { dx };
+        self.move_page(dx, dy, Cmd::Glide(dx, dy));
         if let Some(way) = self.push {
             // The mouse stays where it is, and rests at the page's side.
             self.cursor.put(at.0, at.1);

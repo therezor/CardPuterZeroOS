@@ -7,6 +7,7 @@
 #include "platform.h"
 #include "ring.h"
 
+#include <algorithm>
 #include <deque>
 #include <functional>
 #include <map>
@@ -63,7 +64,9 @@ private:
     void moved(const char *s);
     void overdue(bool on);
     void rest();
-    int lead() const { return ahead ? goal - painted : 0; }
+    // Half of the picture stays in sight, however late the page is.
+    int most() const { return h * (close ? 1 : wide()) / 2; }
+    int lead() const { return ahead ? std::clamp(goal - painted, -most(), most()) : 0; }
     void pointer(int x, int y);
     void click(int x, int y);
     void key(const std::string &name);

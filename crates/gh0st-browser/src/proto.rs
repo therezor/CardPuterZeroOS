@@ -123,6 +123,8 @@ pub enum Cmd {
     Move(i32, i32),
     Click(i32, i32),
     Scroll(i32, i32),
+    /// A held key's scroll. It waits for a page that is far behind.
+    Glide(i32, i32),
     /// To the top of the page (false) or its end.
     End(bool),
     /// The next link, button or field that way from a place.
@@ -248,6 +250,7 @@ impl Cmd {
             Cmd::Move(x, y) => one(vec![s("move"), x.to_string(), y.to_string()]),
             Cmd::Click(x, y) => one(vec![s("click"), x.to_string(), y.to_string()]),
             Cmd::Scroll(x, y) => one(vec![s("scroll"), x.to_string(), y.to_string()]),
+            Cmd::Glide(x, y) => one(vec![s("glide"), x.to_string(), y.to_string()]),
             Cmd::End(end) => one(vec![s("end"), on(*end)]),
             Cmd::Jump(d, x, y) => one(vec![s("jump"), s(d.word()), x.to_string(), y.to_string()]),
             Cmd::TextSize(p) => one(vec![s("textsize"), p.to_string()]),
@@ -366,6 +369,7 @@ impl Cmd {
             "move" => Cmd::Move(int(1)?, int(2)?),
             "click" => Cmd::Click(int(1)?, int(2)?),
             "scroll" => Cmd::Scroll(int(1)?, int(2)?),
+            "glide" => Cmd::Glide(int(1)?, int(2)?),
             "end" => Cmd::End(yes(1)),
             "jump" => Cmd::Jump(Dir::from_word(f.get(1)?)?, int(2)?, int(3)?),
             "textsize" => Cmd::TextSize(num(1)?),
@@ -1129,6 +1133,7 @@ mod tests {
             Cmd::Move(3, 4),
             Cmd::Click(3, 4),
             Cmd::Scroll(0, -40),
+            Cmd::Glide(3, 12),
             Cmd::End(true),
             Cmd::Jump(Dir::Left, 10, 20),
             Cmd::TextSize(115),

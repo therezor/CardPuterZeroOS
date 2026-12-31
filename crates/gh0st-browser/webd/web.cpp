@@ -1000,7 +1000,7 @@ void Web::run(const Fields &f)
 {
     const std::string &c = f[0];
     // The user moves it now.
-    if (c == "scroll" || c == "click" || c == "jump" || c == "end" || c == "open" || c == "back")
+    if (c == "scroll" || c == "glide" || c == "click" || c == "jump" || c == "end" || c == "open" || c == "back")
         backTo = 0;
     auto mine = [&] { return id && unsigned(num(f, 1)) == id; };
     if (c == "hello")
@@ -1051,9 +1051,13 @@ void Web::run(const Fields &f)
         if (!moving)
             click(clickAt[0], clickAt[1]);
     }
-    else if (c == "scroll") {
+    else if (c == "scroll" || c == "glide") {
+        int dy = num(f, 2), late = goal - painted;
+        // Held, it goes on as the page does. A tap's scroll is owed whole.
+        if (c == "glide" && std::abs(late) >= most() && (late > 0) == (dy > 0))
+            dy = 0;
         owedX += num(f, 1);
-        owedY += num(f, 2);
+        owedY += dy;
         if (!scrolling)
             scrolling = g_timeout_add(
                 8,
