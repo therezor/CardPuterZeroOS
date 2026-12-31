@@ -1,0 +1,15 @@
+A video waits for the user before it loads. One named by a <source> asked
+only on iOS, and a front page's silent clips were all opened and decoded.
+
+--- a/Source/WebCore/html/HTMLMediaElement.cpp
++++ b/Source/WebCore/html/HTMLMediaElement.cpp
+@@ -5919,9 +5919,7 @@
+     // the media element's resource selection algorithm.
+     if (m_networkState == NETWORK_EMPTY) {
+         m_nextChildNodeToConsider = source;
+-#if PLATFORM(IOS_FAMILY)
+         if (protect(mediaSession())->dataLoadingPermitted())
+-#endif
+             selectMediaResource();
+         return;
+     }

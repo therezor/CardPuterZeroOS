@@ -487,7 +487,8 @@ fn tabs(mut l: Live, dir: &Path) {
 
 /// What the page at `path` made the server send, by name.
 fn asked_for(l: &mut Live, what: &str, path: &str, want: &str) {
-    let of = if path == "clip.html" { "?media" } else { "" };
+    let clip = ["clip.html", "source.html"].contains(&path);
+    let of = if clip { "?media" } else { "" };
     let asked = format!("http://localhost:8000/asked{of}");
     // What an earlier run asked for doesn't count.
     l.open(&asked);
@@ -656,6 +657,19 @@ fn media(l: &mut Live) {
     let (id, name, _) = l.asked("which can be saved", AskKind::Save);
     l.check("by its name", name == "clip.mp4", &name);
     l.answer(id, false, "", "");
+
+    asked_for(l, "nor of one named by a <source>", "source.html", "");
+    l.send(Cmd::Open("http://localhost:8000/source.html".into()));
+    l.wait("which is a video too", |e| {
+        (*e == clip(true, false)).then_some(())
+    });
+    l.quiet(800);
+    l.send(Cmd::Media(Media::Play));
+    l.wait("and plays when told", |e| {
+        (*e == clip(true, true)).then_some(())
+    });
+    let n = l.frames(1500);
+    l.check("and moves too", n > 5, n);
 }
 
 fn main() {
