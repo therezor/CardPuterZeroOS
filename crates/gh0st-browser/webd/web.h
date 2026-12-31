@@ -4,6 +4,7 @@
 #pragma once
 
 #include "link.h"
+#include "paint.h"
 #include "platform.h"
 #include "ring.h"
 
@@ -34,9 +35,6 @@ std::string cut(const char *s, size_t max);
 // The host in an address, as the app's address.rs has it.
 std::string hostOf(const char *url);
 bool isWeb(const char *url);
-
-// A page is laid out this many screens wide and tall, as on a computer.
-const int WIDE = 3;
 
 class Web {
 public:

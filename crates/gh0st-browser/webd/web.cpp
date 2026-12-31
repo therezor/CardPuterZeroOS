@@ -46,11 +46,6 @@ long envInt(const char *name, long otherwise)
     return v && *v ? atol(v) : otherwise;
 }
 
-uint16_t rgb565(uint32_t p)
-{
-    return ((p >> 8) & 0xf800) | ((p >> 5) & 0x07e0) | ((p >> 3) & 0x001f);
-}
-
 std::string prop(JSCValue *o, const char *name)
 {
     Js v(jsc_value_object_get_property(o, name));
@@ -160,40 +155,14 @@ void Web::frame(const Frame &f)
             ahead = false;
         overdue(goal != painted);
     }
-    int k = scale(), ox = close ? panX : 0, oy = (close ? panY : 0) + lead();
+    int ox = close ? panX : 0, oy = (close ? panY : 0) + lead();
     if (fresh) {
         if (blank(f))
             return;
         fresh = false;
     }
     slot = (slot + 1) % ring.slots();
-    uint32_t seq = ring.write(slot, w, h, [&](uint16_t *out) {
-        for (int y = 0; y < h; y++) {
-            int from = oy + y * k;
-            if (from < 0 || from + k > f.h) {
-                // Not painted yet: plain, in the colour of the page's side.
-                out = std::fill_n(out, w, rgb565(f.px[from < 0 ? 0 : size_t(f.h - 1) * f.stride]));
-                continue;
-            }
-            const uint32_t *row = f.px + size_t(from) * f.stride + ox;
-            if (k == 1) {
-                for (int x = 0; x < w; x++)
-                    *out++ = rgb565(row[x]);
-                continue;
-            }
-            for (int x = 0; x < w; x++) {
-                uint32_t rb = 0, g = 0;
-                for (int j = 0; j < WIDE; j++)
-                    for (int i = 0; i < WIDE; i++) {
-                        uint32_t p = row[size_t(j) * f.stride + x * WIDE + i];
-                        rb += p & 0xff00ff;
-                        g += (p >> 8) & 0xff;
-                    }
-                const uint32_t n = WIDE * WIDE;
-                *out++ = rgb565(((rb >> 16) / n) << 16 | (g / n) << 8 | (rb & 0xffff) / n);
-            }
-        }
-    });
+    uint32_t seq = ring.write(slot, w, h, [&](uint16_t *out) { paint(f, ox, oy, scale() > 1, w, h, out); });
     if (seq)
         say({"frame", std::to_string(slot), std::to_string(seq)});
 }

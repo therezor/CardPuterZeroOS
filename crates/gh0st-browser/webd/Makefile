@@ -1,5 +1,6 @@
 # gh0st-webd, WebKit behind the Browser app:
 #   make O=OUT      the helper, the stub libEGL it runs with and the blocker
+#   make check O=OUT  the painting, on pictures made there
 # Everything is written under O, so the sources may be read-only. The link
 # and ring sources are shared with the other helpers, in native/av.
 
@@ -20,9 +21,15 @@ all: $(O)/gh0st-webd $(O)/libEGL.so.1 $(O)/ext/libgh0st-block.so
 
 # The stub counts as the system's libEGL once it is loaded, and nothing
 # then looks for the real one and its Mesa.
-$(O)/gh0st-webd: $(addprefix $(O)/,main.o web.o asks.o sites.o tabs.o platform.o link.o ring.o) $(O)/libEGL.so.1
+$(O)/gh0st-webd: $(addprefix $(O)/,main.o web.o paint.o asks.o sites.o tabs.o platform.o link.o ring.o) $(O)/libEGL.so.1
 	$(CXX) -s -o $@ $(filter %.o,$^) $(LDFLAGS) -Wl,-rpath,$(RPATH) $(DEP_LIBS) \
 	    -Wl,--no-as-needed $(O)/libEGL.so.1 -Wl,--as-needed
+
+check: $(O)/paint_check
+	$(O)/paint_check
+
+$(O)/paint_check: $(addprefix $(O)/,paint_check.o paint.o)
+	$(CXX) -o $@ $^ $(LDFLAGS)
 
 $(O)/web.o: $(O)/page_js.inc
 
@@ -48,5 +55,5 @@ $(O):
 clean:
 	rm -rf $(O)
 
-.PHONY: all clean
+.PHONY: all check clean
 -include $(wildcard $(O)/*.d)
