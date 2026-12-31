@@ -1713,6 +1713,11 @@ file, the default first, for an Open-with list. `cx.always_open_with(path,
 id)` makes one the default for the file's type, in
 `~/.config/mimeapps.list`.
 
+`cx.open_uri(uri)` opens a web address in the app that takes those, or hands
+the text of a Wi-Fi QR code to Settings, which asks the user before it joins.
+Both go through the portal (`portal.md`). A toast says so if nothing can open
+it.
+
 To ask the user for a file, `cx.pick(spec)` goes through the file portal
 (`portal.md`): Files comes up over the app as the chooser, and the answer
 comes to `Page::picked`, the paths or None.
@@ -1953,7 +1958,7 @@ What a test reads and does with the `Driver`:
 | `title()`, `status()`, `toast()`, `dialog()`, `busy()`, `menu_open()`, `depth()` | What the screen shows now |
 | `jobs(ms)`, `pump(ms)` | Runs the real loop until the page's jobs end, or its watched fds and children are done |
 | `notices()`, `notice_action(tag, id)` | The notices posted, and a chip picked on one |
-| `picks()`, `answer_pick(paths)`, `opened_requests()`, `open(files)` | The file chooser and opening files |
+| `picks()`, `answer_pick(paths)`, `opened_requests()`, `opened_uris()`, `open(files)` | The file chooser, opening files, and web addresses and Wi-Fi codes |
 | `clipboard()`, `set_clipboard(b)`, `clear_clipboard()`, `recent()` | The clipboard and the recent files |
 | `pause()`, `resume()`, `locked(on)`, `network_changed()`, `low_memory(level)`, `terminate()` | What the shell and the system send |
 | `palette(name)`, `awake()`, `idle_wakes(ms)` | Another palette, whether the app keeps the screen on, and how often an idle page wakes in `ms` |

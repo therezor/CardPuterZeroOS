@@ -368,8 +368,8 @@ sounds, opening apps and files, and the pointer.
 
 Not yet: forms, search, steps, sliders, headers, columns and regions,
 raw keys, a choice's full list (Enter on a choice still steps it), the
-portal's file chooser, notices with chips, pictures and
-the media views, helpers and sidecars, D-Bus, the keyring (use
+portal's file chooser, opening web addresses and Wi-Fi codes, notices with
+chips, pictures and the media views, helpers and sidecars, D-Bus, the keyring (use
 libsecret), and the test driver. They come on the `sdk-v1` branch, as
 additions: new calls, new hooks at the end of `gh0st_page_vtable`, new
 fields at the end of the structs.

@@ -434,6 +434,12 @@ impl Driver {
         &self.rt.open_log
     }
 
+    /// Every address a page asked to open, oldest first:
+    /// [`Cx::open_uri`](crate::Cx::open_uri).
+    pub fn opened_uris(&self) -> &[String] {
+        &self.rt.uri_log
+    }
+
     /// Shows the app in another palette, as when `gh0st.palette` changes.
     pub fn palette(&mut self, name: &str) -> &mut Driver {
         self.rt

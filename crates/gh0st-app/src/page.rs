@@ -444,6 +444,11 @@ pub(crate) enum Request {
         token: u64,
         spec: crate::portal::PickSpec,
     },
+    /// Ask the portal to open an address.
+    OpenUri {
+        token: u64,
+        uri: String,
+    },
     /// Open a file in `app`, or in the app its type opens with.
     OpenFile {
         app: Option<String>,
@@ -882,6 +887,18 @@ impl Cx<'_> {
         self.s.requests.push(Request::OpenFile {
             app: None,
             path: path.to_path_buf(),
+        });
+    }
+
+    /// Opens an address through the portal: `http:` and `https:` in the app
+    /// that opens web links, `wifi:` (a Wi-Fi QR code's text) in Settings,
+    /// which asks the user before it joins. This app pauses and comes back
+    /// when that one closes. The user is told if nothing opens it.
+    pub fn open_uri(&mut self, uri: &str) {
+        let token = self.s.id();
+        self.s.requests.push(Request::OpenUri {
+            token,
+            uri: uri.to_string(),
         });
     }
 

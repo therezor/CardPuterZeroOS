@@ -75,6 +75,9 @@ The first versioned SDK. What lands on `sdk-v1` only adds to it.
   still work.
 - 2026-12-30: `TextArea`, a text of many lines with a caret, and
   `Ui::text_area` to draw it.
+- 2026-12-31: `Cx::open_uri`, a web address or a Wi-Fi code opened through
+  the portal, and `Driver::opened_uris` for its tests. `portal::take_uri`
+  and `portal::done_uri` are Settings' side of a code.
 
 Other languages, through `libgh0st_app` (`crates/gh0st-app-c`):
 

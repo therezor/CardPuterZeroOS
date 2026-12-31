@@ -292,6 +292,8 @@ pub(crate) struct Runtime {
     pub(crate) portal_offline: bool,
     /// Picks waiting for a test's answer: token, page, what was asked.
     pub(crate) pick_log: Vec<(u64, usize, crate::portal::PickSpec)>,
+    /// Addresses asked to be opened, for a test to read.
+    pub(crate) uri_log: Vec<String>,
     /// The app menu or Help, while one is open.
     overlay: Overlay,
     /// Keys whose press the menu or a command took: their repeats and
@@ -387,6 +389,7 @@ impl Runtime {
             portal: None,
             portal_offline: false,
             pick_log: Vec::new(),
+            uri_log: Vec::new(),
             overlay: Overlay::None,
             taken: Vec::new(),
             down: Vec::new(),
@@ -585,6 +588,7 @@ impl Runtime {
                     | Request::Ask(..)
                     | Request::Choose(..)
                     | Request::Pick { .. }
+                    | Request::OpenUri { .. }
                     | Request::ShowKeys
                     | Request::Back
                     | Request::Done => continue,
@@ -760,6 +764,26 @@ impl Runtime {
                             self.show_toast("No file chooser".into(), Tone::Warning, now);
                             self.picked(token, owner, None, now);
                         }
+                    }
+                }
+                Request::OpenUri { token, uri } => {
+                    if self.portal_offline {
+                        self.uri_log.push(uri);
+                        continue;
+                    }
+                    if self.portal.as_ref().is_none_or(|c| c.dead()) {
+                        self.portal = crate::portal::Client::connect();
+                    }
+                    let asked = match &mut self.portal {
+                        Some(c) => c.open_uri(token, owner, &uri),
+                        None => Err("no session bus".into()),
+                    };
+                    // As for a pick: answers may have come with the reply.
+                    let answers = self.portal.as_mut().map(|c| c.drain()).unwrap_or_default();
+                    self.hand_out(answers, now);
+                    if let Err(why) = asked {
+                        eprintln!("gh0st app: open address: {why}");
+                        self.show_toast("Couldn't open that".into(), Tone::Warning, now);
                     }
                 }
                 Request::OpenFile { app, path } => {

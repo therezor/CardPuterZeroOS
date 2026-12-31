@@ -138,6 +138,11 @@ fn signatures(cx: &mut gh0st_app::Cx, ui: &mut gh0st_app::Ui, k: &gh0st_app::Raw
     let _: gh0st_app::KeyState = k.state;
     let _: gh0st_app::Tiles = gh0st_app::Tiles::fitting(&gfx::theme::CARDPUTER);
     let _: Result<(dbus::Conn, gh0st_app::portal::Question), String> = gh0st_app::portal::take(1);
+    let taken: Result<(dbus::Conn, String, String), String> = gh0st_app::portal::take_uri(1);
+    if let Ok((mut conn, ..)) = taken {
+        let _: Result<(), String> = gh0st_app::portal::done_uri(&mut conn, 1);
+    }
+    cx.open_uri("https://example.com");
     let r: std::io::Result<(gh0st_app::sidecar::Link, gh0st_app::frames::Ring)> =
         gh0st_app::sidecar::inherited(gh0st_app::sidecar::Env {
             link: "A",
