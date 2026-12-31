@@ -93,13 +93,20 @@ echo "$out" | grep -q "^0 \['file://.*/a%20note.txt'\]" || fail "OpenFile answer
 out=$(timeout 10 python3 "$work/pick.py" SaveFile) || fail "SaveFile: $out"
 echo "$out" | grep -q "^0 " || fail "SaveFile answer: $out"
 
-echo "portal: OpenURI takes file://, and no web address without a browser"
+echo "portal: OpenURI takes file:// and wifi:, and no web address without a browser"
 gdbus call --session --dest org.freedesktop.portal.Desktop --object-path /org/freedesktop/portal/desktop \
     --method org.freedesktop.portal.OpenURI.OpenURI '' "file://$work/files" '{}' | grep -q request \
     || fail "OpenURI file"
 gdbus call --session --dest org.freedesktop.portal.Desktop --object-path /org/freedesktop/portal/desktop \
     --method org.freedesktop.portal.OpenURI.OpenURI '' 'https://example.com' '{}' 2>/dev/null \
     && fail "OpenURI took a web address"
+gdbus call --session --dest org.freedesktop.portal.Desktop --object-path /org/freedesktop/portal/desktop \
+    --method org.freedesktop.portal.OpenURI.OpenURI '' 'WIFI:T:WPA;S:Home;P:password1;;' '{}' | grep -q request \
+    || fail "OpenURI wifi"
+for no in 'WIFI:T:WEP;S:Old;P:12345;;' 'WIFI:nothing'; do
+    gdbus call --session --dest org.freedesktop.portal.Desktop --object-path /org/freedesktop/portal/desktop \
+        --method org.freedesktop.portal.OpenURI.OpenURI '' "$no" '{}' 2>/dev/null && fail "OpenURI took $no"
+done
 gdbus call --session --dest org.freedesktop.portal.Desktop --object-path /org/freedesktop/portal/desktop \
     --method org.freedesktop.portal.OpenURI.SchemeSupported file '{}' | grep -q true || fail "SchemeSupported"
 
@@ -342,6 +349,47 @@ if [ -n "${GH0ST_FILES:-}" ]; then
     done
     out=$(timeout 20 python3 "$work/pick.py" OpenFile) || fail "chooser: $out"
     echo "$out" | grep -q "^0 \['file://.*/pick%20me.txt'\]" || fail "chooser answer: $out"
+fi
+
+if command -v "${GH0ST_SETTINGS:-gh0st-settings}" >/dev/null; then
+    echo "portal: the real Settings takes a Wi-Fi code and asks"
+    kill $pid 2>/dev/null; wait $pid 2>/dev/null || true
+    # Esc only: a yes would join on this machine.
+    printf 'wait 300\nesc\nwait 300\n' >"$work/keys"
+    mkdir -p "$work/wifi"
+    HOME=$work XDG_STATE_HOME=$work/.local/state TMPDIR=$work/wifi GH0ST_PORTAL_KEYS=$work/keys \
+        GH0ST_PORTAL_WIFI=${GH0ST_SETTINGS:-gh0st-settings} "$GH0ST" session --test >"$work/out3" 2>"$work/err3" &
+    pid=$!
+    for _ in $(seq 100); do
+        gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus \
+            --method org.freedesktop.DBus.NameHasOwner org.freedesktop.portal.Desktop 2>/dev/null \
+            | grep -q true && break
+        sleep 0.05
+    done
+    # A caller that leaves takes its request along, so this one stays.
+    python3 - <<'PY' &
+import time
+from gi.repository import Gio, GLib
+bus = Gio.bus_get_sync(Gio.BusType.SESSION)
+bus.call_sync("org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop",
+              "org.freedesktop.portal.OpenURI", "OpenURI",
+              GLib.Variant("(ssa{sv})", ("", "WIFI:T:WPA;S:Home;P:password1;;", {})),
+              None, Gio.DBusCallFlags.NONE, -1, None)
+time.sleep(3)
+PY
+    asker=$!
+    # It draws only once it has the code. Without one it says so and exits.
+    "${GH0ST_SETTINGS:-gh0st-settings}" --wifi 1 --sim "$work/wifi/none" </dev/null 2>/dev/null \
+        && fail "Settings ran without a code"
+    i=0
+    until [ "$(ls "$work"/wifi/gh0st-chooser-*/*.png 2>/dev/null | wc -l)" -ge 1 ]; do
+        i=$((i + 1))
+        [ $i -lt 100 ] || fail "Settings never asked: $(cat "$work/err3")"
+        sleep 0.05
+    done
+    grep -q 'no Wi-Fi code' "$work/err3" && fail "Settings got no code: $(cat "$work/err3")"
+    wait $asker || fail "OpenURI wifi"
+    grep -q password1 "$work/out3" "$work/err3" && fail "the password was told"
 fi
 
 echo "all passed"

@@ -1,9 +1,11 @@
 // A sensor for hosts without libcamera: a moving test pattern at 25 fps
 // from a thread, as libcamera's own thread delivers frames. It proves the
 // wire, the ring and the files against the Rust app (`make stub`).
-// GH0ST_CAMD_STUB=nocamera answers as a Lite does.
+// GH0ST_CAMD_STUB=nocamera answers as a Lite does. Any other value is a
+// binary PGM to show in the middle of the picture, for the QR reader.
 #include "camd.h"
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cstdlib>
@@ -36,6 +38,7 @@ public:
         w_ = w;
         h_ = h;
         px_.assign(size_t(w) * h, 0);
+        loadPgm();
         run_ = true;
         thread_ = std::thread([this] { loop(); });
         return Fault::None;
@@ -78,6 +81,22 @@ public:
     }
 
 private:
+    void loadPgm()
+    {
+        const char *path = getenv("GH0ST_CAMD_STUB");
+        FILE *f = path ? fopen(path, "rb") : nullptr;
+        int w = 0, h = 0;
+        if (f && fscanf(f, "P5 %d %d 255", &w, &h) == 2 && w > 0 && h > 0 && w <= 4096 &&
+            h <= 4096 && fgetc(f) != EOF) {
+            pgm_.w = w;
+            pgm_.h = h;
+            pgm_.y.assign(size_t(w) * h, 255);
+            (void)!fread(pgm_.y.data(), 1, pgm_.y.size(), f);
+        }
+        if (f)
+            fclose(f);
+    }
+
     void loop()
     {
         for (int n = 0; run_; n++) {
@@ -86,6 +105,12 @@ private:
                 for (int y = 0; y < h_; y++)
                     for (int x = 0; x < w_; x++)
                         px_[size_t(y) * w_ + x] = uint16_t(((x + n) & 31) << 11 | (y & 63) << 5);
+                for (int y = 0; y < std::min(h_, pgm_.h); y++)
+                    for (int x = 0; x < std::min(w_, pgm_.w); x++) {
+                        uint8_t g = pgm_.y[size_t(y) * pgm_.w + x];
+                        px_[size_t(y + std::max(0, h_ - pgm_.h) / 2) * w_ + x +
+                            std::max(0, w_ - pgm_.w) / 2] = pack565(g, g, g);
+                    }
                 fresh_ = true;
             }
             (void)!::write(wake_, "f", 1);
@@ -96,6 +121,7 @@ private:
     int wake_;
     int w_ = 0, h_ = 0;
     std::vector<uint16_t> px_;
+    Yuv420 pgm_;
     bool fresh_ = false;
     std::atomic<bool> run_{false};
     std::mutex mu_;

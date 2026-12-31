@@ -4,7 +4,8 @@
 //! shows what was shot, under the OS bars. docs/camera.md has the keys and
 //! the design. Gallery shows every shot as a grid of tiles; Enter opens
 //! one on the whole screen, where a photo zooms to its own pixels and a
-//! video plays.
+//! video plays. Scan reads a QR code: a Wi-Fi network goes to Settings and
+//! a web address to the app that opens it, both through the portal.
 
 use crate::files::{self, Kind, Shot};
 use crate::helper::{Helper, Source};
@@ -15,6 +16,7 @@ use gh0st_app::media::{
     plate_text_right,
 };
 use gh0st_app::prelude::*;
+use gh0st_core::uri;
 use gh0st_ui::icon::{self, IconSize};
 use gh0st_ui::theme::{
     CONTROL_PLATE, FINDER_GRID, Metrics, ON_PICTURE, PANEL_OFF, PICTURE_PLATE, SHUTTER_FLASH,
@@ -76,6 +78,14 @@ const LOOK: u32 = 30;
 const SEEK: u32 = 31;
 /// A pointer press on the light's slider.
 const EV_SLIDER: u32 = 32;
+const SCAN: u32 = 33;
+/// The question about a scanned web address.
+const ASK_LINK: u32 = 1;
+
+/// Nobody aims at a code for longer: the screen may go dark then.
+const SCAN_AWAKE_MS: u64 = 180_000;
+const SCAN_HINT: &str = "Point it at a QR code";
+const SCAN_AGAIN: &str = "Already read. Aim away and back";
 
 /// How long recording waits for its start sound, so the film doesn't catch
 /// it: the shell's sound player takes up to 190 ms to open, and the beep
@@ -139,6 +149,26 @@ const LOOKS: [(&str, &str); 9] = [
     ("faded", "Faded"),
 ];
 
+/// The title and the line that ask about a web address. The end of a host
+/// says whose site it is, so a long one keeps it in the title, and stands
+/// whole below in place of the address.
+fn link_question(host: &str, url: &str) -> (String, String) {
+    const TITLE: usize = 20;
+    const LINE: usize = 26;
+    // Addresses are ASCII (`uri::web_host`).
+    let end = host.len().checked_sub(TITLE).and_then(|at| host.get(at..));
+    match end {
+        Some(end) if host.len() > TITLE => {
+            let lines: Vec<&str> = (0..host.len())
+                .step_by(LINE)
+                .filter_map(|at| host.get(at..host.len().min(at + LINE)))
+                .collect();
+            (format!("Open \u{2026}{end}?"), lines.join(" "))
+        }
+        _ => (format!("Open {host}?"), url.to_string()),
+    }
+}
+
 /// A saved look's place in LOOKS: one we don't know is none.
 fn look_of(id: Option<&str>) -> usize {
     LOOKS.iter().position(|l| Some(l.0) == id).unwrap_or(0)
@@ -160,6 +190,8 @@ enum View {
     Gallery,
     /// One shot on the whole screen, zoomable.
     Full,
+    /// The viewfinder for a QR code.
+    Scan,
 }
 
 /// What a picture asked of the helper is for.
@@ -253,6 +285,15 @@ pub struct Camera {
     free: Option<u64>,
     shots: Vec<Shot>,
     context: String,
+    /// What the scanner says under its picture.
+    hint: &'static str,
+    /// The scanner stops keeping the screen on when this fires.
+    scan_awake: Option<Timer>,
+    /// The scanned web address the user is asked about.
+    link: Option<String>,
+    /// The code handed over last: still in view on the way back, it is
+    /// passed over once.
+    used: Option<String>,
     quitting: bool,
 }
 
@@ -308,12 +349,18 @@ impl Camera {
             free: None,
             shots: Vec::new(),
             context: String::new(),
+            hint: SCAN_HINT,
+            scan_awake: None,
+            link: None,
+            used: None,
             quitting: false,
         }
     }
 
     fn mode(&self) -> Mode {
-        if self.video {
+        if self.view == View::Scan {
+            Mode::Scan
+        } else if self.video {
             Mode::Video(self.size)
         } else {
             Mode::Photo
@@ -374,8 +421,13 @@ impl Camera {
     /// Sends the mode and the controls, then starts the stream.
     fn restart(&mut self) {
         self.send(Cmd::Mode(self.mode()));
-        self.send(Cmd::Set("zoom".into(), ZOOMS[self.zoom].0.to_string()));
-        self.send(Cmd::Set("ev".into(), EVS[self.ev].0.to_string()));
+        // The scanner sees all it can, in the light the camera picks.
+        let (zoom, ev) = match self.view {
+            View::Scan => (0, EV_ZERO),
+            _ => (self.zoom, self.ev),
+        };
+        self.send(Cmd::Set("zoom".into(), ZOOMS[zoom].0.to_string()));
+        self.send(Cmd::Set("ev".into(), EVS[ev].0.to_string()));
         self.send(Cmd::Start);
     }
 
@@ -642,6 +694,7 @@ impl Camera {
                 self.answered(&path, pic);
             }
             Event::NoThumb { path } => self.answered(&path, Picture::default()),
+            Event::Qr(text) => self.scanned(text, cx),
             Event::NoMic(why) => {
                 eprintln!("gh0st-camera: no microphone: {why}");
                 cx.toast_tone(Tone::Warning, "Recording without sound");
@@ -676,6 +729,13 @@ impl Camera {
                     Fault::NoRecord => {
                         self.rec = None;
                         cx.toast_tone(Tone::Warning, "This camera can't record");
+                        return;
+                    }
+                    Fault::NoScan => {
+                        cx.toast_tone(Tone::Warning, "The QR reader is missing");
+                        if self.view == View::Scan {
+                            self.close_scan(cx);
+                        }
                         return;
                     }
                     Fault::Io(e) => {
@@ -894,6 +954,75 @@ impl Camera {
         let mut words = vec!["Auto".to_string()];
         words.extend(all.iter().map(|(_, d)| d.clone()));
         Some(words)
+    }
+
+    fn open_scan(&mut self, cx: &mut Cx) {
+        if self.rec.is_some() || self.view != View::Finder {
+            return;
+        }
+        self.cancel_count(cx);
+        self.cancel_wait(cx);
+        self.light = false;
+        self.hint = SCAN_HINT;
+        self.used = None;
+        self.view = View::Scan;
+        self.scan_awake(cx);
+        self.frame = Picture::default();
+        self.send(Cmd::Stop);
+        self.restart();
+    }
+
+    /// The scanner keeps the screen on from now, for a while.
+    fn scan_awake(&mut self, cx: &mut Cx) {
+        if let Some(t) = self.scan_awake.replace(cx.after(SCAN_AWAKE_MS)) {
+            cx.cancel(t);
+        }
+    }
+
+    /// Back to the viewfinder.
+    fn close_scan(&mut self, cx: &mut Cx) {
+        if let Some(t) = self.scan_awake.take() {
+            cx.cancel(t);
+        }
+        cx.keep_awake(true);
+        self.view = View::Finder;
+        self.frame = Picture::default();
+        self.send(Cmd::Stop);
+        self.restart();
+    }
+
+    /// A code came into view. The scanner stays open for the next one.
+    fn scanned(&mut self, text: String, cx: &mut Cx) {
+        if self.view != View::Scan || self.link.is_some() {
+            return;
+        }
+        // The helper tells it again once it was out of view.
+        if self.used.take().is_some_and(|u| u == text) {
+            self.hint = SCAN_AGAIN;
+            return;
+        }
+        if uri::scheme(&text).as_deref() == Some("wifi") {
+            // Checked here too: the reason shows while the user still aims.
+            if let Err(why) = gh0st_core::wifi_code::parse(&text) {
+                self.hint = why;
+                return;
+            }
+            self.sound(Sound::Select, cx);
+            self.hint = SCAN_HINT;
+            // Settings asks before it joins.
+            cx.open_uri(&text);
+            self.used = Some(text);
+        } else if let Some(host) = uri::web_host(&text) {
+            self.sound(Sound::Select, cx);
+            let (title, line) = link_question(host, &text);
+            let d = Dialog::confirm(&title, &line).yes("open");
+            self.hint = SCAN_HINT;
+            self.send(Cmd::Stop);
+            self.link = Some(text);
+            cx.ask(ASK_LINK, d);
+        } else {
+            self.hint = "Not a Wi-Fi code or a web link";
+        }
     }
 
     fn close_review(&mut self) {
@@ -1285,6 +1414,23 @@ impl Camera {
         }
     }
 
+    fn draw_scan(&self, ui: &mut Ui) {
+        let t = *ui.theme();
+        let a = ui.area();
+        let c = ui.canvas();
+        c.fill(a, PANEL_OFF);
+        self.frame.draw(c, a);
+        let words = match self.phase {
+            Phase::Starting => "Starting\u{2026}",
+            _ if self.frame.w == 0 => "Starting\u{2026}",
+            _ => self.hint,
+        };
+        // Over the foot, in the middle: the code goes above it.
+        let w = t.f.small_bold.measure(words) + 2 * t.m.plate_pad;
+        let y = a.bottom() - t.m.plate_h - t.m.margin_v;
+        plate_text(c, &t, a.x + (a.w - w) / 2, y, words, ON_PICTURE);
+    }
+
     fn draw_gallery(&self, ui: &mut Ui) {
         ui.pictures(&self.tiles, |i| {
             let s = &self.shots[i];
@@ -1345,6 +1491,7 @@ impl Page for Camera {
     fn title(&self) -> &str {
         match self.view {
             View::Finder => "Camera",
+            View::Scan => "Scan QR code",
             _ => "Gallery",
         }
     }
@@ -1364,7 +1511,7 @@ impl Page for Camera {
     // The finder's keys make no sound: the shutter has its own, and in
     // video mode a key's blip would end up in the film.
     fn quiet(&self) -> bool {
-        self.view == View::Finder
+        matches!(self.view, View::Finder | View::Scan)
     }
 
     /// Where the screen has room, under the gallery: the selected shot's
@@ -1413,6 +1560,7 @@ impl Page for Camera {
                         .chip(7, Chip::new("sun", "").runs(LIGHT).on(self.ev != EV_ZERO))
                 }
             }
+            View::Scan => Bars::top_only(),
             View::Gallery => Bars::top().chip(6, Chip::new("trash-2", "Delete").hold()),
             View::Full if self.on_video() => {
                 // 6 plays and pauses; 5 and 7 move once it has started.
@@ -1480,8 +1628,11 @@ impl Page for Camera {
     fn front(&mut self, front: bool, cx: &mut Cx) {
         if front {
             cx.keep_awake(true);
-            if self.view == View::Finder {
+            if matches!(self.view, View::Finder | View::Scan) {
                 self.restart();
+            }
+            if self.view == View::Scan {
+                self.scan_awake(cx);
             }
             cx.redraw();
             return;
@@ -1526,6 +1677,11 @@ impl Page for Camera {
     }
 
     fn timer(&mut self, t: Timer, cx: &mut Cx) {
+        if self.scan_awake == Some(t) {
+            self.scan_awake = None;
+            cx.keep_awake(false);
+            return;
+        }
         if self.rec_wait == Some(t) {
             self.rec_wait = None;
             // Only if the finder still films, live.
@@ -1572,6 +1728,10 @@ impl Page for Camera {
                 self.close_review();
                 false
             }
+            View::Scan => {
+                self.close_scan(cx);
+                false
+            }
             View::Finder => {
                 if self.light {
                     self.light = false;
@@ -1583,8 +1743,23 @@ impl Page for Camera {
     }
 
     fn key(&mut self, key: Key, cx: &mut Cx) {
-        if key == Key::Soft(6) && self.view != View::Finder && !self.on_video() {
+        let review = matches!(self.view, View::Gallery | View::Full);
+        if key == Key::Soft(6) && review && !self.on_video() {
             self.delete(cx);
+        }
+    }
+
+    fn answer(&mut self, id: u32, answer: Answer, cx: &mut Cx) {
+        if id == ASK_LINK
+            && let Some(url) = self.link.take()
+        {
+            if matches!(answer, Answer::Yes(_)) {
+                cx.open_uri(&url);
+            }
+            self.used = Some(url);
+            self.scan_awake(cx);
+            cx.keep_awake(true);
+            self.restart();
         }
     }
 
@@ -1634,6 +1809,9 @@ impl Page for Camera {
     fn commands(&self, c: &mut Commands) {
         let rec = self.rec.is_some();
         let live = self.phase == Phase::Live;
+        if self.view == View::Scan {
+            return;
+        }
         if self.view == View::Gallery {
             c.arrows([PREV, NEXT, UP, DOWN], ["Left", "Right", "Up", "Down"]);
             c.add(Command::action(FULL, "Open").keys("Enter").keys_only());
@@ -1724,6 +1902,12 @@ impl Page for Camera {
                 .opens()
                 .enabled(!rec),
         );
+        c.add(
+            Command::action(SCAN, "Scan QR code")
+                .keys("q")
+                .opens()
+                .enabled(!rec),
+        );
         c.group("Photo");
         c.add(
             Command::choice(TIMER, "Timer", TIMER_WORDS[self.timer])
@@ -1809,6 +1993,7 @@ impl Page for Camera {
             }
             LIGHT => self.light = true,
             GALLERY => self.open_review(cx),
+            SCAN => self.open_scan(cx),
             // Left goes forward too, as its one key does.
             TIMER => {
                 self.timer = match step {
@@ -1906,6 +2091,7 @@ impl Page for Camera {
                 | MORE
                 | LIGHT
                 | GALLERY
+                | SCAN
                 | PREV
                 | NEXT
                 | UP
@@ -1925,13 +2111,14 @@ impl Page for Camera {
 
     fn draw(&self, ui: &mut Ui) {
         if let Phase::Failed(why) = self.phase
-            && self.view == View::Finder
+            && matches!(self.view, View::Finder | View::Scan)
         {
             ui.message("camera", why);
             return;
         }
         match self.view {
             View::Finder => self.draw_finder(ui),
+            View::Scan => self.draw_scan(ui),
             View::Gallery => self.draw_gallery(ui),
             View::Full => self.draw_full(ui),
         }

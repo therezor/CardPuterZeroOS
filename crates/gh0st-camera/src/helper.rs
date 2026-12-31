@@ -34,6 +34,9 @@ pub enum Source {
     /// The fake helper on a thread, for tests and mockups that have no
     /// binary to run. Without a camera it answers as a Lite does.
     Fake { camera: bool },
+    /// The fake helper with a QR code in front of the camera: its text, or
+    /// None when the reader isn't installed.
+    Code(Option<&'static str>),
 }
 
 impl Source {
@@ -65,7 +68,10 @@ impl Helper {
         let side = match source {
             Source::Exec(argv) => Sidecar::spawn(argv, ENV, ring)?,
             &Source::Fake { camera } => Sidecar::thread(ring, move |link, ring| {
-                crate::fake::serve(link, ring, camera)
+                crate::fake::serve(link, ring, camera, Some(String::new()))
+            })?,
+            &Source::Code(code) => Sidecar::thread(ring, move |link, ring| {
+                crate::fake::serve(link, ring, true, code.map(String::from))
             })?,
         };
         Ok(Helper { side })

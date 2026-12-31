@@ -410,9 +410,57 @@ pub fn failure(output: &str, gave_password: bool) -> String {
     line.trim_end_matches('.').to_string()
 }
 
+/// How the last list has a name, for a scanned code.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Seen {
+    pub active: bool,
+    /// Every access point with this name takes WPA3 only.
+    pub wpa3_only: bool,
+    /// None of them takes WPA3.
+    pub no_wpa3: bool,
+}
+
+/// `ssid` in what `nmcli -t -f IN-USE,SIGNAL,SECURITY,SSID device wifi list`
+/// says. None when it isn't in range.
+pub fn seen(out: &str, ssid: &str) -> Option<Seen> {
+    let mut found: Option<Seen> = None;
+    for line in out.lines() {
+        let f = fields(line);
+        let [used, _, security, name] = f.as_slice() else {
+            continue;
+        };
+        if name != ssid {
+            continue;
+        }
+        let wpa3 = security.contains("WPA3");
+        let older = security.contains("WPA1") || security.contains("WPA2");
+        let s = found.get_or_insert(Seen {
+            active: false,
+            wpa3_only: true,
+            no_wpa3: true,
+        });
+        s.active |= used == "*";
+        s.wpa3_only &= wpa3 && !older;
+        s.no_wpa3 &= !wpa3;
+    }
+    found
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_scanned_name_is_found_with_the_security_it_takes() {
+        let out =
+            " :40:WPA2:My\\:Net\n*:70:WPA2 WPA3:Home\n :30:WPA3:Home\n :50:WPA3:New\n :20::Cafe\n";
+        assert_eq!(seen(out, "Nope"), None);
+        let home = seen(out, "Home").unwrap();
+        assert!(home.active && !home.wpa3_only && !home.no_wpa3);
+        assert!(seen(out, "New").unwrap().wpa3_only);
+        assert!(seen(out, "My:Net").unwrap().no_wpa3);
+        assert!(!seen(out, "Cafe").unwrap().active);
+    }
 
     #[test]
     fn escaped_colons_stay_in_their_field() {

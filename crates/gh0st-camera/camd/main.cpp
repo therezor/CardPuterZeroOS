@@ -8,6 +8,7 @@
 #include "pulse.h"
 #include "rec.h"
 #include "ring.h"
+#include "scan.h"
 #include "still.h"
 
 #include <cerrno>
@@ -173,7 +174,7 @@ class Helper {
 public:
     Helper(int linkFd, int wakeR, int wakeW)
         : link_(linkFd), wakeR_(wakeR), be_(makeBackend(wakeW)), worker_(wakeW), rec_(*be_),
-          player_(wakeW)
+          player_(wakeW), scan_(wakeW)
     {
     }
 
@@ -242,6 +243,12 @@ private:
             std::function<bool(const VideoFrame &)> video;
             if (rec_.active())
                 video = [this](const VideoFrame &f) { return rec_.frame(f); };
+            else if (mode_ == Mode::Scan)
+                // Copied at once: the camera has its buffer back.
+                video = [this](const VideoFrame &f) {
+                    scan_.push(f.view, nowMs());
+                    return false;
+                };
             be_->frames(
                 [this](const View &v) {
                     // A new recording's poster: the first preview frame,
@@ -256,7 +263,10 @@ private:
                         j.quiet = true;
                         worker_.push(std::move(j));
                     }
-                    int w, h;
+                    // A webcam's one stream is the picture and the code.
+                    int w, h, stride;
+                    if (mode_ == Mode::Scan && !be_->videoStream(w, h, stride))
+                        scan_.push(v, nowMs());
                     size(w, h);
                     slot_ = (slot_ + 1) % PREVIEW_SLOTS;
                     uint32_t seq = ring_.write(slot_, w, h, [&](uint16_t *px) {
@@ -273,6 +283,9 @@ private:
                 video);
         }
         played();
+        std::string code;
+        if (scan_.take(code) && live_)
+            say({"qr", code});
         Worker::Done d;
         while (worker_.take(d)) {
             if (d.quiet)
@@ -357,7 +370,7 @@ private:
         if (rec_.active())
             return;
         std::string why;
-        if (!live_ || mode_ == Mode::Photo) {
+        if (!live_ || mode_ == Mode::Photo || mode_ == Mode::Scan) {
             say({"error", "io", "not in video mode"});
             return;
         }
@@ -422,6 +435,12 @@ private:
 
     void startPreview()
     {
+        scan_.stop();
+        if (mode_ == Mode::Scan && !scan_.start()) {
+            stopAll();
+            say({"error", "noscan"});
+            return;
+        }
         int w, h;
         size(w, h);
         Fault f = be_->preview(mode_, w, h, ctl_);
@@ -438,6 +457,7 @@ private:
     {
         player_.close();
         endRec();
+        scan_.stop();
         live_ = false;
         if (open_) {
             be_->close();
@@ -496,6 +516,8 @@ private:
                 m2 = Mode::Photo;
             else if (at(1) == "video")
                 m2 = at(2) == "1080" ? Mode::Video1080 : Mode::Video720;
+            else if (at(1) == "scan")
+                m2 = Mode::Scan;
             if (m2 != mode_) {
                 endRec();
                 mode_ = m2;
@@ -590,6 +612,7 @@ private:
     Worker worker_;
     Recorder rec_;
     Player player_;
+    Scanner scan_;
     std::vector<uint16_t> playPx_;
     Mode mode_ = Mode::Photo;
     Controls ctl_;

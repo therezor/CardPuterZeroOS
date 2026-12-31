@@ -20,7 +20,7 @@ pub const OURS_PATH: &str = "/org/gh0st/Portal";
 const REQUEST_ROOT: &str = "/org/freedesktop/portal/desktop/request";
 
 const CHOOSER_VERSION: u32 = 4;
-const OPEN_URI_VERSION: u32 = 5;
+pub const OPEN_URI_VERSION: u32 = 5;
 const NOTIFICATION: &str = "org.freedesktop.portal.Notification";
 const NOTIFICATION_VERSION: u32 = 2;
 pub const INHIBIT: &str = "org.freedesktop.portal.Inhibit";
@@ -101,6 +101,11 @@ pub struct Question {
 enum Kind {
     Pick(Box<Question>),
     Open,
+    /// A `wifi:` address, which Settings takes and asks the user about.
+    Wifi {
+        uri: Secret,
+        app: String,
+    },
     /// Keeps `key` (the caller's app, as the shell names it) awake until
     /// Close or the caller leaves; None holds nothing.
     Inhibit {
@@ -128,6 +133,22 @@ enum Kind {
         pid: i32,
         tmp: PathBuf,
     },
+}
+
+/// Text with a password in it: never printed, wiped when it goes.
+struct Secret(String);
+
+impl std::fmt::Debug for Secret {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Secret")
+    }
+}
+
+impl Drop for Secret {
+    fn drop(&mut self) {
+        let mut b = std::mem::take(&mut self.0).into_bytes();
+        gh0st_core::password::wipe(&mut b);
+    }
 }
 
 /// A wallpaper being fitted: `gh0st-settings --import-wallpaper`. Its
@@ -507,11 +528,20 @@ impl Portal {
             (Some(OPEN_URI), Some("SchemeSupported")) => {
                 let scheme = m.body.first().and_then(Value::as_str).unwrap_or("");
                 let ok = match scheme {
-                    "file" => true,
+                    "file" | "wifi" => true,
                     "http" | "https" => self.browser.is_some_and(|b| b()),
                     _ => false,
                 };
                 Message::reply(m).arg(Value::Bool(ok))
+            }
+            (Some(OPEN_URI), Some("OpenURI"))
+                if m.body
+                    .get(1)
+                    .and_then(Value::as_str)
+                    .and_then(gh0st_core::uri::scheme)
+                    .is_some_and(|s| s == "wifi") =>
+            {
+                self.wifi_call(m, sender, pid, label)
             }
             (Some(OPEN_URI), Some(member @ ("OpenURI" | "OpenFile" | "OpenDirectory"))) => {
                 let uri = m.body.get(1).and_then(Value::as_str);
@@ -552,6 +582,28 @@ impl Portal {
                 }
             }
             _ => Message::error(m, bus::err::UNKNOWN_METHOD, "no such method"),
+        }
+    }
+
+    /// `OpenURI` with the text of a Wi-Fi QR code: Settings takes it.
+    fn wifi_call(&mut self, m: &Message, sender: &str, pid: i32, label: &str) -> Message {
+        let uri = m.body.get(1).and_then(Value::as_str).unwrap_or("");
+        // The reason is ours and never holds the code.
+        if let Err(why) = gh0st_core::wifi_code::parse(uri) {
+            return Message::error(m, bus::err::INVALID_ARGS, why);
+        }
+        // A program with no app entry is named by its path.
+        let app = label.rsplit('/').next().unwrap_or(label);
+        let kind = Kind::Wifi {
+            uri: Secret(uri.into()),
+            app: app.chars().take(16).collect(),
+        };
+        match self.new_request(m, sender, kind) {
+            Some((id, rp)) => {
+                self.shell(&["wifi", &id.to_string(), &pid.to_string()]);
+                Message::reply(m).arg(Value::path(rp))
+            }
+            None => Message::error(m, bus::err::LIMITS, "too many requests"),
         }
     }
 
@@ -925,7 +977,8 @@ impl Portal {
         }
     }
 
-    /// `Take` and `Done` from the chooser, process `pid`.
+    /// `Take` and `Done` from the program the shell started for a request,
+    /// process `pid`: Files as the chooser, or Settings for a `wifi:`.
     pub fn chooser_call(&mut self, m: &Message, pid: Option<i32>) -> Message {
         let id = m.body.first().and_then(|v| match v {
             Value::U64(n) => Some(*n),
@@ -935,6 +988,20 @@ impl Portal {
         let Some(at) = at.filter(|&i| pid.is_some() && self.reqs[i].picker == pid) else {
             return Message::error(m, bus::err::ACCESS_DENIED, "not this request's chooser");
         };
+        if let Kind::Wifi { uri, app } = &self.reqs[at].kind {
+            if m.is(OURS, "Take") {
+                return Message::reply(m).arg(Value::props([
+                    ("uri", Value::str(uri.0.clone())),
+                    ("app", Value::str(app.clone())),
+                ]));
+            }
+            if !m.is(OURS, "Done") {
+                return Message::error(m, bus::err::UNKNOWN_METHOD, "no such method");
+            }
+            let code = m.body.get(1).and_then(Value::as_u32);
+            self.finish(self.reqs[at].id, code.unwrap_or(RESPONSE_OTHER));
+            return Message::reply(m);
+        }
         let Kind::Pick(q) = &self.reqs[at].kind else {
             return Message::error(m, bus::err::INVALID_ARGS, "not a chooser");
         };
@@ -1051,7 +1118,7 @@ impl Portal {
         let verb = fields.first().map(String::as_str);
         let asks = matches!(
             verb,
-            Some("pick" | "open" | "account" | "shot" | "color" | "wallpaper")
+            Some("pick" | "open" | "wifi" | "account" | "shot" | "color" | "wallpaper")
         );
         if let Some(id) = fields.get(1).and_then(|i| i.parse().ok()).filter(|_| asks) {
             self.finish(id, RESPONSE_OTHER);
@@ -1276,6 +1343,61 @@ mod tests {
         m.sender = Some(":1.99".into());
         m.body = body;
         (m, Some(pid))
+    }
+
+    fn open_uri(uri: &str) -> Message {
+        let none = Value::props::<&str>([]);
+        call(
+            OPEN_URI,
+            "OpenURI",
+            vec![Value::str(""), Value::str(uri), none],
+        )
+    }
+
+    #[test]
+    fn a_wifi_code_reaches_only_the_program_the_shell_started() {
+        const CODE: &str = "WIFI:T:WPA;S:Home;P:password1;;";
+        let mut p = Portal::default();
+        let r = p.call(&open_uri(CODE), ME, Some(500), &who("Camera"), None);
+        assert!(r.error_name.is_none());
+        // The shell hears of a request, never of the code.
+        assert_eq!(shell_lines(&mut p), [["wifi", "1", "500"]]);
+        assert!(!format!("{:?}", p.reqs).contains("password1"));
+        let (take, _) = chooser("Take", 777, vec![Value::U64(1)]);
+        assert!(p.chooser_call(&take, Some(777)).error_name.is_some());
+        p.shell_said(&["picker".into(), "1".into(), "777".into()]);
+        let q = p.chooser_call(&take, Some(777));
+        let get = |k: &str| q.body[0].get(k).map(Value::inner).and_then(Value::as_str);
+        assert_eq!((get("uri"), get("app")), (Some(CODE), Some("Camera")));
+        let (done, pid) = chooser("Done", 777, vec![Value::U64(1), Value::U32(0)]);
+        assert!(p.chooser_call(&done, pid).error_name.is_none());
+        assert_eq!(responses(&mut p)[0].1, RESPONSE_OK);
+        assert_eq!(p.open(), 0);
+    }
+
+    #[test]
+    fn a_wifi_code_the_user_leaves_is_cancelled() {
+        let mut p = Portal::default();
+        p.call(
+            &open_uri("wifi:S:Cafe;;"),
+            ME,
+            Some(5),
+            &who("Camera"),
+            None,
+        );
+        p.shell_said(&["picker".into(), "1".into(), "777".into()]);
+        p.shell_said(&["gone".into(), "1".into()]);
+        assert_eq!(responses(&mut p)[0].1, RESPONSE_CANCELLED);
+    }
+
+    #[test]
+    fn a_wifi_code_that_is_no_use_is_refused() {
+        let mut p = Portal::default();
+        for no in ["WIFI:T:WEP;S:Old;P:12345;;", "WIFI:nothing"] {
+            let r = p.call(&open_uri(no), ME, Some(5), &who("Camera"), None);
+            assert!(r.error_name.is_some(), "{no}");
+        }
+        assert!(shell_lines(&mut p).is_empty());
     }
 
     #[test]

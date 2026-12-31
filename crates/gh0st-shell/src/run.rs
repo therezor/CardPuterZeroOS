@@ -254,9 +254,23 @@ enum PortalAsk {
     Pick { id: String, pid: i32 },
     /// Open `path` in its app for request `id`.
     Open { id: String, pid: i32, path: PathBuf },
+    /// Run Settings to ask about the Wi-Fi code of request `id`.
+    Wifi { id: String, pid: i32 },
 }
 
-/// Task ids of the choosers: never an app's own file name.
+impl PortalAsk {
+    /// The request's id, and the process that asked.
+    fn from(&self) -> (&str, i32) {
+        match self {
+            PortalAsk::Pick { id, pid }
+            | PortalAsk::Open { id, pid, .. }
+            | PortalAsk::Wifi { id, pid } => (id, *pid),
+        }
+    }
+}
+
+/// Task ids of the choosers, and of Settings over a Wi-Fi code: never an
+/// app's own file name.
 const PICKER: &str = "gh0st-picker-";
 /// Portal questions over a frozen screen or a picture at once. Each keeps
 /// a frame and its backdrop, about 300 KB; past this, the ask is refused.
@@ -1288,6 +1302,14 @@ impl Shell {
                             });
                         }
                     }
+                    Some("wifi") => {
+                        if let [_, id, pid] = m.as_slice() {
+                            self.portal.push_back(PortalAsk::Wifi {
+                                id: id.clone(),
+                                pid: pid.parse().unwrap_or(0),
+                            });
+                        }
+                    }
                     Some("account") => {
                         if let [_, id, pid, app] = m.as_slice() {
                             self.ask_account(id, pid.parse().unwrap_or(0), app);
@@ -1324,11 +1346,7 @@ impl Shell {
                                 self.drop_preview(n);
                                 self.take_shot(n);
                             }
-                            self.portal.retain(|a| match a {
-                                PortalAsk::Pick { id: i, .. } | PortalAsk::Open { id: i, .. } => {
-                                    i != id
-                                }
-                            });
+                            self.portal.retain(|a| a.from().0 != id);
                             let task = format!("{PICKER}{id}");
                             self.tasks.close(&task, rt::now_ms());
                         }
@@ -1651,9 +1669,8 @@ impl Shell {
         let Some(ask) = self.portal.pop_front() else {
             return;
         };
-        let (id, pid) = match &ask {
-            PortalAsk::Pick { id, pid } | PortalAsk::Open { id, pid, .. } => (id.clone(), *pid),
-        };
+        let (id, pid) = ask.from();
+        let id = id.to_string();
         let front = self.tasks.front().map(|t| t.pgid);
         let allowed = front.is_some_and(|g| pid > 0 && gh0st_core::procfs::belongs_to(pid, g));
         if !allowed {
@@ -1669,41 +1686,39 @@ impl Shell {
                 self.services
                     .say_session(&[if ok { "done" } else { "refuse" }, &id]);
             }
-            // A chooser of a session that died may still be closing under
-            // this id: the new request must not take its place.
-            PortalAsk::Pick { .. } if self.tasks.get(&format!("{PICKER}{id}")).is_some() => {
-                self.services.say_session(&["refuse", &id]);
-            }
-            PortalAsk::Pick { .. } => {
-                let Some(files) = self
-                    .openers
-                    .iter()
-                    .chain(&self.apps)
-                    .find(|a| a.ours && a.file == "files.desktop")
-                    .cloned()
-                else {
-                    self.services.say_session(&["refuse", &id]);
-                    return;
-                };
-                let mut picker = files;
-                let program = picker.entry.exec.split_whitespace().next().unwrap_or("");
-                picker.entry.exec = format!("{program} --pick {id}");
-                picker.file = format!("{PICKER}{id}");
-                picker.entry.background = false;
-                self.openers.push(picker);
-                self.open_over_front(&format!("{PICKER}{id}"), &[], now);
-                self.openers.retain(|a| !a.file.starts_with(PICKER));
-                match self.tasks.get(&format!("{PICKER}{id}")) {
-                    Some(t) => {
-                        let pgid = t.pgid.to_string();
-                        self.services.say_session(&["picker", &id, &pgid]);
-                    }
-                    None => {
-                        self.services.say_session(&["refuse", &id]);
-                    }
-                }
-            }
+            PortalAsk::Pick { .. } => self.run_for(&id, "files.desktop", "--pick", now),
+            PortalAsk::Wifi { .. } => self.run_for(&id, "settings.desktop", "--wifi", now),
         }
+    }
+
+    /// Runs our app `file` over the one in front to answer portal request
+    /// `id`: `<program> <flag> <id>`. It takes the question over the bus.
+    fn run_for(&mut self, id: &str, file: &str, flag: &str, now: u64) {
+        let task = format!("{PICKER}{id}");
+        // One of a session that died may still be closing under this id: the
+        // new request must not take its place.
+        let app = self
+            .openers
+            .iter()
+            .chain(&self.apps)
+            .find(|a| a.ours && a.file == file)
+            .filter(|_| self.tasks.get(&task).is_none())
+            .cloned();
+        let Some(mut app) = app else {
+            self.services.say_session(&["refuse", id]);
+            return;
+        };
+        let program = app.entry.exec.split_whitespace().next().unwrap_or("");
+        app.entry.exec = format!("{program} {flag} {id}");
+        app.file = task.clone();
+        app.entry.background = false;
+        self.openers.push(app);
+        self.open_over_front(&task, &[], now);
+        self.openers.retain(|a| !a.file.starts_with(PICKER));
+        match self.tasks.get(&task).map(|t| t.pgid.to_string()) {
+            Some(pgid) => self.services.say_session(&["picker", id, &pgid]),
+            None => self.services.say_session(&["refuse", id]),
+        };
     }
 
     /// Shows the next question when nothing else is in the way. Over an

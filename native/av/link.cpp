@@ -100,6 +100,17 @@ static size_t utf8At(const std::string &s, size_t i)
     return 0;
 }
 
+bool isUtf8(const std::string &s)
+{
+    for (size_t i = 0; i < s.size();) {
+        size_t n = utf8At(s, i);
+        if (n == 0)
+            return false;
+        i += n;
+    }
+    return true;
+}
+
 std::string pathField(const std::string &path)
 {
     std::string out;

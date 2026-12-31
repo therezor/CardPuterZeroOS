@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 const NAME: &str = "org.freedesktop.portal.Desktop";
 const PATH: &str = "/org/freedesktop/portal/desktop";
 const CHOOSER: &str = "org.freedesktop.portal.FileChooser";
+const OPEN_URI: &str = "org.freedesktop.portal.OpenURI";
 const REQUEST: &str = "org.freedesktop.portal.Request";
 const OURS: &str = "org.gh0st.Portal";
 const OURS_PATH: &str = "/org/gh0st/Portal";
@@ -130,9 +131,10 @@ fn filter_value(f: &(String, Vec<String>)) -> Value {
     ])
 }
 
-/// A pick the portal has taken and not answered yet.
+/// A request the portal has taken and not answered yet.
 struct Waiting {
-    token: u64,
+    /// The pick it answers. None for an address: no page hears how it went.
+    token: Option<u64>,
     owner: usize,
     /// The request's object path, which its Response comes from.
     path: String,
@@ -221,6 +223,28 @@ impl Client {
             .arg(Value::str(""))
             .arg(Value::str(""))
             .arg(o);
+        self.ask(m, path, Some(token), owner)
+    }
+
+    /// Asks for `uri` to be opened. The request goes with the page.
+    pub(crate) fn open_uri(&mut self, token: u64, owner: usize, uri: &str) -> Result<(), String> {
+        let handle = format!("gh0st{token}");
+        let me = self.conn.name.clone().unwrap_or_default();
+        let path = format!("{}/{handle}", requests(&me));
+        let m = Message::call(NAME, PATH, OPEN_URI, "OpenURI")
+            .arg(Value::str(""))
+            .arg(Value::str(uri))
+            .arg(Value::props([("handle_token", Value::str(handle))]));
+        self.ask(m, path, None, owner)
+    }
+
+    fn ask(
+        &mut self,
+        m: Message,
+        path: String,
+        token: Option<u64>,
+        owner: usize,
+    ) -> Result<(), String> {
         let r = self.conn.call(m, CALL_MS).map_err(|e| {
             if !matches!(e, gh0st_dbus::Error::Remote { .. }) {
                 self.dead = true;
@@ -262,7 +286,7 @@ impl Client {
             return self
                 .waiting
                 .drain(..)
-                .map(|w| (w.token, w.owner, None))
+                .filter_map(|w| Some((w.token?, w.owner, None)))
                 .collect();
         }
         self.drain()
@@ -281,7 +305,8 @@ impl Client {
                 let bus = m.sender.as_deref() == Some(gh0st_dbus::bus::NAME);
                 if let (true, Some(NAME), Some(old)) = (bus, arg(0), arg(1)) {
                     let gone = split_off(&mut self.waiting, |w| w.by.as_deref() == Some(old));
-                    out.extend(gone.into_iter().map(|w| (w.token, w.owner, None)));
+                    let picks = gone.into_iter();
+                    out.extend(picks.filter_map(|w| Some((w.token?, w.owner, None))));
                 }
                 continue;
             }
@@ -293,6 +318,9 @@ impl Client {
                 continue;
             };
             let w = self.waiting.remove(at);
+            let Some(token) = w.token else {
+                continue;
+            };
             let ok = m.body.first().and_then(Value::as_u32) == Some(0);
             let paths = ok.then(|| {
                 m.body
@@ -306,7 +334,7 @@ impl Client {
                     .filter_map(gh0st_core::uri::to_path)
                     .collect()
             });
-            out.push((w.token, w.owner, paths));
+            out.push((token, w.owner, paths));
         }
         out
     }
@@ -343,12 +371,39 @@ pub struct Question {
     pub folder: Option<PathBuf>,
 }
 
-/// The chooser's side: the question for request `id`, which only the
-/// process the shell started may take.
-pub fn take(id: u64) -> Result<(Conn, Question), String> {
+fn take_call(id: u64) -> Result<(Conn, Message), String> {
     let mut conn = Conn::session().map_err(|e| e.to_string())?;
     let m = Message::call(NAME, OURS_PATH, OURS, "Take").arg(Value::U64(id));
     let r = conn.call(m, CALL_MS).map_err(|e| e.to_string())?;
+    Ok((conn, r))
+}
+
+/// Settings' side of a `wifi:` address: the address of request `id` and the
+/// app that asked. Only the process the shell started may take it.
+pub fn take_uri(id: u64) -> Result<(Conn, String, String), String> {
+    let (conn, mut r) = take_call(id)?;
+    let s = |k: &str| {
+        let v = r.body.first()?.get(k)?.inner().as_str()?;
+        Some(v.to_string())
+    };
+    let (uri, app) = (s("uri"), s("app").unwrap_or_default());
+    // It may hold a password.
+    r.wipe();
+    Ok((conn, uri.ok_or("no address")?, app))
+}
+
+/// The address of request `id` was used. Leaving without this cancels it.
+pub fn done_uri(conn: &mut Conn, id: u64) -> Result<(), String> {
+    let m = Message::call(NAME, OURS_PATH, OURS, "Done")
+        .arg(Value::U64(id))
+        .arg(Value::U32(0));
+    conn.call(m, CALL_MS).map(|_| ()).map_err(|e| e.to_string())
+}
+
+/// The chooser's side: the question for request `id`, which only the
+/// process the shell started may take.
+pub fn take(id: u64) -> Result<(Conn, Question), String> {
+    let (conn, r) = take_call(id)?;
     let q = r.body.first().ok_or("no question")?;
     let s = |k: &str| {
         q.get(k)
@@ -466,6 +521,22 @@ mod tests {
         portal.send(reply(1, &path)).unwrap();
         c.pick(7, 1, &PickSpec::open()).unwrap();
         assert_eq!(c.drain(), [(7, 1, Some(vec![PathBuf::from("/tmp/a.txt")]))]);
+        assert!(c.idle());
+    }
+
+    #[test]
+    fn an_address_is_asked_for_and_its_answer_is_no_pick() {
+        let (mut c, mut portal) = client();
+        let path = format!("{}/gh0st9", requests(ME));
+        portal.send(reply(1, &path)).unwrap();
+        c.open_uri(9, 0, "https://example.com").unwrap();
+        assert!(!c.idle());
+        portal.fill().unwrap();
+        let m = portal.recv().unwrap().unwrap();
+        assert!(m.is(OPEN_URI, "OpenURI"));
+        assert_eq!(m.body[1].as_str(), Some("https://example.com"));
+        portal.send(response(&path, "file:///x")).unwrap();
+        assert!(c.ready().is_empty());
         assert!(c.idle());
     }
 

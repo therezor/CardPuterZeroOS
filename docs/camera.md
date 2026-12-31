@@ -123,7 +123,7 @@ words are ignored both ways.
 | App to helper | Meaning |
 |---|---|
 | `hello 1` | The protocol version |
-| `mode photo`, `mode video 1080`, `mode video 720` | What `start` streams |
+| `mode photo`, `mode video 1080`, `mode video 720`, `mode scan` | What `start` streams. `scan` is the 720p preview with a QR reader on its frames, and never records |
 | `start`, `stop` | Open the sensor and stream; close it and free its memory |
 | `set zoom 2.0`, `set ev -0.333`, `set flicker 50`, `set quality 95`, `set look slide` | Controls |
 | `shoot <path> [raw]` | A still to `<path>`, a DNG beside it with `raw` |
@@ -148,7 +148,24 @@ words are ignored both ways.
 | `playerr <why>` | The video can't play; the player has stopped |
 | `thumb <path> <slot> <seq> <w> <h>` | The picture `thumb` asked for |
 | `nothumb <path>` | It could not be made: the app's next ask can go |
-| `error nocamera`, `nomem`, `busy`, `norec`, `io <why>` | Why it can't go on |
+| `qr <text>` | In `mode scan`: a QR code came into view. Told once, and again after 2 s out of view. Empty when it is over 1024 bytes or has control characters |
+| `error nocamera`, `nomem`, `busy`, `norec`, `noscan`, `io <why>` | Why it can't go on |
+
+### Scanning a QR code
+
+`q` in the viewfinder, or Scan QR code in its menu, runs `mode scan`. A Wi-Fi
+code goes to Settings and a web address, after a question, to the app that
+opens it, both through the portal (`portal.md`, OpenURI). Camera itself never
+joins anything. The scanner stays open for the next code until Esc. The code
+just answered, still in view, isn't asked about again until it was out of view
+for 2 s. Any other code says why under the picture. Zoom and light don't apply.
+The screen may go dark after 3 minutes.
+
+A thread reads one 720p frame at a
+time with ZBar (`camd/scan.cpp`) and rests 100 ms between two, so the preview
+keeps its pace. ZBar loads with the first scan; without it `start` answers
+`error noscan`. Measured on the device: first picture after 1.4 s, 30 fps, 60%
+of one core, 32 MB PSS. `make check` reads codes down to 3 pixels a module.
 
 ### The frame ring
 
@@ -236,6 +253,7 @@ picture keeps the whole height.
 | `x` `f` (Down, Up) | Light (exposure), in thirds of a stop | Move; look around |
 | `t`, `g` | Timer (off, 3 s, 10 s), grid | |
 | `l` | The next look (photos) | |
+| `q` | Scan a QR code | |
 | 8 | Menu | Menu |
 | Esc | Cancel the timer; held, exit | Back to the viewfinder |
 
