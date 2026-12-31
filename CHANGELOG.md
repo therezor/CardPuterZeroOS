@@ -7,6 +7,10 @@
   and Enter opens a field across the screen to type in. It has tabs, private
   tabs, bookmarks, downloads and a reader, blocks ads, and keeps passwords in
   the keyring. Big sites are slow to load, and Lite helps with those.
+- 📷 **Camera reads QR codes.** Press `q`, or pick Scan QR code in its menu.
+  A Wi-Fi code opens Settings, which shows the network and asks before it
+  joins. A network out of range can be saved for later. A web link opens in
+  the Browser.
 - 🔌 **Starts with a Grove module plugged in.** The Grove port stays off the
   keyboard's bus while the device starts. If the keyboard is still missing,
   the screen says so instead of the endless start animation.

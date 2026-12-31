@@ -46,7 +46,11 @@ fn fixtures(name: &str) -> PathBuf {
 }
 
 fn camera(name: &str, camera: bool) -> Driver {
-    let mut d = Driver::new(Camera::with(Source::Fake { camera }, fixtures(name)));
+    with(name, Source::Fake { camera })
+}
+
+fn with(name: &str, source: Source) -> Driver {
+    let mut d = Driver::new(Camera::with(source, fixtures(name)));
     d.pump(150);
     d
 }
@@ -104,6 +108,19 @@ fn each_scene(mut each: impl FnMut(&str, &mut Driver)) {
 
     let mut d = camera("lite", false);
     each("16-no-camera", &mut d);
+
+    for (name, code) in [
+        ("17-scan", ""),
+        ("18-scan-link", "https://example.com/menu?table=4"),
+        (
+            "19-scan-long-link",
+            "https://a-rather-long-name.of-a-site.example.com/a/path",
+        ),
+    ] {
+        let mut d = with("scan", Source::Code(Some(code)));
+        d.keys("q").pump(300);
+        each(name, &mut d);
+    }
 }
 
 fn main() {

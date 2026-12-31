@@ -42,14 +42,18 @@ struct Fake {
     rec: Option<(String, u64)>,
     next_tick: u64,
     camera: bool,
+    /// The QR code in view, empty for none; more, a line each, come into
+    /// view one a `start`. None: no reader.
+    code: Option<String>,
     play: Option<Play>,
     /// Photos taken and not yet answered, oldest first: path, result, when.
     saves: std::collections::VecDeque<(String, Result<u32, String>, u64)>,
 }
 
 /// Runs until `quit` or the app hangs up. Without a `camera`, `start`
-/// fails as on a Lite.
-pub fn serve(link: Link, ring: Ring, camera: bool) {
+/// fails as on a Lite. `code` is the QR code in view, empty for none; None
+/// is a helper without its QR reader.
+pub fn serve(link: Link, ring: Ring, camera: bool, code: Option<String>) {
     let mut f = Fake {
         link,
         ring,
@@ -63,6 +67,7 @@ pub fn serve(link: Link, ring: Ring, camera: bool) {
         rec: None,
         next_tick: 0,
         camera,
+        code,
         play: None,
         saves: Default::default(),
     };
@@ -159,11 +164,23 @@ impl Fake {
             Cmd::Start if !self.camera => {
                 self.say(Event::Error(crate::proto::Fault::NoCamera));
             }
+            Cmd::Start if self.mode == Mode::Scan && self.code.is_none() => {
+                self.say(Event::Error(crate::proto::Fault::NoScan));
+            }
             Cmd::Start => {
                 self.live = true;
                 self.next_frame = 0;
                 self.say(Event::State(State::Preview));
                 self.frame();
+                if self.mode == Mode::Scan
+                    && let Some(codes) = self.code.clone()
+                {
+                    let (now, next) = codes.split_once('\n').unwrap_or((&codes, &codes));
+                    self.code = Some(next.into());
+                    if !now.is_empty() {
+                        self.say(Event::Qr(now.into()));
+                    }
+                }
             }
             Cmd::Stop => {
                 self.finish();
@@ -349,7 +366,7 @@ impl Fake {
     }
 
     fn frame(&mut self) {
-        let video = matches!(self.mode, Mode::Video(_));
+        let video = matches!(self.mode, Mode::Video(_) | Mode::Scan);
         // As the helper: its previews are the panel's size.
         let (w, h) = crate::app::preview_size(&gh0st_ui::Theme::default().m, video);
         let (w, h) = (w as u16, h as u16);
@@ -424,11 +441,15 @@ pub fn paint(px: &mut [u16], w: u16, h: u16, zoom: f32, centre: (f32, f32), ev: 
     }
 }
 
+/// The QR code the fake process sees, for `--sim` runs.
+const CODE_ENV: &str = "GH0ST_FAKE_QR";
+
 /// `gh0st-camera --fake-helper`: the fake as a process, for `--sim` runs.
 pub fn main() -> std::process::ExitCode {
     match crate::helper::inherited() {
         Ok((link, ring)) => {
-            serve(link, ring, true);
+            let code = std::env::var(CODE_ENV).unwrap_or_default();
+            serve(link, ring, true, Some(code));
             std::process::ExitCode::SUCCESS
         }
         Err(e) => {

@@ -468,8 +468,8 @@ fn l_steps_the_look_round_and_keeps_it() {
 fn the_look_rows_full_list_picks_one_and_keeps_it() {
     let _one = serial();
     let (mut drv, _) = start(Source::Fake { camera: true }, "look-list");
-    // Mode, Zoom, Light, Gallery, Timer, Grid, then Look.
-    let look = "8\nfn+x\nfn+x\nfn+x\nfn+x\nfn+x\nfn+x\nenter";
+    // Mode, Zoom, Light, Gallery, Scan QR code, Timer, Grid, then Look.
+    let look = "8\nfn+x\nfn+x\nfn+x\nfn+x\nfn+x\nfn+x\nfn+x\nenter";
     // Digits stop at 7: the ninth row is reached with Down.
     drv.keys(look)
         .keys("fn+x\nfn+x\nfn+x\nfn+x\nfn+x\nfn+x\nfn+x\nfn+x\nenter")
@@ -697,4 +697,134 @@ fn the_mouse_deletes_with_a_held_chip_and_closes_from_the_menu() {
     assert!(drv.lint().is_empty());
     drv.click(x, y).pump(50);
     assert!(drv.quit());
+}
+
+const WIFI: &str = "WIFI:T:WPA;S:Home;P:password1;;";
+
+fn shot(drv: &mut Driver, name: &str) {
+    assert!(drv.lint().is_empty(), "{name}: {:?}", drv.lint());
+    if let Some(dir) = std::env::var_os("SHOTS") {
+        drv.save(&PathBuf::from(dir).join(format!("{name}.png")))
+            .unwrap();
+    }
+}
+
+#[test]
+fn a_wifi_code_goes_to_the_portal_and_the_scanner_stays() {
+    let _one = serial();
+    const NEXT: &str = "WIFI:T:WPA;S:Cafe;P:password2;;";
+    let codes = "WIFI:T:WPA;S:Home;P:password1;;\nWIFI:T:WPA;S:Home;P:password1;;\nWIFI:T:WPA;S:Cafe;P:password2;;";
+    let (mut drv, d) = start(Source::Code(Some(codes)), "scan-wifi");
+    drv.keys("q").pump(300);
+    assert_eq!(drv.opened_uris(), [WIFI]);
+    drv.pause().pump(100);
+    drv.resume().pump(300);
+    assert_eq!(drv.title(), "Scan QR code");
+    assert_eq!(drv.opened_uris().len(), 1, "still in view, not asked again");
+    shot(&mut drv, "scan-again");
+    drv.pause().pump(100);
+    drv.resume().pump(300);
+    assert_eq!(drv.opened_uris(), [WIFI, NEXT], "another one is");
+    drv.keys("esc").pump(300);
+    assert_eq!(drv.title(), "Camera");
+    drv.keys("enter").pump(700);
+    assert_eq!(count(&d, Kind::Photo), 1, "and it takes photos again");
+}
+
+#[test]
+fn a_web_code_is_asked_about_first() {
+    let _one = serial();
+    const URL: &str = "https://example.com/menu?table=4";
+    let (mut drv, _) = start(Source::Code(Some(URL)), "scan-web");
+    drv.keys("q").pump(300);
+    assert_eq!(drv.dialog().unwrap().0, "Open example.com?");
+    shot(&mut drv, "scan-link");
+    assert!(drv.opened_uris().is_empty(), "not before the yes");
+    drv.keys("esc").pump(300);
+    assert!(drv.opened_uris().is_empty() && drv.dialog().is_none());
+    assert_eq!(drv.title(), "Scan QR code");
+    // The scanner opened anew asks about it again.
+    drv.keys("esc").pump(300);
+    drv.keys("q").pump(300);
+    drv.keys("enter").pump(100);
+    assert_eq!(drv.opened_uris(), [URL]);
+}
+
+#[test]
+fn after_a_no_the_next_code_is_read() {
+    let _one = serial();
+    let codes = "https://example.com/a\nhttps://example.org/b";
+    let (mut drv, _) = start(Source::Code(Some(codes)), "scan-next");
+    drv.keys("q").pump(300);
+    assert_eq!(drv.dialog().unwrap().0, "Open example.com?");
+    drv.keys("esc").pump(300);
+    assert_eq!(drv.dialog().unwrap().0, "Open example.org?");
+}
+
+#[test]
+fn a_long_web_address_fits_its_question() {
+    let _one = serial();
+    const URL: &str = "https://a-rather-long-name.of-a-site.example.com/with/a/path/that/goes/on/and/on/and/on?and=has&more=after";
+    let (mut drv, _) = start(Source::Code(Some(URL)), "scan-long");
+    drv.keys("q").pump(300);
+    let title = drv.dialog().unwrap().0.to_string();
+    assert!(title.ends_with("a-site.example.com?"), "{title}");
+    shot(&mut drv, "scan-long");
+    drv.keys("enter").pump(100);
+    assert_eq!(drv.opened_uris(), [URL], "whole");
+}
+
+#[test]
+fn other_codes_keep_the_scanner_open_and_esc_leaves_it() {
+    let _one = serial();
+    for (i, code) in [
+        "",
+        "just some text",
+        "tel:123",
+        "WIFI:T:WEP;S:Old;P:12345;;",
+        "WIFI:T:WPA2-EAP;S:Corp;;",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let (mut drv, d) = start(Source::Code(Some(code)), "scan-other");
+        drv.keys("q").pump(300);
+        assert_eq!(drv.title(), "Scan QR code", "{code}");
+        shot(&mut drv, &format!("scan-{i}"));
+        // The shutter and the bin have no place here.
+        drv.keys("6\nenter").pump(300);
+        assert_eq!(count(&d, Kind::Photo), 0);
+        drv.keys("esc").pump(300);
+        assert_eq!(drv.title(), "Camera");
+        assert!(drv.opened_uris().is_empty() && !drv.quit());
+    }
+}
+
+#[test]
+fn without_the_reader_the_scanner_says_so_and_closes() {
+    let _one = serial();
+    let (mut drv, d) = start(Source::Code(None), "scan-none");
+    drv.keys("q").pump(300);
+    assert_eq!(drv.toast(), Some("The QR reader is missing"));
+    assert_eq!(drv.title(), "Camera");
+    drv.keys("enter").pump(700);
+    assert_eq!(count(&d, Kind::Photo), 1);
+}
+
+#[test]
+fn the_scanner_lets_the_screen_go_dark_after_a_while() {
+    let _one = serial();
+    let (mut drv, _) = start(Source::Code(Some("")), "scan-awake");
+    drv.keys("q").pump(200);
+    assert!(drv.awake());
+    drv.wait(180_100);
+    assert!(!drv.awake());
+    // Back from another app it starts over, and ends again.
+    drv.pause().pump(100);
+    drv.resume().pump(200);
+    assert!(drv.awake());
+    drv.wait(180_100);
+    assert!(!drv.awake());
+    drv.keys("esc").pump(100);
+    assert!(drv.awake(), "the viewfinder keeps it on");
 }

@@ -36,6 +36,8 @@ impl VideoSize {
 pub enum Mode {
     Photo,
     Video(VideoSize),
+    /// The wide preview, with a QR reader on its frames. Never records.
+    Scan,
 }
 
 /// App to helper.
@@ -131,6 +133,8 @@ pub enum Fault {
     Busy,
     /// This camera has one stream, so it can't record.
     NoRecord,
+    /// The QR reader isn't installed.
+    NoScan,
     /// Writing a file failed.
     Io(String),
     Other(String),
@@ -165,6 +169,9 @@ pub enum Event {
     RecDone {
         path: String,
     },
+    /// A QR code came into view: its text, empty when it is too long or
+    /// holds control characters.
+    Qr(String),
     /// A recording goes on without sound, and why.
     NoMic(String),
     /// Each microphone as (source name, description).
@@ -202,6 +209,7 @@ impl Cmd {
             Cmd::Hello => v(&["hello", VERSION]),
             Cmd::Mode(Mode::Photo) => v(&["mode", "photo"]),
             Cmd::Mode(Mode::Video(s)) => v(&["mode", "video", s.token()]),
+            Cmd::Mode(Mode::Scan) => v(&["mode", "scan"]),
             Cmd::Start => v(&["start"]),
             Cmd::Stop => v(&["stop"]),
             Cmd::Quit => v(&["quit"]),
@@ -252,6 +260,7 @@ impl Cmd {
             ("hello", _) => Cmd::Hello,
             ("mode", Some("photo")) => Cmd::Mode(Mode::Photo),
             ("mode", Some("video")) => Cmd::Mode(Mode::Video(VideoSize::from_token(s(2)?)?)),
+            ("mode", Some("scan")) => Cmd::Mode(Mode::Scan),
             ("start", _) => Cmd::Start,
             ("stop", _) => Cmd::Stop,
             ("quit", _) => Cmd::Quit,
@@ -315,6 +324,7 @@ impl Event {
             } => put(&[&"shot", &"err", path, e]),
             Event::Rec { ms, bytes } => put(&[&"rec", ms, bytes]),
             Event::RecDone { path } => put(&[&"recdone", path]),
+            Event::Qr(text) => put(&[&"qr", text]),
             Event::NoMic(why) => put(&[&"nomic", why]),
             Event::Mics(all) => {
                 put(&[&"mics"]);
@@ -341,6 +351,7 @@ impl Event {
                 Fault::NoMemory => put(&[&"error", &"nomem"]),
                 Fault::Busy => put(&[&"error", &"busy"]),
                 Fault::NoRecord => put(&[&"error", &"norec"]),
+                Fault::NoScan => put(&[&"error", &"noscan"]),
                 Fault::Io(t) => put(&[&"error", &"io", t]),
                 Fault::Other(t) => put(&[&"error", &"other", t]),
             },
@@ -382,6 +393,7 @@ impl Event {
                 bytes: num(n(2))?,
             },
             "recdone" => Event::RecDone { path: s(1)?.into() },
+            "qr" => Event::Qr(s(1).unwrap_or("").into()),
             "nomic" => Event::NoMic(s(1).unwrap_or("").into()),
             "mics" => Event::Mics(
                 f[1..]
@@ -414,6 +426,7 @@ impl Event {
                 "nomem" => Fault::NoMemory,
                 "busy" => Fault::Busy,
                 "norec" => Fault::NoRecord,
+                "noscan" => Fault::NoScan,
                 "io" => Fault::Io(s(2).unwrap_or("").into()),
                 _ => Fault::Other(s(2).unwrap_or("").into()),
             }),
@@ -432,6 +445,7 @@ mod tests {
             Cmd::Hello,
             Cmd::Mode(Mode::Photo),
             Cmd::Mode(Mode::Video(VideoSize::Wide720)),
+            Cmd::Mode(Mode::Scan),
             Cmd::Start,
             Cmd::Stop,
             Cmd::Quit,
@@ -514,6 +528,8 @@ mod tests {
             Event::RecDone {
                 path: "/v.mp4".into(),
             },
+            Event::Qr("WIFI:S:a b;;".into()),
+            Event::Qr(String::new()),
             Event::NoMic("Connection refused".into()),
             Event::Mics(vec![
                 ("alsa_input.platform-sound".into(), "Built-in Audio".into()),
@@ -538,6 +554,7 @@ mod tests {
             },
             Event::Error(Fault::NoCamera),
             Event::Error(Fault::NoRecord),
+            Event::Error(Fault::NoScan),
             Event::Error(Fault::Io("EROFS".into())),
         ];
         for e in all {
