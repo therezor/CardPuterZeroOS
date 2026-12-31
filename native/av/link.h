@@ -28,6 +28,7 @@ private:
 
 // A path as one field: %XX for %, control bytes and bytes that are not
 // UTF-8, as gh0st_core::link::path_field writes it.
+bool isUtf8(const std::string &s);
 std::string pathField(const std::string &path);
 // The path a field names. A broken escape stays as it is.
 std::string pathOf(const std::string &field);

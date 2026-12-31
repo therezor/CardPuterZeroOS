@@ -244,7 +244,9 @@ are in `docs/hardware-facts.md`.
   because libcamera has no C API: it links libcamera and libjpeg-turbo, both
   on the stock image already, and for sound and playback ffmpeg's libraries
   (the image has ffmpeg for the terminal and Store apps) and libpulse
-  (PipeWire's client library).
+  (PipeWire's client library). ZBar reads the QR codes Camera scans,
+  and loads only then: finding a code in a camera's picture is not ours to
+  write.
   The media helper is C++ for the same libraries, with libheif (HEIC grids
   and rotation, which FFmpeg leaves to the caller), LibRaw (a camera RAW's
   preview), libwebpdemux (animated WebP) and libass (subtitles); all but

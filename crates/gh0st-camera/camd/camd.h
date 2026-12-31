@@ -18,7 +18,8 @@ using namespace gh0st;
 
 enum class Fault { None, NoCamera, NoMemory, Busy, Other };
 
-enum class Mode { Photo, Video1080, Video720 };
+// Scan is 720p video whose frames go to the QR reader (scan.h).
+enum class Mode { Photo, Video1080, Video720, Scan };
 
 struct Controls {
     float zoom = 1.0f;

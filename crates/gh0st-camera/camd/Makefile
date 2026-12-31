@@ -3,7 +3,8 @@
 #                            DIR (os/image/build-image.sh does this)
 #   make stub O=OUT          a test-pattern sensor for any host with
 #                            ffmpeg's libraries, and no sound server
-#   make check O=OUT         host checks of the file readers and the looks
+#   make check O=OUT         host checks of the file readers, the looks and
+#                            the QR reader
 # Everything is written under O, so the sources may be read-only. The
 # picture, player, link and ring sources are shared with gh0st-mediad, in
 # native/av.
@@ -25,7 +26,7 @@ AV_LIBS ?= $(shell pkg-config --libs $(AV) 2>/dev/null)
 PULSE_CFLAGS ?= $(shell pkg-config --cflags libpulse-simple 2>/dev/null)
 PULSE_LIBS ?= $(shell pkg-config --libs libpulse-simple libpulse 2>/dev/null)
 
-common := main link ring still decode mp4 mic player look
+common := main link ring still decode mp4 mic player look scan lazy
 
 ifdef SYSROOT
 LIBDIR := $(SYSROOT)/usr/lib/aarch64-linux-gnu
@@ -39,12 +40,12 @@ endif
 all: $(O)/gh0st-camd
 
 $(O)/gh0st-camd: $(addprefix $(O)/,$(addsuffix .o,$(common) cam_libcamera rec venc pulse))
-	$(CXX) -s -o $@ $^ $(CAM_LIBS) $(JPEG_LIBS) $(AV_LIBS) $(PULSE_LIBS) -pthread -Wl,--as-needed
+	$(CXX) -s -o $@ $^ $(CAM_LIBS) $(JPEG_LIBS) $(AV_LIBS) $(PULSE_LIBS) -ldl -pthread -Wl,--as-needed
 
 stub: $(O)/gh0st-camd-stub
 
 $(O)/gh0st-camd-stub: $(addprefix $(O)/,$(addsuffix .o,$(common) cam_stub rec_stub pulse_stub))
-	$(CXX) -o $@ $^ $(JPEG_LIBS) $(AV_LIBS) -pthread
+	$(CXX) -o $@ $^ $(JPEG_LIBS) $(AV_LIBS) -ldl -pthread
 
 # A host check of the MP4 writer: wraps a raw H.264 file.
 mp4cat: $(O)/mp4cat
@@ -59,16 +60,20 @@ $(O)/playcheck: $(addprefix $(O)/,$(addsuffix .o,playcheck player pulse_stub dec
 	$(CXX) -o $@ $^ $(AV_LIBS) $(JPEG_LIBS) -pthread
 
 # Host checks of what reads files from elsewhere (decode_check.cpp), and
-# of the looks (look_check.cpp).
-check: $(O)/decode_check $(O)/look_check
+# of the looks (look_check.cpp) and the QR reader (scan_check.cpp).
+check: $(O)/decode_check $(O)/look_check $(O)/scan_check
 	$(O)/decode_check
 	$(O)/look_check
+	$(O)/scan_check
 
 $(O)/decode_check: $(O)/decode_check.o
 	$(CXX) -o $@ $^ $(JPEG_LIBS) -pthread
 
 $(O)/look_check: $(O)/look_check.o $(O)/look.o
 	$(CXX) -o $@ $^ -pthread
+
+$(O)/scan_check: $(addprefix $(O)/,$(addsuffix .o,scan_check scan lazy still link decode))
+	$(CXX) -o $@ $^ $(JPEG_LIBS) $(AV_LIBS) -ldl -pthread
 
 $(O)/%.o: %.cpp | $(O)
 	$(CXX) $(CXXFLAGS) $(JPEG_CFLAGS) $(AV_CFLAGS) $(PULSE_CFLAGS) $(CAM_CFLAGS) -c -o $@ $<
