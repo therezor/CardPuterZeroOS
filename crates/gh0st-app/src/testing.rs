@@ -37,7 +37,7 @@ use std::path::Path;
 /// own bars around a page's body. What it marks for a pointer is dropped.
 pub fn draw<R>(c: &mut Canvas, t: &Theme, area: Rect, f: impl FnOnce(&mut Ui) -> R) -> R {
     let mut hits = crate::hit::HitMap::default();
-    let out = f(&mut Ui::new(c, t, &mut hits, area, None));
+    let out = f(&mut Ui::new(c, t, &mut hits, area, None, false));
     c.set_clip(c.bounds());
     out
 }

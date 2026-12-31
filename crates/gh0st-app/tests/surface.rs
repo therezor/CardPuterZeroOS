@@ -55,6 +55,7 @@ fn gfx_theme(t: &gfx::Theme) {
     let _: gfx::Color = p.tone(gfx::theme::Tone::Ok);
     let _: gfx::Color = p.syntax(gfx::theme::Syntax::Keyword);
     let _: &[gfx::theme::Palette] = gfx::theme::PALETTES;
+    let _: Result<gfx::theme::Palette, String> = gfx::theme::parse_palette("", "Test");
     let _: gfx::theme::Metrics = gfx::theme::CARDPUTER;
     let _: &[gfx::theme::TermFace] = gfx::theme::TERM_TERMINUS;
     let _: gh0st_app::Tone = gfx::theme::Tone::Info;
