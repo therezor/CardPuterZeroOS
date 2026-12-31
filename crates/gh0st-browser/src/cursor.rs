@@ -18,8 +18,11 @@ const FAST: f32 = 480.0;
 const RAMP_MS: f32 = 700.0;
 /// The page under an edge scrolls this much faster than the pointer moves.
 const SCROLL: f32 = 1.4;
-/// The pointer stops this far from the screen's edges.
+/// The pointer stops this far from the top and the left edges.
 const EDGE: f32 = 3.0;
+/// And this far from the others: the arrow hangs below its tip and to the
+/// right of it.
+const TAIL: f32 = 11.0;
 
 #[derive(Clone, Debug)]
 pub struct Cursor {
@@ -65,7 +68,7 @@ impl Cursor {
         let r = self.within;
         let (a, n) = if down { (r.y, r.h) } else { (r.x, r.w) };
         let a = a as f32 + EDGE;
-        (a, (a + n as f32 - 1.0 - 2.0 * EDGE).max(a))
+        (a, (a + n as f32 - 1.0 - EDGE - TAIL).max(a))
     }
 
     /// One step of `dx` and `dy`. Returns what is left of it past the edge.
@@ -206,7 +209,7 @@ mod tests {
             assert_eq!(dx, 0);
             sum += dy;
         }
-        assert_eq!(c.at(), (160, 166));
+        assert_eq!(c.at(), (160, 158), "the arrow is in sight");
         assert!(sum > 400, "{sum}");
     }
 
@@ -217,8 +220,8 @@ mod tests {
         c.put(160, 46);
         assert_eq!(c.step_by(0, 28), (0, 0));
         assert_eq!(c.at(), (160, 77), "from inside its edge");
-        assert_eq!(c.step_by(0, 200), (0, 139));
-        assert_eq!(c.at(), (160, 138));
+        assert_eq!(c.step_by(0, 200), (0, 147));
+        assert_eq!(c.at(), (160, 130));
         // A mouse left it outside: an arrow brings it in first.
         c.put(2, 100);
         assert_eq!(c.step_by(53, 0), (0, 0));
