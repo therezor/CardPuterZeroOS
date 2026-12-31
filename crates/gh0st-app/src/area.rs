@@ -3,6 +3,7 @@
 use crate::field::Edit;
 use crate::key::Key;
 use gh0st_core::keys::code;
+use gh0st_core::line;
 use gh0st_ui::font::Font;
 use gh0st_ui::widgets;
 use gh0st_ui::{Canvas, Rect, Theme};
@@ -98,20 +99,18 @@ impl TextArea {
         let Some(i) = self.before() else {
             return Edit::Moved;
         };
-        self.text.remove(i);
+        self.text.replace_range(i..self.caret, "");
         self.caret = i;
         self.changed();
         Edit::Changed
     }
 
     fn before(&self) -> Option<usize> {
-        let (i, _) = self.text[..self.caret].char_indices().next_back()?;
-        Some(i)
+        line::before(&self.text, self.caret)
     }
 
     fn after(&self) -> Option<usize> {
-        let c = self.text[self.caret..].chars().next()?;
-        Some(self.caret + c.len_utf8())
+        line::after(&self.text, self.caret)
     }
 
     /// To `at`, or with none to the start.
@@ -145,10 +144,7 @@ impl TextArea {
             .unwrap_or_else(|| f.measure(&self.text[here..self.caret]));
         self.goal.set(Some(x));
         let s = &self.text[line.clone()];
-        let near = s
-            .char_indices()
-            .map(|(i, _)| i)
-            .chain([s.len()])
+        let near = std::iter::successors(Some(0), |&i| line::after(s, i))
             .min_by_key(|&i| (f.measure(&s[..i]) - x).abs())
             .unwrap_or(0);
         self.caret = line.start + near;
@@ -224,9 +220,8 @@ fn break_lines(f: Font, s: &str, w: i32) -> Vec<Range<usize>> {
         while f.measure(&s[at..end]) > w {
             // How much fits, then back to the last space in it.
             let mut fit = at;
-            for (i, ch) in s[at..end].char_indices() {
-                let next = at + i + ch.len_utf8();
-                if ch != ' ' && f.measure(&s[at..next]) > w {
+            while let Some(next) = line::after(&s[..end], fit) {
+                if &s[fit..next] != " " && f.measure(&s[at..next]) > w {
                     break;
                 }
                 fit = next;
@@ -238,7 +233,7 @@ fn break_lines(f: Font, s: &str, w: i32) -> Vec<Range<usize>> {
                 Some(i) => at + i + 1,
                 None if fit > at => fit,
                 // Not one letter fits: take it anyway.
-                None => at + s[at..].chars().next().map_or(1, char::len_utf8),
+                None => line::after(s, at).unwrap_or(end),
             };
             out.push(at..cut);
             at = cut;
@@ -291,6 +286,20 @@ mod tests {
         assert!(l[0].ends_with(' '));
         let one = "x".repeat(90);
         assert_eq!(drawn(&typed(&one)).concat(), one);
+    }
+
+    #[test]
+    fn an_emoji_is_one_letter_and_never_wraps_apart() {
+        let family = "👨\u{200d}👩\u{200d}👧\u{200d}👦";
+        let mut a = typed(&family.repeat(30));
+        let l = drawn(&a);
+        assert!(l.len() > 1, "{l:?}");
+        assert!(l.iter().all(|l| l.starts_with('👨') && l.ends_with('👦')));
+        a.key(Key::Left);
+        a.key(Key::Backspace);
+        assert_eq!(a.text(), family.repeat(29));
+        a.key(Key::Up);
+        assert_eq!(a.caret() % family.len(), 0);
     }
 
     #[test]

@@ -1142,8 +1142,9 @@ Calls stack down the page. To place things otherwise:
 Text wraps with `gh0st_app::gfx::text::wrap`, the same wrap `ui.text` uses.
 
 Text may hold emoji: every widget and `font.draw` show them as pictures,
-flags, skin tones and joined ones included. A symbol such as ▶ is text until
-U+FE0F follows it. The pictures come from Gh0st OS's `gh0st-emoji` package.
+flags, skin tones and joined ones included. In a field each is one character
+to the caret and Backspace. A symbol such as ▶ is text until U+FE0F follows
+it. The pictures come from Gh0st OS's `gh0st-emoji` package.
 Without it, as on stock, an emoji is a box, and `font.drawable(text)` tells.
 `GH0ST_EMOJI_PACK` names another copy of the file.
 

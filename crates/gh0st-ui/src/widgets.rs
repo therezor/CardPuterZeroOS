@@ -5,6 +5,7 @@
 
 use crate::canvas::Canvas;
 use crate::color::{Color, mix};
+use crate::emoji::units;
 use crate::font::Font;
 use crate::geom::Rect;
 use crate::icon::{self, IconSize};
@@ -1058,8 +1059,8 @@ pub fn caret_window(f: Font, s: &str, caret: usize, w: i32) -> Window {
 /// Where the longest run of `s` from `start` that fits `w` ends.
 fn head_fit(f: Font, s: &str, start: usize, w: i32) -> usize {
     let mut end = start;
-    for (i, ch) in s[start..].char_indices() {
-        let next = start + i + ch.len_utf8();
+    for (i, u) in units(&s[start..]) {
+        let next = start + i + u.len();
         if f.measure(&s[start..next]) > w {
             break;
         }
@@ -2098,7 +2099,8 @@ fn masked_dots(c: &mut Canvas, t: &Theme, r: Rect, text: &str, cursor: Option<us
 /// The longest end of `s` that fits in `w`.
 pub fn tail_fit(f: Font, s: &str, w: i32) -> &str {
     let mut start = s.len();
-    for (i, _) in s.char_indices().rev() {
+    let starts: Vec<usize> = units(s).map(|(i, _)| i).collect();
+    for i in starts.into_iter().rev() {
         if f.measure(&s[i..]) > w {
             break;
         }
@@ -2966,6 +2968,21 @@ mod tests {
             (fits.start, fits.end, fits.lead, fits.trail),
             (0, 3, false, false)
         );
+    }
+
+    #[test]
+    fn a_field_shows_an_emoji_whole() {
+        let f = Theme::new(theme::MINT).f.body;
+        let family = "👨\u{200d}👩\u{200d}👧";
+        let s = family.repeat(20);
+        for w in 60..90 {
+            assert_eq!(tail_fit(f, &s, w).len() % family.len(), 0, "{w}");
+            for at in [0, 6 * family.len(), s.len()] {
+                let win = caret_window(f, &s, at, w);
+                assert_eq!(win.start % family.len(), 0, "{win:?}");
+                assert_eq!(win.end % family.len(), 0, "{win:?}");
+            }
+        }
     }
 
     #[test]
