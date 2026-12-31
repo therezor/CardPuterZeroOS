@@ -37,6 +37,7 @@ GH0ST_VERSION="$(sed -n 's/^version = "\(.*\)"/\1/p' "$SRC/Cargo.toml" | head -1
 BASE_VERSION="0.1+$(stamp_time "${GH0ST_BASE_STAMP:-$SOURCE_DATE_EPOCH}")"
 WIFI_VERSION="1+$(stamp_time "${GH0ST_WIFI_STAMP:-$SOURCE_DATE_EPOCH}")"
 KALI_VERSION="1+$(stamp_time "${GH0ST_KALI_STAMP:-$SOURCE_DATE_EPOCH}")"
+EMOJI_VERSION="1+$(stamp_time "${GH0ST_EMOJI_STAMP:-$SOURCE_DATE_EPOCH}")"
 # The WebKit release's own number: its package is that release repacked.
 WEBKIT_VERSION=$(jq -r '.sources[] | select(.name == "gh0st-webkit") | .version' "$LOCK")
 # Above the Debian version it is built from, below Debian's next one.
@@ -45,7 +46,7 @@ WPA_VERSION="$(jq -r '.sources[] | select(.name == "wpa") | .version' "$LOCK")+g
 # and our own driver's last change. The stamp comes before the M5 hash: a
 # new M5 pin then sorts by when it was pinned, not by its hash.
 PANEL_VERSION="${KVERSION#*:}+gh0st$(stamp_time "${GH0ST_PANEL_STAMP:-$SOURCE_DATE_EPOCH}").m5.${M5COMMIT:0:7}"
-export KVER KVERSION M5COMMIT PANEL_VERSION GH0ST_VERSION BASE_VERSION WIFI_VERSION KALI_VERSION WPA_VERSION WEBKIT_VERSION SOURCE_DATE_EPOCH SRC OS WORK CACHE LOCK
+export KVER KVERSION M5COMMIT PANEL_VERSION GH0ST_VERSION BASE_VERSION WIFI_VERSION KALI_VERSION EMOJI_VERSION WPA_VERSION WEBKIT_VERSION SOURCE_DATE_EPOCH SRC OS WORK CACHE LOCK
 
 log() { printf '\033[1m== %s\033[0m\n' "$*"; }
 die() { printf 'error: %s\n' "$*" >&2; exit 1; }

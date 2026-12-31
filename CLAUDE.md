@@ -148,7 +148,9 @@ are in `docs/hardware-facts.md`.
   our Pages for older engines (`os/build.sh store`).
 - `assets/`: Inter, JetBrains Mono and Terminus (OFL; the Terminus BDFs are
   kept as published), Lucide icons (ISC), our mark, and the terminal's Nerd
-  Font icons (a subset, `assets/fonts/nerd/README.md`).
+  Font icons (a subset, `assets/fonts/nerd/README.md`). Twemoji's emoji
+  pictures (CC BY 4.0) in one file, the `gh0st-emoji` package
+  (`assets/emoji/README.md`, `scripts/build-emoji-pack.py`).
 - `docs/design.md`: the design system. Frame, colour roles, type, the top bar,
   chips over keys 5-8, keys, dialogs, feedback. `crates/gh0st-ui/examples/design.rs`
   renders its pictures.

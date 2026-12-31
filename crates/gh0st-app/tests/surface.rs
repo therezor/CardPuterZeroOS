@@ -62,6 +62,14 @@ fn gfx_theme(t: &gfx::Theme) {
 
 fn gfx_cells() {
     let g: gfx::cells::CellGrid = gfx::cells::CellGrid::sized(0);
+    let _: fn(
+        &gfx::cells::CellGrid,
+        &mut gfx::Canvas,
+        gfx::font::Font,
+        gfx::Rect,
+        &str,
+        gfx::Color,
+    ) = gfx::cells::CellGrid::draw_in;
     let _: gfx::cells::CellGrid = gfx::cells::CellGrid::of(&gfx::theme::TERM_TERMINUS[0]);
 }
 

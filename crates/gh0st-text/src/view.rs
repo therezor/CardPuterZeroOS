@@ -1,7 +1,9 @@
 //! A line's bytes as cells on screen. Tabs stop every [`TAB`] columns, wide
 //! characters take two cells, and a byte that is not UTF-8 shows as one
-//! cell of its own, so every byte can be seen and edited.
+//! cell of its own, so every byte can be seen and edited. An emoji is one
+//! wide character, whatever it is made of.
 
+use gh0st_ui::emoji;
 use unicode_width::UnicodeWidthChar;
 
 pub const TAB: u32 = 4;
@@ -10,6 +12,8 @@ pub const TAB: u32 = 4;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Glyph {
     Char(char),
+    /// An emoji with a picture, of one char or more.
+    Emoji,
     Tab,
     /// A byte that is not part of any UTF-8 character.
     Bad(u8),
@@ -32,13 +36,25 @@ pub struct Cell {
 pub fn cells(line: &[u8]) -> Cells<'_> {
     Cells {
         line,
+        whole: true,
         at: 0,
         col: 0,
     }
 }
 
+/// The cells of a piece of a line, a char each. The piece may start inside
+/// an emoji, or between the halves of a flag, so none is put together.
+pub fn chars(piece: &[u8]) -> Cells<'_> {
+    Cells {
+        whole: false,
+        ..cells(piece)
+    }
+}
+
 pub struct Cells<'a> {
     line: &'a [u8],
+    /// Emoji are put together.
+    whole: bool,
     at: usize,
     col: u32,
 }
@@ -48,10 +64,15 @@ impl Iterator for Cells<'_> {
 
     fn next(&mut self) -> Option<Cell> {
         let rest = self.line.get(self.at..).filter(|r| !r.is_empty())?;
-        let (glyph, len) = decode(rest);
+        let (glyph, len) = if self.whole {
+            decode_whole(rest)
+        } else {
+            decode(rest)
+        };
         let width = match glyph {
             Glyph::Tab => TAB - self.col % TAB,
             Glyph::Char(c) => c.width().unwrap_or(1).clamp(1, 2) as u32,
+            Glyph::Emoji => 2,
             Glyph::Bad(_) | Glyph::Control(_) => 1,
         };
         let cell = Cell {
@@ -67,7 +88,29 @@ impl Iterator for Cells<'_> {
     }
 }
 
-/// The first character of `b` and its length.
+/// Longer than any emoji.
+const EMOJI_MAX: usize = 128;
+
+/// The first character of `b` and its length, an emoji as one.
+fn decode_whole(b: &[u8]) -> (Glyph, usize) {
+    let (glyph, len) = decode(b);
+    let Glyph::Char(ch) = glyph else {
+        return (glyph, len);
+    };
+    // An ASCII char starts one only as a keycap.
+    let plain = ch.is_ascii() && b.get(1).is_none_or(u8::is_ascii);
+    if plain || !emoji::may_start(ch) {
+        return (glyph, len);
+    }
+    let near = &b[..b.len().min(EMOJI_MAX)];
+    let near = near.utf8_chunks().next().map_or("", |c| c.valid());
+    match emoji::picture_len(near) {
+        0 => (glyph, len),
+        n => (Glyph::Emoji, n),
+    }
+}
+
+/// The first char of `b` and its length.
 fn decode(b: &[u8]) -> (Glyph, usize) {
     let c = b[0];
     if c == b'\t' {
@@ -116,25 +159,24 @@ pub fn byte_at(line: &[u8], col: u32) -> usize {
     line.len()
 }
 
-/// Where the character before `byte` starts, stepping over a whole UTF-8
-/// character.
-pub fn prev_char(line: &[u8], byte: usize) -> usize {
-    let mut last = 0;
-    for c in cells(line) {
-        if c.byte >= byte {
-            break;
-        }
-        last = c.byte;
-    }
-    last
+/// Where the character of `cells` before `byte` starts.
+pub fn prev_char(cells: Cells, byte: usize) -> usize {
+    cells
+        .take_while(|c| c.byte < byte)
+        .last()
+        .map_or(0, |c| c.byte)
 }
 
-/// Where the character at `byte` ends.
-pub fn next_char(line: &[u8], byte: usize) -> usize {
-    if byte >= line.len() {
-        return line.len();
-    }
-    byte + decode(&line[byte..]).1
+/// Where the character of `cells` at `byte` ends.
+pub fn next_char(cells: Cells, byte: usize) -> usize {
+    let Some(rest) = cells.line.get(byte..).filter(|r| !r.is_empty()) else {
+        return cells.line.len();
+    };
+    let rest = Cells {
+        line: rest,
+        ..cells
+    };
+    byte + rest.take(1).map(|c| c.len).sum::<usize>()
 }
 
 /// The leading blanks of a line: the indent a new line takes.
@@ -208,8 +250,43 @@ mod tests {
         assert_eq!(byte_at(line, 4), 1);
         assert_eq!(byte_at(line, 5), 2);
         assert_eq!(byte_at(line, 99), 5);
-        assert_eq!(prev_char(line, 4), 2);
-        assert_eq!(next_char(line, 2), 4);
+        assert_eq!(prev_char(cells(line), 4), 2);
+        assert_eq!(next_char(cells(line), 2), 4);
+        assert_eq!(next_char(cells(line), 5), 5);
+    }
+
+    #[test]
+    fn an_emoji_is_one_wide_character() {
+        // A skin tone, a family, a flag, a keycap, a sign asked for as a
+        // picture.
+        for e in ["👍", "👍🏽", "👨‍👩‍👧", "🇺🇦", "1️⃣", "▶️"] {
+            let line = format!("a{e}b");
+            let line = line.as_bytes();
+            let v: Vec<(usize, u32, u32)> = cells(line).map(|c| (c.len, c.col, c.width)).collect();
+            assert_eq!(v, [(1, 0, 1), (e.len(), 1, 2), (1, 3, 1)], "{e}");
+            assert_eq!(next_char(cells(line), 1), 1 + e.len(), "{e}");
+            assert_eq!(prev_char(cells(line), 1 + e.len()), 1, "{e}");
+            // A press on either of its cells is a press on it.
+            assert_eq!([1, 2, 3].map(|c| byte_at(line, c)), [1, 1, 1 + e.len()]);
+        }
+    }
+
+    #[test]
+    fn what_has_no_picture_stays_a_char_a_cell() {
+        let glyphs = |s: &[u8]| cells(s).map(|c| c.glyph).collect::<Vec<_>>();
+        assert_eq!(
+            glyphs("™1".as_bytes()),
+            [Glyph::Char('™'), Glyph::Char('1')]
+        );
+        // Letters that name no country, each to be seen and edited.
+        assert_eq!(glyphs("🇦🇦".as_bytes()).len(), 2);
+        // Bad bytes after an emoji don't undo it.
+        assert_eq!(
+            glyphs(b"\xf0\x9f\x91\x8d\xff"),
+            [Glyph::Emoji, Glyph::Bad(0xff)]
+        );
+        // A piece of a line, which may start between a flag's halves.
+        assert_eq!(chars("🇺🇦".as_bytes()).count(), 2);
     }
 
     #[test]

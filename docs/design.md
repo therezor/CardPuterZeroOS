@@ -173,6 +173,12 @@ then on until its end shows, a pause, and back to the ellipsis. It stops
 there and wakes nothing more. Notes, values and grid tiles keep their
 ellipsis, and nothing slides with animations off.
 
+Emoji are Twemoji's pictures, a little taller than the capitals and centred
+on them. A symbol that Unicode treats as text, such as ™ or ▶, stays text in
+the text's colour unless U+FE0F follows it. Signs Twemoji draws in one dark
+ink, such as a tick, take the text's colour too. In the terminal and Text an
+emoji is scaled to its cells.
+
 ## Icons
 
 [Lucide](https://lucide.dev), baked by `build.rs` from `assets/icons`. To use a

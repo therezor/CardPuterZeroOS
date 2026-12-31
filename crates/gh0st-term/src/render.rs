@@ -277,7 +277,13 @@ fn glyph(
         _ => look.font,
     };
     let old = c.set_clip(rect);
-    font.draw(c, x, y + look.base, text, fg);
+    let at = Rect::new(
+        x,
+        y,
+        if cell.is_wide() { 2 * look.cw } else { look.cw },
+        look.ch,
+    );
+    look.draw_in(c, font, at, text, fg);
     if bold && look.bold.is_none() {
         font.draw(c, x + 1, y + look.base, text, fg);
     }

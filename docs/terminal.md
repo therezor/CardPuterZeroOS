@@ -149,6 +149,9 @@ focus reports, synchronized output (mode 2026), DSR, DA and DECRQM. In
 bracketed paste, Esc is left out of the text, so nothing pasted can end the
 paste early.
 
+Programs count an emoji's width a character at a time, so the terminal draws
+it that way: a skin tone, a joined family or a flag shows as its parts.
+
 Answers to DSR, DA and DECRQM come from a budget: 4 KB at once, then 1 KB
 a second. A program that floods queries and never reads the answers, such
 as `cat` of a file full of them, gets a few, as in xterm.

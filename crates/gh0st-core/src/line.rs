@@ -16,6 +16,38 @@ pub enum Outcome {
     Changed,
 }
 
+/// Whether byte `at` of `s` is inside an emoji of several chars: a flag, a
+/// skin tone, a joined one. No caret stops there and no line breaks there.
+fn inside_emoji(s: &str, at: usize) -> bool {
+    let flag = |c: &char| matches!(c, '\u{1f1e6}'..='\u{1f1ff}');
+    let Some(next) = s[at..].chars().next() else {
+        return false;
+    };
+    let mut back = s[..at].chars().rev();
+    match next {
+        // A joiner, a text or picture sign, a keycap, a skin tone, a tag.
+        '\u{200d}' | '\u{fe0e}' | '\u{fe0f}' | '\u{20e3}' => at > 0,
+        '\u{1f3fb}'..='\u{1f3ff}' | '\u{e0020}'..='\u{e007f}' => at > 0,
+        // Two letters are a flag.
+        c if flag(&c) => back.take_while(flag).count() % 2 == 1,
+        // Some scripts join letters too, and there each is a stop.
+        c => c >= '\u{2190}' && back.next() == Some('\u{200d}'),
+    }
+}
+
+/// Where the character before byte `at` of `s` starts. An emoji counts as
+/// one, whatever it is made of.
+pub fn before(s: &str, at: usize) -> Option<usize> {
+    let mut stops = s[..at].char_indices().rev().map(|(i, _)| i);
+    stops.find(|&i| !inside_emoji(s, i))
+}
+
+/// Where the character at byte `at` of `s` ends, counted as in [`before`].
+pub fn after(s: &str, at: usize) -> Option<usize> {
+    let mut ends = s[at..].char_indices().map(|(i, c)| at + i + c.len_utf8());
+    ends.find(|&i| !inside_emoji(s, i))
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LineEdit {
     text: String,
@@ -123,15 +155,11 @@ impl LineEdit {
     }
 
     fn before(&self) -> Option<usize> {
-        self.text[..self.caret]
-            .char_indices()
-            .next_back()
-            .map(|(i, _)| i)
+        before(&self.text, self.caret)
     }
 
     fn after(&self) -> Option<usize> {
-        let c = self.text[self.caret..].chars().next()?;
-        Some(self.caret + c.len_utf8())
+        after(&self.text, self.caret)
     }
 
     /// Deletes the character before the caret.
@@ -272,6 +300,34 @@ mod tests {
         assert_eq!(l.text(), "a€");
         l.right();
         assert_eq!(l.caret(), 4);
+    }
+
+    #[test]
+    fn an_emoji_is_one_character() {
+        for e in [
+            "👍🏽",
+            "👨\u{200d}👩\u{200d}👧",
+            "🇺🇦",
+            "❤\u{fe0f}",
+            "1\u{fe0f}\u{20e3}",
+            "😀",
+        ] {
+            let mut l = typed(&format!("a{e}b"));
+            l.left();
+            l.left();
+            assert_eq!(l.caret(), 1, "{e}");
+            l.right();
+            assert_eq!(l.caret(), 1 + e.len(), "{e}");
+            assert!(l.backspace());
+            assert_eq!(l.text(), "ab", "{e}");
+        }
+        let mut l = typed("🇺🇦🇬🇧🇵🇱");
+        l.backspace();
+        l.left();
+        assert_eq!((l.text(), l.caret()), ("🇺🇦🇬🇧", 8), "flags in a row");
+        let mut l = typed("क्\u{200d}ष");
+        l.left();
+        assert_eq!(l.caret(), "क्\u{200d}".len(), "joined letters are stops");
     }
 
     #[test]

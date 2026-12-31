@@ -1141,6 +1141,13 @@ Calls stack down the page. To place things otherwise:
 
 Text wraps with `gh0st_app::gfx::text::wrap`, the same wrap `ui.text` uses.
 
+Text may hold emoji: every widget and `font.draw` show them as pictures,
+flags, skin tones and joined ones included. In a field each is one character
+to the caret and Backspace. A symbol such as ▶ is text until U+FE0F follows
+it. The pictures come from Gh0st OS's `gh0st-emoji` package.
+Without it, as on stock, an emoji is a box, and `font.drawable(text)` tells.
+`GH0ST_EMOJI_PACK` names another copy of the file.
+
 For anything else, draw pixels yourself. `ui.area()` is the page's rect in
 screen coordinates, `ui.column()` where text starts and how wide it wraps, `ui.canvas()` is clipped to it, and `ui.theme()` has the
 palette and fonts. `gh0st_app::gfx` has what a page draws with:
@@ -1283,7 +1290,8 @@ A page of monospaced text, as Text and the terminal draw, sets it in
 Terminus, the face both use: the cell's width and height, its baseline,
 the regular, bold and icon faces. `fit(w, h)` is the columns and rows that
 fit a rect, `cell(x, y, col, row)` a cell's rect, and `at(x, y, px, py)`
-the cell under a point, for a pointer press. A bigger screen fits more
+the cell under a point, for a pointer press. `draw_in(c, font, cell, s,
+color)` draws a char in its cell, or an emoji scaled to it. A bigger screen fits more
 cells, never bigger ones. Text runs to the page's edge, so leave
 `theme().m.scrollbar_w` on the right for `widgets::scrollbar`, the scroll
 mark every list draws.

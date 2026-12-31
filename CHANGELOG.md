@@ -28,6 +28,9 @@
 - 🎬 **Films play smoothly in Media.** Many 720p files said "Too heavy to play
   smoothly here". The video chip now decodes them, on less battery. Thanks to
   [@jose1711](https://github.com/jose1711).
+- 😀 **Emoji show in colour** in messages, names, notifications and Text, flags
+  and skin tones too. They were empty boxes before. Thanks to
+  [@jmas](https://github.com/jmas).
 
 ## v0.7.2 beta
 

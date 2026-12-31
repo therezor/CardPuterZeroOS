@@ -203,6 +203,25 @@ fn enter_after_an_open_bracket_indents_and_puts_the_closer_below() {
 }
 
 #[test]
+fn backspace_takes_a_whole_emoji_but_a_char_of_one_in_a_long_line() {
+    let p = temp("emoji.txt", "a👍🏽👨‍👩‍👧\n".as_bytes());
+    let mut d = editing(&p);
+    d.keys("ctrl+e\nbackspace\nctrl+s");
+    d.wait(100);
+    assert_eq!(std::fs::read(&p).unwrap(), "a👍🏽\n".as_bytes());
+    d.keys("backspace\nbackspace\nctrl+s");
+    d.wait(100);
+    assert_eq!(std::fs::read(&p).unwrap(), b"\n");
+    // Read from its middle, where a flag's halves can't be told apart.
+    let long = "x".repeat(20 << 10);
+    let p = temp("emoji-long.txt", format!("{long}🇺🇦\n").as_bytes());
+    let mut d = editing(&p);
+    d.keys("ctrl+e\nbackspace\nctrl+s");
+    d.wait(100);
+    assert_eq!(std::fs::read(&p).unwrap(), format!("{long}🇺\n").as_bytes());
+}
+
+#[test]
 fn a_closer_on_a_blank_line_steps_back_one_indent() {
     let p = temp("dedent.rs", b"fn a() {\n    x;\n");
     let mut d = editing(&p);

@@ -1,5 +1,6 @@
 //! Word wrap, one copy for every program.
 
+use crate::emoji::{Unit, units};
 use crate::font::Font;
 
 /// Greedy word wrap of `s` in `f` to `w` pixels. Each `\n` starts a
@@ -59,12 +60,16 @@ pub fn fold(f: Font, s: &str, w: i32) -> Vec<String> {
     // Where this line starts, and the last place it may break.
     let (mut start, mut brk) = (0, 0);
     let (mut prev, mut wide) = (' ', 0);
-    for (i, ch) in s.char_indices() {
+    for (i, u) in units(s) {
+        let ch = match u {
+            Unit::Char(ch) => ch,
+            Unit::Emoji(_) => EMOJI,
+        };
         if may_break(prev, ch) {
             brk = i;
         }
         prev = ch;
-        let adv = f.advance(ch);
+        let adv = f.advance(u);
         wide += adv;
         if ch.is_whitespace() {
             continue;
@@ -76,7 +81,7 @@ pub fn fold(f: Font, s: &str, w: i32) -> Vec<String> {
             }
             lines.push(s[start..at].trim_end().to_string());
             start = at;
-            wide = s[start..i].chars().map(|c| f.advance(c)).sum::<u32>() + adv;
+            wide = units(&s[start..i]).map(|(_, u)| f.advance(u)).sum::<u32>() + adv;
         }
     }
     if start < s.len() {
@@ -85,13 +90,17 @@ pub fn fold(f: Font, s: &str, w: i32) -> Vec<String> {
     lines
 }
 
+/// Stands for any emoji in [`may_break`]: a line breaks between two, as it
+/// does between CJK characters.
+const EMOJI: char = '\u{1f600}';
+
 /// Whether a line may end after `a` and the next start with `b`.
 fn may_break(a: char, b: char) -> bool {
     if a.is_whitespace() || b.is_whitespace() {
         return a.is_whitespace() && !b.is_whitespace();
     }
     // Korean isn't here: it puts spaces between words.
-    let cjk = |c: char| matches!(c as u32, 0x2E80..=0x9FFF | 0xF900..=0xFAFF | 0xFF00..=0xFFEF | 0x20000..=0x3FFFF);
+    let cjk = |c: char| matches!(c as u32, 0x2E80..=0x9FFF | 0xF900..=0xFAFF | 0xFF00..=0xFFEF | 0x1F600 | 0x20000..=0x3FFFF);
     const CLOSES: &str = "，。、！？：；）」』】》〉”’…·ー,.!?:;)]}%";
     const OPENS: &str = "（「『【《〈“‘([{";
     (cjk(a) || cjk(b)) && !CLOSES.contains(b) && !OPENS.contains(a)

@@ -180,6 +180,7 @@ installed.
 | `gh0st-no-initramfs` | Provides `linux-initramfs-tool`: the kernel has ext4 and the SD driver built in |
 | `gh0st-panel-modules` | The 15 M5 drivers and our panel driver, overlays, udev rules, firmware files, keymap, `fb_load` (the fallback if the splash fails), M5's `start.elf` and `fixup.dat`, the firmware's splash |
 | `gh0st`, `gh0st-term` | Our binaries, `.desktop` files, polkit files, the `gh0st.service` user unit, `gh0st-setup.service`, the boot splash's drop-in for `fb_load.service` |
+| `gh0st-emoji` | The emoji pictures the shell and SDK apps draw (`assets/emoji/README.md`), apart so a `gh0st` update doesn't download them again |
 | `gh0st-camera` | Camera and its libcamera helper, `gh0st-camd`, built against the pinned libcamera |
 | `gh0st-media` | Media and its decoding helper, `gh0st-mediad` |
 | `gh0st-kali` | Not in the image. The manifest of the Kali rootfs `gh0st kali install` downloads, and Kali's tile (`docs/kali.md`) |

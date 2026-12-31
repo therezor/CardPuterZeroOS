@@ -140,6 +140,14 @@ scp -q "$base/share/wireplumber/scripts/gh0st-nomic.lua" \
 scp -q "$base/share/pipewire/pipewire-pulse.conf.d/50-gh0st-nomic.conf" "$host:/tmp/gh0st-nomic-pulse.conf"
 scp -q "$base/lib/systemd/user/pipewire-pulse.socket.d/gh0st.conf" "$host:/tmp/gh0st-pulse-socket.conf"
 scp -q "$root/os/packages/gh0st/root/usr/lib/systemd/user/gh0st.service" "$host:/tmp/"
+# 4 MB that seldom change: sent only when the device's copy differs.
+emoji=$root/assets/emoji/twemoji.pack
+if ! ssh "$host" "echo '$(shasum -a 256 "$emoji" | cut -d' ' -f1)  /usr/share/gh0st/emoji/twemoji.pack' |
+    sha256sum -c --status" 2>/dev/null; then
+    scp -q "$emoji" "$host:/tmp/"
+    remote 'sudo install -D -m 644 /tmp/twemoji.pack /usr/share/gh0st/emoji/twemoji.pack
+        rm -f /tmp/twemoji.pack'
+fi
 remote 'set -e
     sudo install -m 755 /tmp/gh0st /usr/bin/gh0st
     sudo install -m 755 /tmp/gh0st-settings /usr/bin/gh0st-settings
