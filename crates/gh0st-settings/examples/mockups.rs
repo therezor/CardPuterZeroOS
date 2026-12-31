@@ -557,6 +557,21 @@ fn scenes(palette: theme::Palette, all: bool) -> Vec<(&'static str, Canvas)> {
                         }),
                     ),
                 ),
+                (
+                    "wifi-code",
+                    scene(
+                        &t,
+                        &st,
+                        PageId::Wifi,
+                        2,
+                        Some(Dialog::Confirm {
+                            title: "Join \u{201c}Office-5G\u{201d}?".into(),
+                            line: "WPA2, replaces the saved one".into(),
+                            yes: "join",
+                            no: "cancel",
+                        }),
+                    ),
+                ),
                 ("network", s(PageId::Network, 0)),
                 ("network-details", s(PageId::NetInfo, 0)),
                 ("network-details-end", s(PageId::NetInfo, 20)),

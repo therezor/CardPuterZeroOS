@@ -104,3 +104,5 @@ jobs:
       # app in front parked and brought back, the dark, a portal open.
       - name: Shell and keyring
         run: GH0ST=target/debug/gh0st dbus-run-session -- crates/gh0st/tests/keyring_sim.sh
+      - name: Shell and links
+        run: GH0ST=target/debug/gh0st dbus-run-session -- crates/gh0st/tests/links_sim.sh

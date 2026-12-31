@@ -12,7 +12,7 @@ which the device has none of.
 | Interface | Version | What it does |
 |---|---|---|
 | `FileChooser` | 4 | `OpenFile`, `SaveFile`, `SaveFiles`, through Files as the chooser |
-| `OpenURI` | 5 | `OpenFile` and `OpenDirectory` by fd, `OpenURI` for `file://`, `http://` and `https://` |
+| `OpenURI` | 5 | `OpenFile` and `OpenDirectory` by fd, `OpenURI` for `file://`, `http://`, `https://` and `wifi:` |
 | `Notification` | 2 | `AddNotification` and `RemoveNotification`: a notice, its buttons as chips |
 | `Settings` | 2 | The look: light or dark, the accent, reduced motion |
 | `Inhibit` | 3 | Keeps the screen on; `CreateMonitor` reports the session |
@@ -79,11 +79,32 @@ Cancel on 5, or Esc where the chooser opened, answers `1`.
 - An `http://` or `https://` address opens in the app that declares
   `x-scheme-handler/https` in `MimeType=`, the Browser. The app gets the
   address where a file's path would be: in place of `%u`, or over the link.
+- `wifi:`, the text of a Wi-Fi QR code, goes to Settings, which asks the
+  user before it joins (below).
 - Other schemes are refused with `InvalidArgs`, and so is a web address when
   no app takes one. `SchemeSupported` says which.
 - An address can carry data out of an app the user keeps off the network.
   Only the app in front may ask, and the Browser comes up as it does.
 - `gh0st open <path or address>` calls `OpenURI` from the terminal.
+
+### Wi-Fi codes
+
+- The code is checked first: one that is no use (WEP, a company network, a
+  bad password) is refused with `InvalidArgs` and the reason.
+- The password stays off command lines and the shell link. The shell hears
+  the request's id alone and starts `gh0st-settings --wifi <id>` over the
+  asking app, as it starts the file chooser. Settings gets the code with
+  `org.gh0st.Portal.Take`, which only that process may call.
+- Settings shows the network's name, its security and whether it replaces a
+  saved one, and joins after the user's yes. An Enter in the first 600 ms
+  doesn't count: it was meant for the app below.
+- The new profile is in memory alone until it joins. Then it is saved, and
+  the saved ones the question spoke of go. A company network's profile
+  never does.
+- A network out of range, or any while the hotspot is on, can be saved for
+  later. It goes beside a saved one: nobody knows yet that it works.
+- It answers `0` once the network is joined or saved, `1` if the user left.
+- Any app may hand a code over: Camera does with the ones it scans.
 
 ## Notification
 

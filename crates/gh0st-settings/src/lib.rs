@@ -5,6 +5,8 @@
 
 pub mod app;
 pub mod bluez;
+pub mod join;
 pub mod model;
+pub mod nm;
 pub mod setup;
 pub mod wallpaper;

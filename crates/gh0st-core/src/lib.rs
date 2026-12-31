@@ -59,3 +59,4 @@ pub mod unsandboxed;
 pub mod update;
 pub mod uri;
 pub mod usage;
+pub mod wifi_code;

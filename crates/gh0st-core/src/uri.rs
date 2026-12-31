@@ -73,6 +73,35 @@ pub fn is_web(s: &OsStr) -> bool {
     first.is_some_and(|b| *b != b'/') && s.as_bytes().iter().all(clean)
 }
 
+/// Longest web address taken: it travels the shell link and an argv.
+pub const MAX_WEB: usize = 2048;
+
+/// The scheme of `uri`, lower case. None when it has none.
+pub fn scheme(uri: &str) -> Option<String> {
+    let (s, _) = uri.split_once(':')?;
+    let mut b = s.bytes();
+    (b.next()?.is_ascii_alphabetic()
+        && b.all(|c| c.is_ascii_alphanumeric() || matches!(c, b'+' | b'-' | b'.')))
+    .then(|| s.to_ascii_lowercase())
+}
+
+/// The host of an `http://` or `https://` address, with its port. None for
+/// anything else, or for an address that could show one site and open
+/// another: one with a user name before the host, or with odd characters.
+pub fn web_host(uri: &str) -> Option<&str> {
+    if !matches!(scheme(uri)?.as_str(), "http" | "https")
+        || uri.len() > MAX_WEB
+        || !uri.bytes().all(|b| b.is_ascii_graphic() && b != b'\\')
+    {
+        return None;
+    }
+    // Right after the scheme: a browser reads `http:a.test://b.test` as a.test.
+    let rest = uri.split_once(':')?.1.strip_prefix("//")?;
+    let host = rest.split(['/', '?', '#']).next()?;
+    let plain = |b: u8| b.is_ascii_alphanumeric() || b"-._:[]".contains(&b);
+    (!host.is_empty() && !host.starts_with(':') && host.bytes().all(plain)).then_some(host)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -94,6 +123,33 @@ mod tests {
         ] {
             assert_eq!(is_web(s.as_ref()), web, "{s}");
         }
+    }
+
+    #[test]
+    fn a_web_address_has_one_plain_host() {
+        assert_eq!(web_host("https://example.com/a?b#c"), Some("example.com"));
+        assert_eq!(web_host("HTTP://10.0.0.1:8080"), Some("10.0.0.1:8080"));
+        assert_eq!(web_host("http://[::1]:80/"), Some("[::1]:80"));
+        for no in [
+            "file:///etc/passwd",
+            "javascript:alert(1)",
+            "https://",
+            "https:example.com",
+            "https://bank.com@evil.test/x",
+            "http:evil.test://bank.com/",
+            "https://bank.com%2eevil.test/",
+            "https://a b",
+            "https://a\nb",
+            "https://evil.test\\@bank.com",
+            "http://:80/",
+            "example.com",
+            "",
+        ] {
+            assert_eq!(web_host(no), None, "{no}");
+        }
+        assert_eq!(web_host(&format!("http://a/{}", "x".repeat(MAX_WEB))), None);
+        assert_eq!(scheme("WIFI:S:a;;").as_deref(), Some("wifi"));
+        assert_eq!(scheme("a b:c"), None);
     }
 
     #[test]

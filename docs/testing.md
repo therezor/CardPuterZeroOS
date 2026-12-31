@@ -28,7 +28,7 @@ cargo test --workspace
 | Store registry | `gh0st_core::registry`, `crates/gh0st/tests/store_sim.rs` | the engine reads the same fixture registry as CI does, mangled registries never panic, and a bad list changes nothing |
 | Sandbox | `crates/gh0st-core/tests/sandbox_run.rs` | an app in a real bwrap keeps its files and reaches no secret, start file, process or network; runs where bwrap and user namespaces work (CI sets the sysctl Ubuntu's AppArmor needs) |
 | Browser | `crates/gh0st-browser/examples/live.rs`, `make -C crates/gh0st-browser/webd check` | the real helper on our WebKit over local pages, and its painting; run by hand in a container |
-| Compat suites | `crates/gh0st-keyringd/tests/compat.sh`, `crates/gh0st-session/tests/compat.sh`, `crates/gh0st/tests/keyring_sim.sh` | real D-Bus clients against our session services on a private bus, and the shell with both daemons |
+| Compat suites | `crates/gh0st-keyringd/tests/compat.sh`, `crates/gh0st-session/tests/compat.sh`, `crates/gh0st/tests/keyring_sim.sh`, `crates/gh0st/tests/links_sim.sh` | real D-Bus clients against our session services on a private bus, and the shell with both daemons |
 | Device | `scripts/measure.sh` | PSS, wakeups and CPU at idle, before a release; `boot` gives the last boot, from the kernel to the shell's first frame |
 
 ## Sim scripts

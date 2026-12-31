@@ -345,7 +345,9 @@ impl Session {
         };
         let (who, pid, awake) = self.caller(&sender);
         let path = m.path.as_deref().unwrap_or("");
-        let clip = path == clipboard::PATH;
+        // What was copied, or an address with a password in it. Whoever
+        // needs the text keeps a copy.
+        let secret = path == clipboard::PATH || m.interface.as_deref() == Some(portal::OPEN_URI);
         let mut reply = if path == portal::OURS_PATH {
             // The shell names the chooser it started before the chooser can
             // ask: read what it said first.
@@ -387,8 +389,7 @@ impl Session {
         } else {
             Message::error(&m, bus::err::UNKNOWN_OBJECT, "no such object")
         };
-        if clip {
-            // What was copied: the clipboard keeps its own copy.
+        if secret {
             m.wipe();
         }
         if m.no_reply() {
@@ -471,10 +472,14 @@ impl Session {
         if self.link.is_some() {
             return;
         }
-        // Or the real chooser, run as the shell would, under --sim with
-        // keys from GH0ST_PORTAL_KEYS.
-        if let (Some(exe), Some(keys), Some(["pick", id, _])) = (
-            std::env::var_os("GH0ST_PORTAL_CHOOSER"),
+        // Or the real chooser, and the real Settings for a Wi-Fi code, run as
+        // the shell would, under --sim with keys from GH0ST_PORTAL_KEYS.
+        let (var, flag) = match f.first().map(String::as_str) {
+            Some("wifi") => ("GH0ST_PORTAL_WIFI", "--wifi"),
+            _ => ("GH0ST_PORTAL_CHOOSER", "--pick"),
+        };
+        if let (Some(exe), Some(keys), Some(["pick" | "wifi", id, _])) = (
+            std::env::var_os(var),
             std::env::var_os("GH0ST_PORTAL_KEYS"),
             f.iter().map(String::as_str).collect::<Vec<_>>().get(..3),
         ) {
@@ -482,7 +487,7 @@ impl Session {
             let _ = std::fs::create_dir_all(&frames);
             let child = std::fs::File::open(&keys).and_then(|k| {
                 std::process::Command::new(&exe)
-                    .args(["--pick", id, "--sim"])
+                    .args([flag, id, "--sim"])
                     .arg(&frames)
                     .stdin(k)
                     .spawn()

@@ -4,6 +4,7 @@
 //! time it takes the screen back, so home follows what changed here.
 
 use crate::bluez::{Ask as BtAsk, Bluez, Event as BtEvent, Op};
+use crate::join::{Joining, Look};
 use crate::model::pages::{
     self, APP_ICONS, AppRow, DARK_TIMES, DARK_WIFI, LOCK_AFTERS, Logs, State as PageState,
 };
@@ -46,6 +47,10 @@ pub const ROOT_ALWAYS_WARNING: &str = "It gets root whenever it likes, and never
 enum Ask {
     Confirm(Command),
     WifiPassword(String),
+    /// Join the network of the Wi-Fi code handed over.
+    CodeJoin,
+    /// It isn't in range: save it all the same.
+    CodeSave,
     SharePassword(String),
     HiddenName,
     HiddenPassword(String),
@@ -158,6 +163,12 @@ enum NetJob {
         known: bool,
         gave_password: bool,
     },
+    /// Wi-Fi comes on for the code's network.
+    CodeRadio,
+    /// Is the code's network in range, and what security it takes.
+    CodeLook,
+    /// The code's new profile coming up.
+    CodeUp,
     Forget(String),
     /// Where sound can play.
     Outputs,
@@ -264,6 +275,18 @@ pub struct Settings {
     picking: Option<(Setting, usize)>,
     /// The place picked there, while it is applied.
     pick_to: Option<usize>,
+    /// The network of a Wi-Fi code, when Settings runs only to join it.
+    code: Option<Handed>,
+}
+
+/// A Wi-Fi code the portal handed over, and what to call once it is used.
+struct Handed {
+    join: Joining,
+    done: Box<dyn FnMut()>,
+    /// The question is new: Enter doesn't count until this fires.
+    arming: Option<Timer>,
+    /// It is used: Settings closes when this fires.
+    closing: Option<Timer>,
 }
 
 impl Settings {
@@ -298,6 +321,7 @@ impl Settings {
             bt_watch: None,
             bt_scan: None,
             bt_conn: None,
+            code: None,
         }
     }
 
@@ -338,6 +362,25 @@ impl Settings {
         s
     }
 
+    /// Settings to ask about one Wi-Fi code and join its network, over the
+    /// app that read it: `app` names it in the top bar. `done` is called
+    /// once the network is joined or saved. It closes either way.
+    pub fn for_code(join: Joining, app: String, done: Box<dyn FnMut()>) -> Settings {
+        let mut s = Settings::embedded(Embed {
+            page: PageId::Wifi,
+            label: app,
+            skip: false,
+            done: false,
+        });
+        s.code = Some(Handed {
+            join,
+            done,
+            arming: None,
+            closing: None,
+        });
+        s
+    }
+
     /// The Country page closed: its query goes with it.
     fn leave_search(&mut self) {
         self.search.cancel();
@@ -366,6 +409,9 @@ impl Settings {
                     | NetJob::BtUnblock
                     | NetJob::BtBlock
                     | NetJob::Join { .. }
+                    | NetJob::CodeRadio
+                    | NetJob::CodeLook
+                    | NetJob::CodeUp
                     | NetJob::Forget(_)
             )
         })
@@ -1684,6 +1730,14 @@ impl Settings {
                 ];
                 self.connect(cx, &ssid, &argv, false, Some(&mut text));
             }
+            Ask::CodeJoin => self.code_radio(cx),
+            Ask::CodeSave => {
+                let Some(h) = &mut self.code else {
+                    return;
+                };
+                let end = h.join.save().map(|()| "Saved");
+                self.code_end(cx, end);
+            }
             Ask::HiddenName if !text.is_empty() => self.ask(
                 Dialog::Text {
                     title: format!("Join \u{201c}{text}\u{201d}"),
@@ -2436,19 +2490,10 @@ impl Settings {
         self.run(cx, NetJob::Radio, &["nmcli", "-t", "-f", "WIFI", "radio"]);
         let profiles = ["nmcli", "-t", "-f", "NAME,TYPE", "connection", "show"];
         self.run(cx, NetJob::Profiles, &profiles);
-        let list = "nmcli -t -f IN-USE,SIGNAL,SECURITY,SSID device wifi list --rescan";
         if rescan {
-            // The built-in radio switched on a moment ago reads unavailable
-            // for a few seconds, and nmcli won't scan it then: wait, 10 s at
-            // most. Only wlan0: a USB adapter left unavailable must not hold
-            // every scan up.
-            let script = format!(
-                "i=0; while [ $i -lt 20 ] && nmcli -t -f DEVICE,STATE device | \
-                 grep -qx wlan0:unavailable; do sleep 0.5; i=$((i + 1)); done; exec {list} yes"
-            );
-            self.run(cx, NetJob::List, &["sh", "-c", &script]);
+            self.run(cx, NetJob::List, &["sh", "-c", &rescan_script()]);
         } else {
-            let argv: Vec<&str> = list.split(' ').chain(["no"]).collect();
+            let argv: Vec<&str> = WIFI_LIST.split(' ').chain(["no"]).collect();
             self.run(cx, NetJob::List, &argv);
         }
         let devices = [
@@ -2520,6 +2565,114 @@ impl Settings {
         } else {
             let argv = ["nmcli", "--wait", "45", "device", "wifi", "connect", &ssid];
             self.connect(cx, &ssid, &argv, false, None);
+        }
+    }
+
+    /// Asks about the code's network.
+    fn code_ask(&mut self) {
+        let Some(h) = &mut self.code else {
+            return;
+        };
+        let (title, line) = h.join.question();
+        if self.state.hotspot.on {
+            // The one radio is taken, and phones may be on it.
+            let title = "The hotspot is on".to_string();
+            return self.code_save(title, "to join once it is off");
+        }
+        self.ask(
+            Dialog::Confirm {
+                title,
+                line,
+                yes: "join",
+                no: "cancel",
+            },
+            Ask::CodeJoin,
+        );
+    }
+
+    /// The network can't be joined now: offers to save it.
+    fn code_save(&mut self, title: String, when: &str) {
+        let Some(h) = &self.code else {
+            return;
+        };
+        self.ask(
+            Dialog::Confirm {
+                title,
+                line: format!("Save \u{201c}{}\u{201d} {when}?", h.join.name()),
+                yes: "save",
+                no: "cancel",
+            },
+            Ask::CodeSave,
+        );
+    }
+
+    /// The user said yes to the code. The radio first: the user may not
+    /// know it is off, and a network can't be looked for without it.
+    fn code_radio(&mut self, cx: &mut Cx) {
+        self.run(cx, NetJob::CodeRadio, &["nmcli", "radio", "wifi", "on"]);
+    }
+
+    /// Looks whether the code's network is here. A hidden one is in no list.
+    fn code_look(&mut self, cx: &mut Cx) {
+        let Some(h) = &self.code else {
+            return;
+        };
+        if h.join.hidden() {
+            return self.code_up(cx);
+        }
+        let name = h.join.name();
+        cx.toast(&format!("Looking for {name}\u{2026}"));
+        self.run(cx, NetJob::CodeLook, &["sh", "-c", &rescan_script()]);
+        self.state.wifi_busy = Some(name);
+        self.refresh(cx);
+    }
+
+    /// Saves the code's network and brings it up. A profile saved before
+    /// goes only once the new one works.
+    fn code_up(&mut self, cx: &mut Cx) {
+        let Some(h) = &mut self.code else {
+            return;
+        };
+        if let Err(why) = h.join.add() {
+            return self.code_end(cx, Err(why));
+        }
+        let (name, path) = (h.join.name(), h.join.path().to_string());
+        cx.toast(&format!("Joining {name}\u{2026}"));
+        let argv = ["nmcli", "--wait", "45", "connection", "up", "path", &path];
+        self.run(cx, NetJob::CodeUp, &argv);
+        self.state.wifi_busy = Some(name);
+        self.refresh(cx);
+    }
+
+    /// The code is used: says so, and soon goes back to the app that read
+    /// it. Or it can't be: says why, and offers another try.
+    fn code_end(&mut self, cx: &mut Cx, end: Result<&str, String>) {
+        let Some(h) = &mut self.code else {
+            return;
+        };
+        let name = h.join.name();
+        match end {
+            Ok(word) => {
+                match h.join.done() {
+                    Ok(()) => cx.toast(&format!("{word} {name}")),
+                    Err(why) => cx.toast_tone(Tone::Warning, &format!("Joined, not saved: {why}")),
+                }
+                (h.done)();
+                h.closing = Some(cx.after(CODE_CLOSE_MS));
+                self.query_net(cx, false);
+            }
+            Err(why) => {
+                h.join.undo();
+                self.ask(
+                    Dialog::Confirm {
+                        title: format!("Couldn't join \u{201c}{name}\u{201d}"),
+                        line: why,
+                        yes: "try again",
+                        no: "cancel",
+                    },
+                    Ask::CodeJoin,
+                );
+            }
         }
     }
 
@@ -2598,6 +2751,30 @@ impl Settings {
                     fail(cx, &net::failure(&out, *gave_password));
                 }
                 requery = true;
+            }
+            NetJob::CodeRadio => self.code_look(cx),
+            NetJob::CodeLook => {
+                self.state.wifi_busy = None;
+                let Some(h) = &mut self.code else {
+                    return;
+                };
+                match h.join.looked(&out) {
+                    Look::Here => self.code_up(cx),
+                    Look::Active => self.code_end(cx, Ok("Already on")),
+                    Look::Away => {
+                        let title = format!("\u{201c}{}\u{201d} isn't in range", h.join.name());
+                        self.code_save(title, "to join when it is");
+                    }
+                }
+            }
+            NetJob::CodeUp => {
+                self.state.wifi_busy = None;
+                let end = if ok {
+                    Ok("Connected to")
+                } else {
+                    Err(net::failure(&out, true))
+                };
+                self.code_end(cx, end);
             }
             NetJob::Forget(ssid) => {
                 said(
@@ -2939,6 +3116,13 @@ impl Page for Settings {
         }
     }
 
+    /// Closed halfway through a join: its profile was never proven.
+    fn stop(&mut self, _: &mut Cx) {
+        if let Some(h) = &mut self.code {
+            h.join.undo();
+        }
+    }
+
     fn icon(&self) -> &str {
         model::icon(&self.top().0)
     }
@@ -3119,6 +3303,13 @@ impl Page for Settings {
                 self.query_sys(cx);
                 self.query_volume(cx);
             }
+            Some(PageId::Wifi) if self.code.is_some() => {
+                self.query_net(cx, false);
+                if let Some(h) = &mut self.code {
+                    h.arming = Some(cx.after(CODE_ARM_MS));
+                }
+                self.code_ask();
+            }
             Some(PageId::Wifi) => {
                 let argv = ["pkexec", HELPER, "rfkill", "wlan", "on"];
                 self.run(cx, NetJob::WifiUnblock, &argv);
@@ -3155,6 +3346,14 @@ impl Page for Settings {
             && let Some(b) = self.bt.as_mut()
         {
             b.answer(false);
+        }
+        // No to the code: back to the app that read it. `stop` forgets it.
+        if matches!(ask, Ask::CodeJoin | Ask::CodeSave) && !matches!(answer, Answer::Yes(_)) {
+            return cx.done();
+        }
+        if self.code.as_ref().is_some_and(|h| h.arming.is_some()) {
+            self.code_ask();
+            return self.flush(cx);
         }
         if let Answer::Yes(text) = answer {
             self.answering = Some(d);
@@ -3239,6 +3438,15 @@ impl Page for Settings {
     }
 
     fn timer(&mut self, timer: Timer, cx: &mut Cx) {
+        if let Some(h) = &mut self.code {
+            if h.arming == Some(timer) {
+                h.arming = None;
+                return;
+            }
+            if h.closing == Some(timer) {
+                return cx.done();
+            }
+        }
         if self.bt_scan == Some(timer) {
             self.bt_scan = None;
             if let Some(name) = self.bt.as_mut().and_then(Bluez::end_scan) {
@@ -3390,6 +3598,27 @@ const NET_INFO: u32 = 91;
 
 /// A pick from a choice's full list.
 const PICK: u32 = 92;
+
+/// The question about a code comes up over another app: an Enter meant for
+/// that one must not answer it. As the shell's own questions.
+const CODE_ARM_MS: u64 = 600;
+/// How long "Connected" stays before Settings goes back to the app that
+/// read the Wi-Fi code.
+const CODE_CLOSE_MS: u64 = 1500;
+
+/// The networks in range. `yes` or `no` after it: whether to scan first.
+const WIFI_LIST: &str = "nmcli -t -f IN-USE,SIGNAL,SECURITY,SSID device wifi list --rescan";
+
+/// [`WIFI_LIST`] after a scan. The built-in radio switched on a moment ago
+/// reads unavailable for a few seconds, and nmcli won't scan it then: wait,
+/// 10 s at most. Only wlan0: a USB adapter left unavailable must not hold
+/// every scan up.
+fn rescan_script() -> String {
+    format!(
+        "i=0; while [ $i -lt 20 ] && nmcli -t -f DEVICE,STATE device | \
+         grep -qx wlan0:unavailable; do sleep 0.5; i=$((i + 1)); done; exec {WIFI_LIST} yes"
+    )
+}
 
 /// NetworkManager's config files' text, in the order it reads them.
 fn nm_files() -> Vec<String> {
