@@ -20,6 +20,9 @@
   was wrong. WPA2/WPA3 now offers both, not WPA2 alone, and the device uses
   WPA3 on home networks that have both. Thanks to
   [@jose1711](https://github.com/jose1711).
+- 🎬 **Films play smoothly in Media.** Many 720p files said "Too heavy to play
+  smoothly here". The video chip now decodes them, on less battery. Thanks to
+  [@jose1711](https://github.com/jose1711).
 
 ## v0.7.2 beta
 

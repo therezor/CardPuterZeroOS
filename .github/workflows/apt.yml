@@ -11,7 +11,7 @@ on:
   push:
     branches: [dev]
     tags: ['v*']
-    paths: [crates/**, assets/**, packaging/**, os/**, Cargo.toml, Cargo.lock, .github/workflows/apt.yml]
+    paths: [crates/**, native/**, assets/**, packaging/**, os/**, Cargo.toml, Cargo.lock, .github/workflows/apt.yml]
   schedule:
     - cron: '17 4 * * *'
   workflow_dispatch:
