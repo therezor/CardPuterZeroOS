@@ -236,3 +236,32 @@ fn the_grid_keeps_its_rows_as_the_detail_changes() {
     step(&mut d, "enter\nesc");
     assert_eq!(cells(&mut d).len(), on_folder, "once probed");
 }
+
+#[test]
+fn a_press_on_a_bare_video_only_brings_the_controls_back() {
+    let h = home("bare", 0);
+    let film = h.join("Pictures/walk.mp4");
+    std::fs::write(&film, b"x").unwrap();
+    let mut d = Driver::new(Media::with(Source::Fake, h, Some(film)));
+    d.pump(300);
+    d.frame();
+    step(&mut d, "enter");
+    let find = |d: &mut Driver| {
+        d.frame();
+        let bar = d.hits().into_iter().find(|h| matches!(h.1, Target::Raw(_)));
+        bar.map(|h| h.0)
+    };
+    let bar = find(&mut d).expect("the bar shows");
+    d.wait(3500);
+    assert!(find(&mut d).is_none(), "gone");
+    let (x, y) = (bar.x + bar.w * 3 / 4, bar.y + bar.h / 2);
+    d.click(bar.x + bar.w * 4 / 5, y).pump(100);
+    assert!(find(&mut d).is_some(), "back");
+    assert_ne!(d.frame().get(x, y), MINT.accent, "with no seek");
+    // A drag outlasts their time.
+    d.press(bar.x + 1, y)
+        .move_to(bar.x + bar.w * 4 / 5, y)
+        .wait(5000);
+    assert!(find(&mut d).is_some(), "held");
+    assert_eq!(d.frame().get(x, y), MINT.accent, "where the drag is");
+}

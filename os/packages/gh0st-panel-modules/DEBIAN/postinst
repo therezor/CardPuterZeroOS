@@ -11,11 +11,17 @@ if [ "$1" = configure ]; then
     cp /usr/lib/raspi-firmware/start.elf /usr/lib/raspi-firmware/fixup.dat \
         /usr/lib/gh0st/boot/gh0st-splash.bin /boot/firmware/
     c=/boot/firmware/config.txt
-    if [ -f "$c" ] && ! grep -q '^splash_screen=' "$c"; then
-        # Before any [filter] section, so it applies on every board.
-        awk '!d && /^\[/ {print "splash_screen=gh0st-splash.bin"; d = 1} {print}
-            END {if (!d) print "splash_screen=gh0st-splash.bin"}' "$c" > "$c.new"
+    # Adds line $2 unless one starts with $1, before any [filter] section, so
+    # it applies on every board.
+    add_line() {
+        [ -f "$c" ] && ! grep -q "^$1" "$c" || return 0
+        awk -v l="$2" '!d && /^\[/ {print l; d = 1} {print}
+            END {if (!d) print l}' "$c" > "$c.new"
         mv "$c.new" "$c"
-    fi
+    }
+    add_line splash_screen= splash_screen=gh0st-splash.bin
+    # The Grove port off the keyboard's bus before the kernel
+    # (docs/hardware-facts.md).
+    add_line gpio=4= gpio=4=op,dl
     sync -f /boot/firmware || true
 fi

@@ -629,6 +629,13 @@ fn boot(t: &Theme, phase: Option<u8>) -> Canvas {
     c
 }
 
+/// In the splash's place when the keyboard never comes.
+fn no_keyboard(t: &Theme) -> Canvas {
+    let mut c = Canvas::new(t.m.width, t.m.height);
+    gh0st_shell::no_keyboard::draw(&mut c, t);
+    c
+}
+
 fn scenes(palette: theme::Palette, stock: Option<&Path>, all: bool) -> Vec<(&'static str, Canvas)> {
     {
         // At `GH0ST_SIZE`, so another screen's layout can be seen and linted.
@@ -648,6 +655,7 @@ fn scenes(palette: theme::Palette, stock: Option<&Path>, all: bool) -> Vec<(&'st
             ("notices-toast", long_toast(&t, stock)),
             ("boot", boot(&t, Some(96))),
             ("boot-rest", boot(&t, None)),
+            ("no-keyboard", no_keyboard(&t)),
             ("lock", lock(&t, None, true, None)),
             ("lock-unlocking", unlocking(&t, stock)),
             (

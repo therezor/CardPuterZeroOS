@@ -592,8 +592,10 @@ impl Fake {
             Cmd::Seek(ms) => {
                 let now = rt::now_ms();
                 if let Some(p) = &mut self.play {
+                    // From its end it plays on, as the player does.
+                    let ended = p.dur_ms > 0 && p.pos_ms >= p.dur_ms;
                     p.pos_ms = ms.min(p.dur_ms);
-                    if p.since.is_some() {
+                    if p.since.is_some() || ended {
                         p.since = Some(now);
                     }
                 }

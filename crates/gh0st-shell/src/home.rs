@@ -11,10 +11,10 @@
 //! in a folder, only its apps.
 //!
 //! Motion is short (`gh0st.animations` turns it off): the selection frame
-//! glides to the new item, a page change slides the grid or scrolls the
-//! list, the row slides its cards one place, and a folder's apps slide in
-//! from the right as it opens, home's from the left as it closes. Each runs a fixed time with
-//! an ease-out, and the shell draws frames only while one runs.
+//! glides to the new item, a page change slides the grid up or down, the list
+//! scrolls, the row slides its cards one place, and a folder's apps slide in
+//! from the right as it opens, home's from the left as it closes. Each runs a
+//! fixed time with an ease-out, and the shell draws frames only while one runs.
 
 use crate::motion::{self, lerp, lerp_rect};
 use gh0st_core::keys::Key;
@@ -404,7 +404,7 @@ impl Geo {
 enum Motion {
     /// The selection frame moves from `from` to the selected item.
     Glide { from: Rect },
-    /// The grid changes page. `dir` is +1 for the next page.
+    /// The grid changes page. `dir` is +1 for the next page down.
     Page { from_top: usize, dir: i32 },
     /// The list scrolls. Rows start `from_px` lower than where they end,
     /// and the frame glides from `from`.
@@ -816,9 +816,9 @@ impl Home {
         }
     }
 
-    /// Arrow movement. In the grid, left and right step and wrap into the next
-    /// row and page; up and down move a row. In the list, up and down step and
-    /// left and right jump a screen.
+    /// Arrow movement. In the grid, left and right step to the next tile in
+    /// reading order, wrapping between rows and pages; up and down move a row.
+    /// In the list, up and down step and left and right jump a screen.
     pub fn move_by(&mut self, dx: i32, dy: i32, now: u64) {
         let n = self.shown.len();
         if n == 0 {
@@ -835,20 +835,22 @@ impl Home {
         let target = match self.layout {
             Layout::Grid => {
                 let cols = self.geo.cols as i64;
-                let mut t = s + dx as i64;
-                if dy > 0 {
+                if dx != 0 {
+                    s + dx as i64
+                } else if dy > 0 {
                     let next_row_start = (s / cols + 1) * cols;
-                    t = if s + cols <= last as i64 {
+                    if s + cols <= last as i64 {
                         s + cols
                     } else if next_row_start <= last as i64 {
                         last as i64
                     } else {
                         s
-                    };
+                    }
                 } else if dy < 0 {
-                    t = if s >= cols { s - cols } else { s };
+                    if s >= cols { s - cols } else { s }
+                } else {
+                    s
                 }
-                t
             }
             Layout::List => s + dy as i64 + dx as i64 * self.geo.list_rows as i64,
             Layout::Row => s,
@@ -1094,16 +1096,24 @@ impl Home {
         }
     }
 
-    /// Draws one grid page starting at `top`, shifted `dx` pixels.
-    fn grid_page(&self, c: &mut Canvas, t: &Theme, top: usize, dx: i32, frame: Option<Rect>) {
-        let frame = frame.map(|f| Rect::new(f.x + dx, f.y, f.w, f.h));
+    /// Draws one grid page starting at `top`, shifted `(dx, dy)` pixels.
+    fn grid_page(
+        &self,
+        c: &mut Canvas,
+        t: &Theme,
+        top: usize,
+        dx: i32,
+        dy: i32,
+        frame: Option<Rect>,
+    ) {
+        let frame = frame.map(|f| Rect::new(f.x + dx, f.y + dy, f.w, f.h));
         if let Some(f) = frame {
             widgets::selection(c, t, f);
         }
         let per = self.per_screen();
         for index in top..(top + per).min(self.shown.len()) {
             let r = self.geo.tile(index - top);
-            let r = Rect::new(r.x + dx, r.y, r.w, r.h);
+            let r = Rect::new(r.x + dx, r.y + dy, r.w, r.h);
             let item = self.item(t, index, false);
             widgets::tile_content(c, t, r, &item, index == self.selected);
         }
@@ -1119,10 +1129,10 @@ impl Home {
                 },
             ) => {
                 let p = a.progress(now);
-                let dist = self.geo.grid.w + self.geo.gap;
+                let dist = self.geo.grid.h + self.geo.gap;
                 let shift = (dist as f32 * p).round() as i32;
-                self.grid_page(c, t, from_top, -dir * shift, None);
-                self.grid_page(c, t, self.top, dir * (dist - shift), Some(to));
+                self.grid_page(c, t, from_top, 0, -dir * shift, None);
+                self.grid_page(c, t, self.top, 0, dir * (dist - shift), Some(to));
             }
             Some(
                 a @ Anim {
@@ -1131,9 +1141,9 @@ impl Home {
                 },
             ) => {
                 let f = lerp_rect(from, to, a.progress(now));
-                self.grid_page(c, t, self.top, 0, Some(f));
+                self.grid_page(c, t, self.top, 0, 0, Some(f));
             }
-            _ => self.grid_page(c, t, self.top, self.level_dx(now), Some(to)),
+            _ => self.grid_page(c, t, self.top, self.level_dx(now), 0, Some(to)),
         }
     }
 
@@ -1886,12 +1896,74 @@ mod tests {
     }
 
     #[test]
-    fn grid_right_from_the_last_tile_of_a_page_turns_the_page() {
+    fn grid_left_and_right_step_through_tiles_across_rows_and_pages() {
+        let mut h = home(&TEN, Layout::Grid);
+        assert_eq!(h.per_screen(), 8);
+        h.select(3);
+        h.move_by(1, 0, 0);
+        assert_eq!((h.selected, h.top), (4, 0), "right goes to the next row");
+        h.select(7);
+        h.move_by(1, 0, 1000);
+        assert_eq!(
+            (h.selected, h.top),
+            (8, 8),
+            "right past the page goes to the next page"
+        );
+        assert!(matches!(
+            h.anim.unwrap().motion,
+            Motion::Page {
+                from_top: 0,
+                dir: 1
+            }
+        ));
+        h.settle(1000 + SLIDE_MS);
+        h.move_by(-1, 0, 2000);
+        assert_eq!(
+            (h.selected, h.top),
+            (7, 0),
+            "left before the page goes back to the previous page"
+        );
+        assert!(matches!(
+            h.anim.unwrap().motion,
+            Motion::Page {
+                from_top: 8,
+                dir: -1
+            }
+        ));
+        h.select(4);
+        h.move_by(-1, 0, 0);
+        assert_eq!((h.selected, h.top), (3, 0), "left goes to the previous row");
+        h.select(0);
+        h.move_by(-1, 0, 0);
+        assert_eq!((h.selected, h.top), (0, 0), "nothing before the first");
+        h.select(9);
+        h.move_by(1, 0, 0);
+        assert_eq!((h.selected, h.top), (9, 8), "nothing past the last");
+    }
+
+    #[test]
+    fn grid_up_and_down_turn_the_page() {
         let mut h = home(&TEN, Layout::Grid);
         h.select(7);
-        assert_eq!(h.top, 0);
-        h.move_by(1, 0, 0);
-        assert_eq!((h.selected, h.top), (8, 8));
+        h.move_by(0, 1, 1000);
+        assert_eq!((h.selected, h.top), (9, 8));
+        assert!(matches!(
+            h.anim.unwrap().motion,
+            Motion::Page {
+                from_top: 0,
+                dir: 1
+            }
+        ));
+        h.settle(1000 + SLIDE_MS);
+        h.move_by(0, -1, 2000);
+        assert_eq!((h.selected, h.top), (5, 0));
+        assert!(matches!(
+            h.anim.unwrap().motion,
+            Motion::Page {
+                from_top: 8,
+                dir: -1
+            }
+        ));
     }
 
     #[test]
@@ -1996,6 +2068,27 @@ mod tests {
         l.start_search();
         l.walk(1, 0);
         assert_eq!(l.selected, 1, "one row, not a screen");
+    }
+
+    #[test]
+    fn search_walks_the_grid_in_order_across_row_ends() {
+        let names = [
+            "App 0", "App 1", "App 2", "App 3", "App 4", "App 5", "App 6", "App 7", "App 8",
+            "App 9", "App 10", "App 11", "App 12", "App 13", "App 14", "App 15",
+        ];
+        let mut h = home(&names, Layout::Grid);
+        assert_eq!(h.per_screen(), 8);
+        h.start_search();
+        h.type_char('a');
+        assert_eq!(h.shown.len(), names.len());
+        for expected in 1..names.len() {
+            h.walk(1, 0);
+            assert_eq!(h.selected, expected, "one result at a time past a row end");
+        }
+        for expected in (0..names.len() - 1).rev() {
+            h.walk(-1, 0);
+            assert_eq!(h.selected, expected, "and back past a row start");
+        }
     }
 
     /// Draws home at `now` and returns the frame.
@@ -2111,7 +2204,7 @@ mod tests {
         h.settle(1000 + GLIDE_MS);
         assert!(h.anim.is_none());
         h.select(7);
-        h.move_by(1, 0, 2000);
+        h.move_by(0, 1, 2000);
         assert!(matches!(
             h.anim.unwrap().motion,
             Motion::Page { dir: 1, .. }

@@ -2,10 +2,41 @@
 
 ## Unreleased
 
+- 🔌 **Starts with a Grove module plugged in.** The Grove port stays off the
+  keyboard's bus while the device starts. If the keyboard is still missing,
+  the screen says so instead of the endless start animation.
+- ↕️ **Home's grid pages slide up and down**, as its scrollbar does. Left and
+  Right go tile by tile, on to the next row and then the next page. Thanks to
+  [@jmas](https://github.com/jmas).
+- 🎬 **A playing video has the screen to itself.** The buttons, the time and
+  the seek bar go 3 seconds after the last key, and any key brings them
+  back. Hide controls in the menu has 3, 5 or 10 seconds, or Never. Thanks to
+  [@jose1711](https://github.com/jose1711).
+- 🕹️ **Fuse ZX Spectrum installs from the Store.** Debian's non-free packages
+  are now there for apps that need them. Thanks to
+  [@markjhealey](https://github.com/markjhealey) and
+  [@jmas](https://github.com/jmas).
+- 📡 **Phones and computers can join a WPA3 hotspot.** They said the password
+  was wrong. WPA2/WPA3 now offers both, not WPA2 alone, and the device uses
+  WPA3 on home networks that have both. Thanks to
+  [@jose1711](https://github.com/jose1711).
+- 🎬 **Films play smoothly in Media.** Many 720p files said "Too heavy to play
+  smoothly here". The video chip now decodes them, on less battery. Thanks to
+  [@jose1711](https://github.com/jose1711).
+
+## v0.7.2 beta
+
+- 🔑 **Apps can use root, with your password.** When an app runs `sudo`, you
+  see the command and type your password once. It lasts until the app
+  closes. Settings > Apps > the app > Root access has Ask once, Never and
+  Always.
+- ◀️ **Left and Right turn the page** at the end of a row in the home grid,
+  and stay on the same row. Up and Down change rows. Thanks to
+  [@jmas](https://github.com/jmas).
 - 💬 **Long messages show in full.** The selected notification grows to fit
   its text, up to 1000 characters, and Up and Down scroll one longer than
   the screen. Pop-up messages wrap to three lines, stay longer, and roll on
-  to show the rest.
+  to show the rest. Thanks to [@DavisW9](https://github.com/DavisW9).
 - 🔌 **5 V for modules.** Settings > ExtPort switches it on for the EXT
   header and the Grove port, as on stock. Both are off after a restart.
   Grove mode there sets the Grove port to UART or I2C.
@@ -15,6 +46,16 @@
   [@nikeon6](https://github.com/nikeon6).
 - ⌨️ **A phone that connects but gets no keys or mouse** now gets them by
   itself, most often within 15 seconds. Leave Keyboard open.
+- 📋 **Enter lists every choice** on a row with ‹ ›, in Settings, home's
+  menu and the apps. A digit picks one. Left and Right still step.
+- 🏠 **Home shows every app.** It stopped at 128 before.
+- 🛍️ **The Store in China** reads its list, pictures and apps from M5's
+  server there.
+- 📶 No Wi-Fi icon while Wi-Fi is off.
+- 🐛 Fixes: a new app shows on home without a restart. Keyboard sits right
+  before Keyboard Guide. A tool that changes the shell's settings can make
+  it read them again ([how](docs/apps.md)). Thanks to
+  [@josedamianm](https://github.com/josedamianm).
 
 ## v0.7.1 beta
 

@@ -65,6 +65,8 @@ The first versioned SDK. What lands on `sdk-v1` only adds to it.
   top bar in it too. `gfx::theme::parse_palette` builds one from a scheme
   text. `Ui::covered()` is true while the menu, Help, a dialog or the
   busy card is over the page.
+- 2026-12-27: Help lists the chips a page puts on `Bars::none()`, and 8.
+  They aren't drawn, but their keys work.
 
 Other languages, through `libgh0st_app` (`crates/gh0st-app-c`):
 

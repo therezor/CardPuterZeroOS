@@ -298,6 +298,22 @@
       }
     }
   ],
+  "sources": [
+    {
+      "name": "wpa",
+      "version": "2:2.10-24+deb13u2",
+      "files": [
+        {
+          "url": "https://snapshot.debian.org/archive/debian/20220118T114129Z/pool/main/w/wpa/wpa_2.10.orig.tar.xz",
+          "sha256": "b39f85be9d8fd58adee1acae3735ec0a1f7bdc460fe3f6fd76a1d57e9ac910c6"
+        },
+        {
+          "url": "https://snapshot.debian.org/archive/debian-security/20261215T211352Z/pool/updates/main/w/wpa/wpa_2.10-24+deb13u2.debian.tar.xz",
+          "sha256": "1dabcbcaa9f2c99e81b9b73b8deb258f4fb050bd8b3e2409e6b2eefc1fa3d8fe"
+        }
+      ]
+    }
+  ],
   "kali": {
     "mirror": "https://http.kali.org/kali",
     "suite": "kali-rolling",

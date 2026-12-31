@@ -5,7 +5,7 @@
 **A lean, private OS for the M5Stack CardputerZero.**
 Faster than stock, private by default, and every CardputerZero app still runs.
 
-[⬇️ Download v0.7.1 beta](https://github.com/therezor/CardPuterZeroOS/releases/tag/v0.7.1) ·
+[⬇️ Download v0.7.2 beta](https://github.com/therezor/CardPuterZeroOS/releases/tag/v0.7.2) ·
 [⚡ Flash in 5 minutes](#-flash-it) ·
 [🧪 Tester notes](docs/beta.md) ·
 [📝 Changelog](CHANGELOG.md)
@@ -14,17 +14,18 @@ Faster than stock, private by default, and every CardputerZero app still runs.
 
 </div>
 
-## 🆕 New in v0.7.1
+## 🆕 New in v0.7.2
 
-- 🗂️ **Sort home** by Default, Name or Installed. Pins stay first.
-- 🧩 **Skills for app developers**: an AI assistant makes, fixes and
-  checks CardputerZero apps ([how](#-app-skills-for-ai-assistants)).
-- 🔤 **Stock's fonts**, so more Store apps open.
-- 📺 X11 apps such as VLC on the TV.
+- 🔑 **Apps can use root, with your password**, asked once until the app
+  closes ([how](#-apps-that-use-root)).
+- 🔌 **5 V for modules** on the EXT header and the Grove port, in
+  Settings > ExtPort.
+- ⌨️ **Keyboard** stays connected over Bluetooth with Wi-Fi on.
+- 💬 **Long messages show in full**, and Left and Right turn home's page.
 
-v0.7.0 brought Kali Linux, media keys, USB webcams and a caret in every
-text field. Fn+Tab switches apps, and Fn+K is Home. All of it:
-[CHANGELOG.md](CHANGELOG.md).
+v0.7.1 brought home sort, stock's fonts and the
+[app skills](#-app-skills-for-ai-assistants). v0.7.0 brought Kali Linux,
+media keys and USB webcams. All of it: [CHANGELOG.md](CHANGELOG.md).
 
 ## ✨ What you get
 
@@ -154,7 +155,7 @@ You need a CardputerZero, a genuine microSD card of 8 GB or more, and
 [Raspberry Pi Imager](https://www.raspberrypi.com/software/) 2.0.2 or later.
 Flashing erases the card.
 
-1. ⬇️ From the [v0.7.1 release](https://github.com/therezor/CardPuterZeroOS/releases/tag/v0.7.1),
+1. ⬇️ From the [v0.7.2 release](https://github.com/therezor/CardPuterZeroOS/releases/tag/v0.7.2),
    download `gh0st-release-DATE.img.xz`.
 2. 🍓 In Imager, pick **Raspberry Pi Zero 2 W** as the device, then
    **Use custom** as the OS, and choose the `.img.xz`. Don't unpack it.
@@ -191,7 +192,7 @@ too.
 
 ## 🚧 Status
 
-**v0.7.1 is a beta.** It runs every day on our test device, but it can
+**v0.7.2 is a beta.** It runs every day on our test device, but it can
 still break. Apps built on SDK v1 keep working. To report a bug,
 open an issue with the Build from Settings > About. The
 [tester notes](docs/beta.md) list what else to include.

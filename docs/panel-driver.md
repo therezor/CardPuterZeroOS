@@ -127,6 +127,9 @@ frame, so its first write lands after the splash's last. The splash stops when:
 - SIGTERM;
 - 60 s pass. The bar then rests empty.
 
+With no keyboard the shell can't start. After 5 s it takes the panel and says so
+(`crates/gh0st-shell/src/no_keyboard.rs`), and it starts if the keyboard comes.
+
 Its last frame stays on the glass until the drawer's first full write. The unit stays active once
 it exits, so it runs once a boot. If `gh0st boot` crashes, the unit runs `fb_load` once so the
 panel still turns on.

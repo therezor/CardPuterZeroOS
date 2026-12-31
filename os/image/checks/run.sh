@@ -46,6 +46,14 @@ if [ -z "$extra" ]; then ok "rpt packages all pinned in lock.json"; else bad "un
 cams=$(jq -r '.rpt[] | select(.name | test("libcamera")) | .version' "$LOCK" | sort -u)
 if [ "$(echo "$cams" | wc -l)" -eq 1 ]; then ok "libcamera pins agree ($cams)"; else bad "libcamera pins differ: $(echo $cams)"; fi
 
+# Debian's own wpasupplicant hides WPA3 from NetworkManager.
+wpa=$(awk -F'\t' '$1 == "wpasupplicant" {print $2}' "$R/packages.tsv")
+if [[ $wpa == *+gh0st* ]]; then
+    ok "wpasupplicant is ours ($wpa)"
+else
+    bad "wpasupplicant $wpa is Debian's: move the wpa pin in lock.json to it"
+fi
+
 # What lock.json publishes only for Store apps stays out of the image.
 inside=$(comm -12 <(cut -f1 "$R/packages.tsv" | sort) <(jq -r '.rpt[] | select(.use == "repo") | .name' "$LOCK" | sort))
 if [ -z "$inside" ]; then ok "no Store-only package in the image"; else bad "Store-only packages installed: $inside"; fi
@@ -126,6 +134,12 @@ for o in $(sed -n 's/^dtoverlay=\([^,]*\).*/\1/p' "$build/bootfs/config.txt"); d
     grep -qx "::/overlays/$o.dtbo" "$build/overlays.list" || missing="$missing $o"
 done
 if [ -z "$missing" ]; then ok "all overlays in config.txt present"; else bad "missing overlays:$missing"; fi
+# A Grove unit must not reach the keyboard's bus during boot.
+if grep -qx 'gpio=4=op,dl' "$build/bootfs/config.txt"; then
+    ok "the Grove port starts off the I2C bus"
+else
+    bad "config.txt leaves the Grove port on the I2C bus"
+fi
 # Cap apps load this one at run time for the Cap CC1101's NFC chip.
 if grep -qx "::/overlays/spi0-spidev2-gpio22-overlay.dtbo" "$build/overlays.list"; then
     ok "the Cap NFC overlay is present"

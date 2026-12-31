@@ -15,7 +15,7 @@ draws each into `mockups/media`.
 | Start | Camera, Pictures, Videos, Music (the XDG folders) and Home, with how much each holds, then Other folder | Up and Down, Enter |
 | Grid | A folder as tiles, five across on the panel: subfolders first with their cover or newest picture, then pictures, videos and songs, newest first. A folder of songs goes by name. The top bar names the tile | the arrows, Enter opens, 6 sorts by name or date, `p` starts a slideshow at the first picture or video from the tile on |
 | Viewer | A picture on the whole screen: fitted, or filling it (6), closer in steps up to its own pixels (5 and 7). Zoomed or filled, a map shows where the view is | Left and Right step through the folder; zoomed, the arrows look around. Enter shows the details |
-| Player | A video, or a moving picture that loops. Its time and a line over the buttons | Enter or 6 plays and pauses, 5 and 7 or Left and Right move 10 s. The menu has speed, the sound track, subtitles, A to B and the next picture |
+| Player | A video, or a moving picture that loops. Its time and a line over the buttons, gone while a video plays with no key pressed | Enter or 6 plays and pauses, 5 and 7 or Left and Right move 10 s. The menu has speed, the sound track, subtitles, A to B, the next picture and when the controls hide |
 | Music | A song with its cover, title, artist and album; the folder is the queue | 6 plays and pauses, 5 and 7 the previous and next song. `q` the queue, `s` shuffle, `r` repeat |
 
 - Opened with a file (`gh0st-media PATH`, as the shell starts it for one),
@@ -48,6 +48,14 @@ draws each into `mockups/media`.
 - Behind another app, music has a Now playing notice with Pause (Play
   once paused) and Next as chips. It follows the song, and goes when Media
   is back in front.
+- Over a playing video the controls go 3 s after the last key: the
+  buttons, the place, the time and the line. The menu's Hide controls has
+  3, 5 or 10 s, or Never, kept for every video
+  (`gh0st.media.hide-controls`, in seconds, 0 for Never). Any key or press
+  brings them back, and they stay while it is paused or its details show.
+  A key works as it brings them back, but for 8, which opens the menu once
+  they show. A pointer press only brings them back. Their time runs on
+  under the menu and Help, so a video left there longer comes back bare.
 - When memory runs short (`sdk.md`, Low memory), the helper drops the
   picture it keeps for pan and zoom, unless it is on screen, and the app
   drops tile pictures away from the screen. They go anyway past 200, and
@@ -214,6 +222,13 @@ PipeWire, so the loop's thread only moves finished pictures to the ring.
   which ran the 64 MB CMA pool dry at 1080p (`hardware-facts.md`, Media). A software decoder gets 2 threads up to 640x480, 3 up to
   1280x720, 4 above: each thread holds pictures of its own. The sound is
   the clock.
+- The VPU gives no picture for a stream that names its colour matrix or a
+  full range, as many film files do. The player takes both out of what the
+  VPU gets, and puts the range back on the pictures.
+- A VPU that gives no picture is opened again, up to three times, before
+  the player turns to software. The count starts afresh once the pictures
+  are a second past the stop, so a file that always stops the VPU at one
+  place plays on in software.
 - On the board H.264, HEVC, VP9 and AV1 keep 30 fps up to 720p, measured
   on a test pattern. At 1080p H.264 on the VPU takes a third of one core;
   HEVC and AV1 take over two cores and drop 5 to 8% of pictures. The

@@ -57,7 +57,8 @@ os/image/variants/     release: extra roots, deny list, the lock,
                        expected units, budget
 os/image/hooks/        the mmdebstrap customize hook
 os/image/checks/       tier 1 checks
-os/packages/           our packages, built by build-deb.sh
+os/packages/           our packages, built by build-deb.sh, and Debian's
+                       wpasupplicant with our patches
 os/kali/               the Kali rootfs build and its manifest (docs/kali.md)
 ```
 
@@ -112,8 +113,9 @@ Bluetooth firmware, libcamera and its IPA, libpisp, TensorFlow Lite (the
 IPA needs it), `vcgencmd`, `pinctrl` and `dtoverlay`. Cap apps run the last two
 to reach the Cap CC1101's NFC chip, and the image ships M5's
 `spi0-spidev2-gpio22-overlay` for them. The device itself has no Raspberry Pi apt
-source. What Store apps need from Raspberry Pi has `use: repo` in
-`lock.json`: our repo publishes it and the image leaves it out. That is the
+source. It has Debian's `non-free`, for Store apps; the image takes only
+`main` from Debian. What Store apps need from Raspberry Pi has `use: repo`
+in `lock.json`: our repo publishes it and the image leaves it out. That is the
 full `firmware-atheros`, `firmware-mediatek` and `firmware-realtek`, and
 the camera set for apps on `rpicam-apps` or `python3-picamera2`, built for
 the pinned libcamera. Old libcamera and kernel builds are fetched from the pool by URL:
@@ -182,6 +184,17 @@ installed.
 | `gh0st-kali` | Not in the image. The manifest of the Kali rootfs `gh0st kali install` downloads, and Kali's tile (`docs/kali.md`) |
 | `gh0st-wifi` | The built-in Wi-Fi chip's boot retry (a udev rule binds it again when its firmware load fails), its settings file with Wi-Fi and Bluetooth sharing the radio (`docs/hardware-facts.md`), and firmware for USB adapters with monitor mode, from Raspberry Pi's `firmware-atheros`, `firmware-mediatek` and `firmware-realtek` |
 
+**Our wpasupplicant.** Debian's build doesn't tell NetworkManager that the
+built-in Wi-Fi chip does WPA3 (Debian bug 1147955). NetworkManager then
+offers WPA2 alone, and a WPA3 hotspot refuses clients (`docs/hotspot.md`).
+`os/packages/wpasupplicant` builds Debian's source, pinned in `lock.json`
+under `sources`, with two patches from Raspberry Pi's package: report SAE
+over D-Bus, and leave SAE out when only a hashed key is saved. The version
+is Debian's plus `+gh0st` and the time of the last change. It sorts below
+Debian's next one, and `gh0st.pref` keeps the two repos level for this
+package, so a Debian security fix reaches devices the day it is out.
+Raspberry Pi's own package sorts above Debian's fixes and can lack them.
+
 **Services.** System: NetworkManager and its on-demand dispatcher,
 timesyncd, bluetoothd, `fb_load` running the boot splash (setup and the
 shell's session start once it is up), the first-boot grow and first-boot
@@ -227,7 +240,9 @@ kernel pointers are root-only, and core dumps go nowhere. The hostname is
   checks it on a simulated panel. `gh0st boot` adds the moving bar.
 - `config.txt` is the stock one minus the Pi 4/5 sections and
   `auto_initramfs`. `gpu_mem=64` stays first, where Settings edits it. The
-  package adds `splash_screen=` to a device's config.txt if it has none.
+  package adds `splash_screen=` and `gpio=4=`, which keeps the Grove port
+  off the keyboard's bus (docs/hardware-facts.md), to a device's config.txt
+  if it has none.
 - Under KMS the GPU and the camera draw from the 64 MB CMA pool
   (`vc4-kms-v3d,cma-64`), not from `gpu_mem`. Page cache borrows idle CMA
   until the camera needs it.
@@ -280,6 +295,7 @@ forwarding. The device's password may be short, and it is sudo's too.
 `os/build.sh check VARIANT` runs offline on the last image:
 
 - The packages equal `packages.lock`. Our own packages' versions are masked.
+- `wpasupplicant` is our build, not Debian's.
 - Nothing from the deny lists. Every `+rpt` package is pinned in `lock.json`.
 - apt's manual packages are `roots.list` plus Debian's required base.
 - Enabled units equal `units-*.expected`. No timer but the daily update check.
@@ -287,6 +303,7 @@ forwarding. The device's password may be short, and it is sudo's too.
   Wi-Fi profiles.
 - Every overlay `config.txt` names is on the boot partition, and nothing for
   other boards.
+- `config.txt` starts the Grove port off the I2C bus.
 - The Wi-Fi node has a country map once M5's overlay is applied to the
   CM0's dtb.
 - Setup's marker, no UID 1000, root locked.
@@ -336,6 +353,11 @@ SSH host keys made on first start is a device test.
   takes one version, and the Store's camera set (`rpicam-apps`,
   `python3-picamera2` and theirs, `use: repo`) moves to Raspberry Pi's
   builds of the same release. The check fails on a split.
+- **Move wpasupplicant:** when Debian updates it, the daily `apt` workflow
+  fails its `wpasupplicant` job. Devices already have Debian's fix, without
+  WPA3. Change the `wpa` version, URLs and SHA-256s in `lock.json` to
+  Debian's new source, build, relock. Drop `os/packages/wpasupplicant` once
+  Debian's build reports SAE.
 - **Fix a pinned deb's control:** a `control` object on its lock entry
   sets those fields as the vendor repo is made, with a new `Version`. The
   files stay as they are. `rpicam-apps-encoder` uses it: Raspberry Pi's
